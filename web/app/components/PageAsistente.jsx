@@ -1,33 +1,39 @@
 "use client";
 import { useState, useRef, useEffect, Fragment } from "react";
 import { Icon } from "./icons";
-import { SectionHead } from "./ui";
+import { Fallo, SectionHead } from "./ui";
+import { pedir } from "./useConsulta";
 
+const MAX_CARACTERES = 2000;      // el mismo tope que aplica la API por mensaje
+
+/* Preguntas que el asistente puede responder con sus consultas a la base. */
 const IDEAS = [
   { tema: "Rendimiento", icon: Icon.wheat, preguntas: [
-    "¿Cuál es el mejor municipio para arroz?",
-    "Compara Espinal y Saldaña en rendimiento",
+    "¿Qué rendimiento se espera para maíz en El Espinal?",
+    "Compara Espinal y Saldaña en maíz",
   ] },
-  { tema: "Riesgo y clima", icon: Icon.cloudRain, preguntas: [
-    "¿Qué municipios tuvieron riesgo climático alto?",
-    "¿Cómo está el clima en Ibagué?",
+  { tema: "El Niño y clima", icon: Icon.cloudRain, preguntas: [
+    "¿Hay fenómeno de El Niño en este momento?",
+    "¿Ha habido sequía en Ibagué en los últimos meses?",
   ] },
   { tema: "Escenarios", icon: Icon.sliders, preguntas: [
-    "¿Qué pasa si hay El Niño en Pasto con papa?",
-    "Proyecta café en Armenia con sequía",
+    "¿Qué pasa con la papa en Pasto si hay El Niño?",
+    "¿Y con el maíz en Saldaña si hay La Niña?",
   ] },
-  { tema: "Qué sembrar", icon: Icon.sprout, preguntas: [
-    "¿Qué cultivo me recomiendas para Manizales?",
-    "¿Cuál es el panorama general del sistema?",
+  { tema: "Cultivos y modelo", icon: Icon.sprout, preguntas: [
+    "¿Qué cultivos son los principales en Manizales?",
+    "¿Qué tan preciso es el modelo?",
   ] },
 ];
 
 const CAPACIDADES = [
   "Consultar el rendimiento esperado por municipio y cultivo",
   "Comparar de 2 a 5 municipios",
-  "Proyectar escenarios de El Niño, La Niña o sequía",
-  "Mostrar qué se siembra más en una zona y cómo le ha ido",
-  "Consultar el riesgo climático histórico y el clima de un municipio",
+  "Mostrar el pronóstico con El Niño, con La Niña o en un año normal",
+  "Decir qué municipios rinden más o menos en un cultivo",
+  "Mostrar los cultivos principales de un municipio, con su pronóstico y la aptitud del suelo",
+  "Consultar la fase de El Niño / La Niña",
+  "Consultar el clima de hoy y el de los últimos seis meses, y decir si hubo sequía",
 ];
 
 /* Formato mínimo para las respuestas: **negrita**, listas con "-", "•" o "1." */
@@ -59,7 +65,7 @@ function RichText({ text }) {
 }
 
 function BotAvatar() {
-  return <div className="chat-avatar bot"><Icon.sparkles size={16} /></div>;
+  return <div className="chat-avatar bot" aria-hidden="true"><Icon.sparkles size={16} /></div>;
 }
 
 function Mensaje({ msg, onHablar, hablando }) {
@@ -68,6 +74,7 @@ function Mensaje({ msg, onHablar, hablando }) {
     <div className={`chat-bubble ${isUser ? "user" : "ai"}`}>
       {!isUser && <BotAvatar />}
       <div className="bubble-body">
+        <span className="solo-lector">{isUser ? "Tú: " : "Asistente: "}</span>
         {isUser ? msg.content : <RichText text={msg.content} />}
         {!isUser && onHablar && (
           <button
@@ -89,20 +96,10 @@ export default function PageAsistente() {
   const [messages, setMessages] = useState([]);
   const [input, setInput]       = useState("");
   const [loading, setLoading]   = useState(false);
+  const [error, setError]       = useState(null);
   const messagesRef = useRef(null);
   const inputRef    = useRef(null);
-
-  /* ── Sesión persistente (memoria en BD) ─────────────────────────── */
-  const [sessionId, setSessionId] = useState(null);
-  useEffect(() => {
-    let sid = null;
-    try { sid = localStorage.getItem("agroia_chat_session"); } catch {}
-    if (!sid) {
-      sid = (crypto.randomUUID && crypto.randomUUID()) || `s-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      try { localStorage.setItem("agroia_chat_session", sid); } catch {}
-    }
-    setSessionId(sid);
-  }, []);
+  const peticion    = useRef(null);
 
   /* ── Voz (Web Speech API) ───────────────────────────────────────── */
   const [escuchando, setEscuchando]       = useState(false);
@@ -154,42 +151,48 @@ export default function PageAsistente() {
     setHablandoIdx(idx);
   };
 
-  /* detener la voz al salir de la página */
-  useEffect(() => () => { try { window.speechSynthesis?.cancel(); } catch {} }, []);
+  /* Al salir de la página se detiene la voz y se cancela la pregunta pendiente. */
+  useEffect(() => () => {
+    window.speechSynthesis?.cancel();
+    peticion.current?.abort();
+  }, []);
 
   useEffect(() => {
-    const el = messagesRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, loading]);
+    if (messages.length) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
+  }, [messages, loading, error]);
 
-  const enviar = async (texto) => {
-    const txt = (texto || input).trim();
+  const enviar = async (texto = input) => {
+    const txt = texto.trim();
     if (!txt || loading) return;
 
-    const newMsgs = [...messages, { role: "user", content: txt }];
-    setMessages(newMsgs);
+    /* Una pregunta que falló no se reenvía con las siguientes. */
+    const previos = messages.at(-1)?.role === "user" ? messages.slice(0, -1) : messages;
+    const conversacion = [...previos, { role: "user", content: txt }];
+    const control = new AbortController();
+    peticion.current = control;
+    setMessages(conversacion);
     setInput("");
+    setError(null);
     setLoading(true);
 
     try {
-      const res  = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: newMsgs, sessionId }),
-      });
-      const data = await res.json();
-      const reply = data.reply
-        || (data.ocupado
-          ? "El asistente está recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a preguntar."
-          : data.error ? "El asistente no está disponible en este momento. Inténtalo de nuevo más tarde." : "No recibimos respuesta del servidor.");
-      if (data.error) console.warn("[asistente]", data.error, data.hint || "");
-      setMessages([...newMsgs, { role: "assistant", content: reply }]);
-    } catch {
-      setMessages([...newMsgs, { role: "assistant", content: "Error de conexión. Revisa tu internet e inténtalo de nuevo." }]);
+      const { reply } = await pedir("/api/chat", { cuerpo: { messages: conversacion }, signal: control.signal });
+      if (!control.signal.aborted) setMessages([...conversacion, { role: "assistant", content: reply }]);
+    } catch (err) {
+      if (!control.signal.aborted) setError(err.message);
     } finally {
-      setLoading(false);
-      inputRef.current?.focus();
+      if (!control.signal.aborted) setLoading(false);
     }
+  };
+
+  const reiniciar = () => {
+    peticion.current?.abort();
+    window.speechSynthesis?.cancel();
+    setHablandoIdx(null);
+    setMessages([]);
+    setError(null);
+    setLoading(false);
+    inputRef.current.focus();
   };
 
   const onKey = (e) => {
@@ -199,21 +202,21 @@ export default function PageAsistente() {
   return (
     <section className="section page-top">
       <div className="container">
-        <SectionHead eyebrow="Asistente con IA" tone="blue" title="Pregunta como le preguntarías a un asesor">
-          Escribe o dicta tu pregunta sobre rendimientos, riesgo climático, clima o qué sembrar. El asistente consulta los
-          datos de la plataforma y responde en lenguaje sencillo.
+        <SectionHead principal eyebrow="Asistente con IA" tone="blue" title="Pregunta como le preguntarías a un asesor">
+          Escribe tu pregunta sobre rendimientos, escenarios de El Niño y La Niña, clima o los cultivos de un municipio. El asistente
+          consulta los datos de la plataforma y responde en lenguaje sencillo.
         </SectionHead>
 
         <div className="chat-layout">
           <aside className="chat-sidebar">
             <div className="chat-sidebar-card">
-              <div className="cs-title"><Icon.sparkles size={14} /> Qué puede hacer</div>
+              <h2 className="cs-title"><Icon.sparkles size={14} /> Qué puede hacer</h2>
               <ul className="cs-list">
                 {CAPACIDADES.map((c) => <li key={c}>{c}</li>)}
               </ul>
             </div>
             <div className="chat-sidebar-card note">
-              <div className="cs-title"><Icon.info size={14} /> Ten en cuenta</div>
+              <h2 className="cs-title"><Icon.info size={14} /> Ten en cuenta</h2>
               <p>
                 Solo responde sobre el agro colombiano y la plataforma Alpa. Las respuestas se basan en sus datos y
                 pueden contener errores: úsalas como orientación y confírmalas con un asistente técnico antes de
@@ -223,18 +226,19 @@ export default function PageAsistente() {
           </aside>
 
           <div className="chat-main">
-            <div className="chat-messages" ref={messagesRef} aria-live="polite">
+            <div className="chat-messages" ref={messagesRef} role="log" aria-label="Conversación" tabIndex={0}>
               {messages.length === 0 && !loading && (
                 <div className="chat-empty">
                   <div className="chat-empty-icon"><Icon.message size={28} strokeWidth={1.6} /></div>
-                  <p className="chat-empty-title">¿En qué te ayudo hoy?</p>
+                  <h2 className="chat-empty-title">¿En qué te ayudo hoy?</h2>
                   <p className="chat-empty-sub">Elige una pregunta de ejemplo o escribe la tuya.</p>
                   <div className="idea-groups">
                     {IDEAS.map((g) => (
                       <div key={g.tema} className="idea-group">
-                        <div className="idea-title"><g.icon size={14} /> {g.tema}</div>
+                        <h3 className="idea-title"><g.icon size={14} /> {g.tema}</h3>
                         {g.preguntas.map((q) => (
-                          <button key={q} className="chat-chip" onClick={() => enviar(q)}>{q}</button>
+                          <button key={q} type="button" className="chat-chip"
+                            onClick={() => { messagesRef.current.focus(); enviar(q); }}>{q}</button>
                         ))}
                       </div>
                     ))}
@@ -253,14 +257,15 @@ export default function PageAsistente() {
               {loading && (
                 <div className="chat-bubble ai">
                   <BotAvatar />
-                  <div className="bubble-body typing-dots"><span /><span /><span /></div>
+                  <div className="bubble-body typing-dots"><span className="solo-lector">El asistente está consultando los datos…</span><i /><i /><i /></div>
                 </div>
               )}
+              {error && <Fallo reintentar={() => enviar(messages.at(-1).content)}>{error}</Fallo>}
             </div>
 
             <div className="chat-input-wrap">
               {messages.length > 0 && (
-                <button className="chat-clear" onClick={() => !loading && setMessages([])}>
+                <button type="button" className="chat-clear" onClick={reiniciar}>
                   <Icon.refresh /> Nueva conversación
                 </button>
               )}
@@ -269,12 +274,12 @@ export default function PageAsistente() {
                   ref={inputRef}
                   className="chat-input"
                   rows={1}
+                  maxLength={MAX_CARACTERES}
                   aria-label="Tu pregunta"
                   placeholder={escuchando ? "Escuchando…" : "Escribe tu pregunta…"}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={onKey}
-                  disabled={loading}
                 />
                 {vozDisponible && (
                   <button
@@ -287,7 +292,7 @@ export default function PageAsistente() {
                     <Icon.mic />
                   </button>
                 )}
-                <button className="chat-send" onClick={() => enviar()} disabled={!input.trim() || loading} aria-label="Enviar">
+                <button type="button" className="chat-send" onClick={() => enviar()} disabled={!input.trim() || loading} aria-label="Enviar">
                   <Icon.send />
                 </button>
               </div>
