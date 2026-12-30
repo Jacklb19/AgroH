@@ -4,7 +4,7 @@ import { anioDe, decimal, divipola, entero, leerJson, redondear, ruta } from "..
 import { fueraDeTema } from "../lib/asistente/prompt.js";
 import { opcionesTls } from "../lib/db.js";
 import { ErrorBD, ErrorEntrada } from "../lib/errores.js";
-import { evidenciaDe, prioridadDe, referenciaDe } from "../lib/evidencia.js";
+import { evidenciaDe, prioridadDe } from "../lib/evidencia.js";
 import { titulo, variabilidad } from "../lib/modelo.js";
 
 const rechaza = (fn) => assert.throws(fn, ErrorEntrada);
@@ -74,7 +74,7 @@ test("opcionesTls: sin cifrar solo en local; verify-ca y verify-full exigen la C
 
 const VERSION = { id: 7, fecha_corte: "2026-08-28", fuentes: [{ nombre: "EVA", fecha_disponible: "2026-08-28", referencia: "https://x" }] };
 const prioridad = (cambios = {}, version = VERSION) =>
-  prioridadDe({ evidencia: evidenciaDe(version), high: 4, referencia: { anio: 2025, real: 5 }, ...cambios });
+  prioridadDe({ evidencia: evidenciaDe(version), high: 4, referencia: { anio: 2025, valor: 5 }, ...cambios });
 
 test("prioridad: revisar solo si el límite superior queda por debajo de la referencia", () => {
   assert.equal(prioridad().nivel, "revisar");
@@ -85,7 +85,8 @@ test("prioridad: revisar solo si el límite superior queda por debajo de la refe
 
 test("prioridad: si falta un insumo dice cuál y no da referencia", () => {
   const casos = [
-    [prioridad({ referencia: null }), /rendimiento observado/],
+    [prioridad({ referencia: { valor: null, anio: null } }), /rendimiento observado/],
+    [prioridad({ referencia: { valor: 5, anio: null } }), /rendimiento observado/],
     [prioridad({ high: null }), /rango/],
     [prioridad({}, { ...VERSION, fecha_corte: null }), /fecha de corte/],
     [prioridad({}, { ...VERSION, fecha_corte: "2026-02-31" }), /fecha de corte/],
@@ -98,14 +99,6 @@ test("prioridad: si falta un insumo dice cuál y no da referencia", () => {
     assert.equal(r.referencia_t_ha, null);
     assert.match(r.motivo, motivo);
   }
-});
-
-test("la referencia no usa años posteriores al corte ni al pronóstico", () => {
-  const historia = [{ anio: 2023, real: 3 }, { anio: 2024, real: 4 }, { anio: 2025, real: 5 }, { anio: 2026, real: null }];
-  assert.equal(referenciaDe(historia, 2027, 2025).anio, 2025);
-  assert.equal(referenciaDe(historia, 2027, 2024).anio, 2024);
-  assert.equal(referenciaDe(historia, 2024, 2025).anio, 2023);
-  assert.equal(referenciaDe([], 2027, 2025), null);
 });
 
 test("titulo y variabilidad", () => {

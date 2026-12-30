@@ -230,6 +230,8 @@ Es la tabla que alimenta la ficha municipal.
 | `limite_inferior` / `limite_superior` | DOUBLE PRECISION | Sí | Rango probable del 90 % (t/ha) |
 | `rendimiento_real` | DOUBLE PRECISION | Sí | Valor observado; solo en backtest |
 | `shap_top` | JSONB | Sí | Factores que más pesaron |
+| `referencia_t_ha` | DOUBLE PRECISION | Sí | Último rendimiento observado que el modelo aceptó y que ya se conocía en la fecha de corte; decide la prioridad de revisión |
+| `referencia_anio` | SMALLINT | Sí | Año de esa referencia, siempre anterior a `anio`. Las dos columnas van juntas o vacías |
 
 **Restricción única**: `(id_version, id_municipio, id_cultivo, anio, escenario)`
 

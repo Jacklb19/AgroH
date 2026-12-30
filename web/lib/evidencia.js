@@ -37,29 +37,24 @@ function faltantes(evidencia) {
   return falta;
 }
 
-/* Último rendimiento observado que ya se conocía al hacer el pronóstico: anterior al año pronosticado y dentro de
-   los años con los que se entrenó la versión. */
-export function referenciaDe(historia, anio, ultimoAnioDatos) {
-  const tope = Math.min(anio - 1, ultimoAnioDatos ?? Infinity);
-  return historia.filter((h) => h.real != null && h.anio <= tope).reduce((a, b) => (a && a.anio > b.anio ? a : b), null);
-}
-
 /* revisar: ni el límite superior del pronóstico alcanza la referencia. monitorear: hay evidencia y no se cumple lo
-   anterior. sin_evidencia: falta algún insumo, y el motivo dice cuál. */
+   anterior. sin_evidencia: falta algún insumo, y el motivo dice cuál.
+   referencia: { valor, anio } guardada por el entrenador. No se deduce de la historia, que incluye los valores de la EVA
+   que el modelo descartó por parecer errores de reporte. */
 export function prioridadDe({ evidencia, high, referencia }) {
   const falta = faltantes(evidencia);
-  if (!referencia) falta.push("un rendimiento observado anterior al pronóstico");
+  if (referencia?.valor == null || referencia.anio == null) falta.push("el rendimiento observado de referencia que guarda el modelo");
   if (high == null) falta.push("el rango del pronóstico");
   if (falta.length) {
     return { nivel: "sin_evidencia", motivo: `Falta ${enLista.format(falta)}.`, referencia_t_ha: null, referencia_anio: null };
   }
   const limite = `El límite superior del pronóstico (${formato.format(high)} ${UNIDAD})`;
-  const observado = `último rendimiento observado (${formato.format(referencia.real)} ${UNIDAD} en ${referencia.anio})`;
-  const revisar = high < referencia.real;
+  const observado = `último rendimiento observado (${formato.format(referencia.valor)} ${UNIDAD} en ${referencia.anio})`;
+  const revisar = high < referencia.valor;
   return {
     nivel: revisar ? "revisar" : "monitorear",
     motivo: `${limite} ${revisar ? "queda" : "no queda"} por debajo del ${observado}.`,
-    referencia_t_ha: referencia.real,
+    referencia_t_ha: referencia.valor,
     referencia_anio: referencia.anio,
   };
 }

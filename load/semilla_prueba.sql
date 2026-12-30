@@ -57,15 +57,20 @@ VALUES ('xgboost_pronostico', '2026-12-01T00:00:00Z', TRUE, '2026-08-28',
                       "promedio_historico": {"n": 20, "mae": 0.8, "rmse": 1.1, "r2": 0.8, "error_relativo_mediano": 0.09}},
       "importancia": [{"feature": "y_lag1", "peso": 0.5}, {"feature": "y_hist_mean", "peso": 0.3}, {"feature": "oni", "peso": 0.1}]}');
 
-INSERT INTO pred_pronostico (id_version, id_municipio, id_cultivo, anio, tipo, escenario, rendimiento_predicho, limite_inferior, limite_superior, shap_top)
+-- La referencia es el último rendimiento observado; Ibagué no tiene historia y queda sin ella.
+INSERT INTO pred_pronostico (id_version, id_municipio, id_cultivo, anio, tipo, escenario, rendimiento_predicho, limite_inferior, limite_superior, shap_top, referencia_t_ha, referencia_anio)
 SELECT v.id_version, s.muni, c.id_cultivo, a.anio, 'pronostico', e.escenario, s.yhat + e.ajuste, s.low + e.ajuste, s.high + e.ajuste,
-       '[{"feature": "y_lag1", "shap": 0.2}, {"feature": "y_hist_mean", "shap": -0.1}]'
+       '[{"feature": "y_lag1", "shap": 0.2}, {"feature": "y_hist_mean", "shap": -0.1}]', ref.valor, ref.anio
 FROM model_version v
 CROSS JOIN (VALUES ('73268', 'maiz', 5.2, 4.2, 6.2), ('73671', 'maiz', 3.1, 2.1, 4.1), ('73001', 'maiz', 2.5, 1.5, 3.5),
                    ('63001', 'maiz', 3.2, 2.2, 4.2), ('05059', 'maiz', 2.2, 1.2, 3.2),
                    ('73268', 'arroz', 7.2, 6.2, 8.2), ('73671', 'arroz', 7.6, 6.6, 8.6), ('63001', 'cafe', 1.1, 0.8, 1.4),
                    ('63001', 'papa', 21.0, 18.0, 24.0), ('73268', 'papaya', 31.0, 25.0, 37.0)) AS s(muni, cultivo, yhat, low, high)
 JOIN dim_cultivo c ON c.nombre_normalizado = s.cultivo
+LEFT JOIN LATERAL (
+    SELECT f.rendimiento_t_ha AS valor, t.anio FROM fact_produccion_agricola f JOIN dim_tiempo t USING (id_tiempo)
+    WHERE f.id_municipio = s.muni AND f.id_cultivo = c.id_cultivo AND f.rendimiento_t_ha IS NOT NULL
+    ORDER BY t.anio DESC LIMIT 1) ref ON TRUE
 CROSS JOIN generate_series(2026, 2028) AS a(anio)
 CROSS JOIN (VALUES ('Neutral', 0.0), ('El Niño', -0.1), ('La Niña', 0.1)) AS e(escenario, ajuste);
 

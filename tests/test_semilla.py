@@ -12,6 +12,10 @@ def test_carga_una_sola_vez(bd):
     with bd.connect() as conn:
         assert conn.execute(text("SELECT COUNT(*) FROM pred_pronostico WHERE tipo = 'pronostico'")).scalar() == 90
         assert conn.execute(text("SELECT bool_and(es_sintetico) FROM fuente_dato")).scalar()
+        # Solo Ibagué, que no tiene historia, queda sin referencia.
+        assert conn.execute(text("""
+            SELECT DISTINCT id_municipio FROM pred_pronostico WHERE tipo = 'pronostico' AND referencia_t_ha IS NULL
+        """)).scalars().all() == ["73001"]
     with pytest.raises(semilla_prueba.ErrorSemilla, match="ya tiene datos"):
         semilla_prueba.cargar(bd)
 

@@ -72,6 +72,23 @@ test("los cuatro municipios del piloto cubren cada estado", async () => {
   assert.deepEqual(await Promise.all(["73268", "73671", "73275", "73001"].map(nivel)), ["monitorear", "revisar", "sin_datos", "sin_evidencia"]);
 });
 
+test("la prioridad usa la referencia que guardó el modelo, no el último valor de la EVA", async () => {
+  /* Arroz en Saldaña: 7.400 t en 200 ha son 37 t/ha, un error de reporte que el entrenador descarta. */
+  const fijar = (ha, t) => consultar(`
+    UPDATE fact_produccion_agricola f SET area_cosechada_ha = $1, produccion_total_ton = $2
+    FROM dim_tiempo t WHERE t.id_tiempo = f.id_tiempo AND t.anio = 2025 AND f.id_municipio = '73671' AND f.id_cultivo = 2`,
+    [ha, t], { reintentar: false });
+  await fijar(200, 7400);
+  try {
+    const { cuerpo } = await pedir("/api/prediccion", { id_municipio: "73671", id_cultivo: 2, anio: 2027 });
+    assert.deepEqual(cuerpo.ultimo_real, { anio: 2025, valor: 37 });
+    const { nivel, referencia_t_ha, referencia_anio } = cuerpo.prioridad_revision;
+    assert.deepEqual([nivel, referencia_t_ha, referencia_anio], ["monitorear", 8, 2025]);
+  } finally {
+    await fijar(1000, 8000);
+  }
+});
+
 test("la entrada inválida es 400 y explica el motivo", async () => {
   for (const cuerpo of ["{", "[]", "", {}, { ...PILOTO, id_municipio: 73268 }, { ...PILOTO, id_municipio: "87abc" }, { ...PILOTO, id_cultivo: "x" }, { ...PILOTO, anio: 40000 }]) {
     const r = await pedir("/api/prediccion", cuerpo);

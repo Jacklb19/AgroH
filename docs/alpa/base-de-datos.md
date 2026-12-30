@@ -23,7 +23,7 @@ El ETL crea el esquema en una base vacía, pero **nunca migra una que ya tiene d
 
 ## Actualizar la base desplegada
 
-La base de la demo tiene aplicadas 000, 001 y 002 y le faltan 003 a 008. Con un usuario administrador:
+La base de la demo tiene aplicadas 000, 001 y 002 y le faltan 003 a 009. Con un usuario administrador:
 
 1. Hacer una copia de seguridad.
 2. `python -m load.migrate --ensayo` y revisar que termine sin errores.

@@ -29,7 +29,7 @@ Nunca se rellena un valor que falte. El detalle de un fallo queda en el registro
 | `yhat`, `low`, `high` | rendimiento esperado y rango probable del 90 %, en t/ha |
 | `escenarios[]` | `escenario` (`Neutral`, `El Niño`, `La Niña`), `yhat`, `low`, `high` |
 | `historia[]` | `anio`, `real` (producción ÷ área cosechada; `null` si no hubo cosecha) y `backtest` |
-| `ultimo_real` | último rendimiento observado: `{ anio, valor }` o `null` |
+| `ultimo_real` | último rendimiento publicado en la EVA: `{ anio, valor }` o `null` |
 
 ### `evidencia`
 
@@ -46,11 +46,15 @@ Lo que la versión no registró llega como `null` o lista vacía.
 
 | `nivel` | Cuándo |
 |---|---|
-| `revisar` | `high` es menor que `referencia_t_ha`: ni el límite superior del pronóstico alcanza el último rendimiento observado |
+| `revisar` | `high` es menor que `referencia_t_ha`: ni el límite superior del pronóstico alcanza el rendimiento observado de referencia |
 | `monitorear` | hay evidencia completa y no se cumple lo anterior |
 | `sin_evidencia` | falta la versión, el corte, la procedencia, la referencia o el rango. `motivo` dice qué falta y `referencia_t_ha` es `null` |
 
-`referencia_t_ha` es el último rendimiento observado que ya se conocía al hacer el pronóstico, y `referencia_anio` su año. No se usan años posteriores al corte.
+`referencia_t_ha` es el último rendimiento observado que el modelo aceptó y que ya se conocía en la fecha de corte, y `referencia_anio` su año. La guarda el entrenador en `pred_pronostico`; la API no la deduce. Puede ser distinta de `ultimo_real`, que es el último valor de la EVA tal como se publicó, aunque el modelo lo haya descartado por parecer un error de reporte.
+
+`referencia_anio` puede ser de varios años atrás si el municipio dejó de reportar ese cultivo. Por eso aparece también en `motivo` y la interfaz debe mostrarlo.
+
+**Condición para que haya prioridad:** el entrenador tiene que guardar `fecha_corte` y `fuentes` en `model_version`, y `referencia_t_ha` y `referencia_anio` en `pred_pronostico`. En una versión que no los tenga, todos los pronósticos responden `sin_evidencia`.
 
 La prioridad ordena qué revisar primero. No es una alerta agronómica ni una recomendación, y **la regla está pendiente de validar con un técnico** antes de presentarla como definitiva.
 

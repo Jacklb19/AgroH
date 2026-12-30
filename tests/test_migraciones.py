@@ -285,6 +285,17 @@ def test_las_fuentes_del_modelo_se_validan(bd):
         assert aceptada is valida, fuentes
 
 
+def test_la_referencia_va_completa_y_es_anterior_al_pronostico(bd):
+    crudo(bd, DATOS + "INSERT INTO model_version (nombre_modelo) VALUES ('m');")
+    insertar = """INSERT INTO pred_pronostico (id_version, id_municipio, id_cultivo, anio, tipo, escenario, rendimiento_predicho,
+        referencia_t_ha, referencia_anio) VALUES (1, '73268', 1, 2027, 'pronostico', :e, 5, :t, :a)"""
+    sql(bd, insertar, e="Neutral", t=5.5, a=2025)
+    sql(bd, insertar, e="El Niño", t=None, a=None)
+    for t, a in [(5.5, None), (None, 2025), (5.5, 2027)]:
+        with pytest.raises(IntegrityError):
+            sql(bd, insertar, e="La Niña", t=t, a=a)
+
+
 # ── Permisos ────────────────────────────────────────────────────────────
 PERMISOS = [
     ("alpa_web", "SELECT * FROM fact_produccion_agricola", True),
