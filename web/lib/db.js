@@ -46,6 +46,9 @@ function crearPool() {
   return pool;
 }
 
+/* Si la copia no abre, la siguiente consulta lo intenta de nuevo: guardar el fallo dejaría la web caída hasta reiniciarla. */
+const abrirCopiaUnaVez = () => abrirCopia(process.env.DB_COPIA).catch((err) => { globalThis._alpaPool = undefined; throw err; });
+
 const CORTE = /^(08|57P0)|^(ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EPIPE)$/;
 const MENSAJE_CORTE = /timeout exceeded when trying to connect|Connection terminated/i;
 const esCorte = (err) => CORTE.test(err?.code || "") || MENSAJE_CORTE.test(err?.message || "");
@@ -60,7 +63,7 @@ const esDeConsulta = (err) => Boolean(err?.severity) && !DISPONIBILIDAD.test(err
 export async function consultar(sql, valores = [], { reintentar = true } = {}) {
   /* El pool vive en globalThis para que las recargas de "next dev" no abran uno nuevo cada vez. */
   try {
-    globalThis._alpaPool ??= process.env.DB_COPIA ? abrirCopia(process.env.DB_COPIA) : crearPool();
+    globalThis._alpaPool ??= process.env.DB_COPIA ? abrirCopiaUnaVez() : crearPool();
     return (await (await globalThis._alpaPool).query(sql, valores)).rows;
   } catch (err) {
     if (esDeConsulta(err)) throw err;
