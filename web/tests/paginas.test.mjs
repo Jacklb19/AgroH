@@ -285,6 +285,10 @@ test("«Qué revisar primero» ordena, filtra, abre el pronóstico y dice cuánd
   await p.ir(`${web.datos.url}/prioridades?departamento=05&anio=2027`);
   assert.match(await texto(p, ".prior-balance"), /^El único pronóstico con ese filtro no cumple la regla[\s\S]*los que más bajarían/);
   await p.cerrar();
+
+  const q = await abrir("datos", "/prioridades", { ancho: 375, alto: 812 });
+  assert.ok(await q.evaluar(() => document.querySelector(".prior-fila .link-arrow").offsetHeight) >= 44, "«Ver pronóstico» debe poder tocarse con el dedo");
+  await q.cerrar();
 });
 
 test("Escape cierra el menú del teléfono y devuelve el foco", { skip: omitir }, async () => {

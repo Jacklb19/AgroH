@@ -1106,5 +1106,5 @@ a:focus-visible, button:focus-visible, summary:focus-visible, video:focus-visibl
   .prior-fila { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
   .prior-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prior-datos > :last-child { grid-column: 1 / -1; }
-  .prior-fila .link-arrow { grid-column: 1; grid-row: auto; }
+  .prior-fila .link-arrow { grid-column: 1; grid-row: auto; min-height: 44px; }
 }

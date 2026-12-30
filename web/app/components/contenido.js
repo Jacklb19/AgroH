@@ -25,7 +25,7 @@ export const PROBLEMA = [
   {
     icon: "compass", tono: "green", cifra: "Sin acceso",
     titulo: "Las decisiones se toman a ojo",
-    texto: "Los modelos predictivos existen en artículos académicos, pero no en herramientas que un productor, un asesor técnico o una alcaldía puedan usar para decidir qué y cuándo sembrar.",
+    texto: "Los modelos predictivos existen en artículos académicos, pero no en herramientas que un productor, un asesor técnico o una alcaldía puedan usar para decidir qué sembrar.",
   },
 ];
 
