@@ -16,10 +16,11 @@ crear_certificados() (
 )
 
 # Arranca el contenedor $2 con los certificados de la carpeta $1 y espera a que acepte conexiones. Lo demás son opciones
-# de docker. Escribe el puerto que quedó abierto en 127.0.0.1; usuario, contraseña y base: postgres.
+# de docker. Escribe el puerto que quedó abierto en 127.0.0.1; usuario, contraseña y base: postgres. Versión 16, o la de
+# VERSION_PG.
 arrancar_postgres() {
   local carpeta=$1 contenedor=$2; shift 2
-  docker create --name "$contenedor" -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 "$@" --entrypoint sh postgres:16-alpine -c '
+  docker create --name "$contenedor" -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 "$@" --entrypoint sh "postgres:${VERSION_PG:-16}-alpine" -c '
     cp /servidor.* /tmp/ && chown postgres /tmp/servidor.* && chmod 600 /tmp/servidor.key &&
     exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/servidor.pem -c ssl_key_file=/tmp/servidor.key' >/dev/null
   ( cd "$carpeta" && docker cp -q servidor.pem "$contenedor:/" && docker cp -q servidor.key "$contenedor:/" )

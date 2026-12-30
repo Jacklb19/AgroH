@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Ensayo completo del despliegue en esta máquina. Construye la imagen, la publica por HTTPS contra un PostgreSQL con TLS
-# y datos sintéticos, y comprueba que una versión mala no llega a los visitantes y que se puede volver atrás.
+# Ensayo completo del despliegue en esta máquina. Trae datos sintéticos de otra base, construye la imagen, la publica por
+# HTTPS y comprueba que una versión mala no llega a los visitantes y que se puede volver atrás. La base imita a RDS:
+# exige TLS con su propia CA y su administrador, root, no es superusuario.
 # Requiere docker, openssl, curl y python (requirements.lock). No usa ninguna cuenta.
 #
 #   bash infra/pruebas/despliegue.sh
@@ -18,7 +19,7 @@ fallos=0
 
 limpiar() {
   rm -f "$dir/vigilar"; wait
-  docker rm -f alpa-candidata "$ensayo-bd" >/dev/null 2>&1
+  docker rm -f alpa-candidata "$ensayo-bd" "$ensayo-origen" >/dev/null 2>&1
   (cd "$dir/ecs" && ETIQUETA=- docker compose down -v >/dev/null 2>&1)
   docker network rm "$ensayo" >/dev/null 2>&1
   docker images -q "$imagen" | sort -u | xargs -r docker rmi -f >/dev/null 2>&1
@@ -39,34 +40,17 @@ version_es() { sirve /api/health | grep "\"version\":\"$1\""; }
 activa_es() { grep -x "activa=$1" "$dir/ecs/.version"; }
 desplegar() { bash "$dir/ecs/desplegar.sh" "$1"; }
 en_web() { (cd "$dir/ecs" && ETIQUETA=- docker compose exec -T web "$@"); }
-sql() { docker exec "$ensayo-bd" psql -U postgres -tAc "$1"; }
-como_web() { docker exec -e PGPASSWORD="$clave" "$ensayo-bd" psql "host=bd user=alpa_web dbname=postgres sslmode=require" -v ON_ERROR_STOP=1 -c "$1"; }
+sql() { docker exec "$ensayo-bd" psql -U postgres -d alpa -tAc "$1"; }
+como_web() { docker exec -e PGPASSWORD="$clave" "$ensayo-bd" psql "host=bd user=alpa_web dbname=alpa sslmode=require" -v ON_ERROR_STOP=1 -c "$1"; }
 
 # Un visitante que consulta sin parar mientras existe el archivo "vigilar".
 visitar() { touch "$dir/vigilar"; while [ -f "$dir/vigilar" ]; do sirve /api/municipios >/dev/null 2>&1 && echo "bien $(date +%s)" || echo mal; done > "$dir/visitas.txt" & }
 nadie_vio_un_error() { rm -f "$dir/vigilar"; wait; cut -d" " -f1 "$dir/visitas.txt" | sort | uniq -c; ! grep -q mal "$dir/visitas.txt" && grep -q bien "$dir/visitas.txt"; }
 
-echo "1. Base con TLS, migrada, con datos sintéticos y el rol alpa_web"
-crear_certificados "$dir" bd
-docker network create "$ensayo" >/dev/null
-puerto_bd=$(arrancar_postgres "$dir" "$ensayo-bd" --network "$ensayo" --network-alias bd)
 clave=$(openssl rand -hex 16)
-export SUPABASE_DB_HOST=localhost SUPABASE_DB_PORT=$puerto_bd SUPABASE_DB_NAME=postgres SUPABASE_DB_USER=postgres SUPABASE_DB_PASSWORD=postgres
-comprobar "migraciones" python -m load.migrate
-comprobar "datos sintéticos" python -m load.semilla_prueba
-comprobar "contraseña de alpa_web" env ALPA_WEB_PASSWORD="$clave" python -m load.migrate --clave-rol alpa_web
-
-echo "2. Dos versiones de la imagen y dos rotas"
-construir() { docker build -t "$imagen:$1" "${@:2}"; }
-comprobar "versión $v1" construir $v1 --build-arg APP_VERSION=$v1 web
-comprobar "versión $v2" construir $v2 --build-arg APP_VERSION=$v2 web
-printf 'FROM %s\nCMD ["node", "-e", "process.exit(1)"]\n' "$imagen:$v2" | comprobar "rota: no arranca" construir rota -
-printf 'FROM %s\nENV HOSTNAME=127.0.0.1 APP_VERSION=aislada\n' "$imagen:$v2" | comprobar "aislada: funciona por dentro, pero el proxy no la alcanza" construir aislada -
-comprobar "la imagen no trae configuración ni archivos .env" docker run --rm "$imagen:$v2" sh -c '! env | grep -E "^(DB_|ANTHROPIC|GROQ)" && ! find /app -name ".env*" | grep . && [ "$(id -u)" != 0 ]'
-
+clave_root=$(openssl rand -hex 16)
 cp -R infra/ecs "$dir/ecs"
 rm -f "$dir/ecs/.version" "$dir/ecs/despliegues.log"
-cp "$dir/propia.pem" "$dir/ecs/rds-ca.pem"
 printf 'networks:\n  default:\n    name: %s\n    external: true\n' "$ensayo" > "$dir/ecs/compose.override.yaml"
 # El asistente apunta a un puerto cerrado: así cuenta el mensaje sin llamar a ningún proveedor.
 cat > "$dir/ecs/.env" <<E
@@ -75,7 +59,7 @@ SITIO=alpa.localhost
 PUERTO_HTTP=${PUERTO_HTTP:-3110}
 PUERTO_HTTPS=$puerto
 DB_HOST=bd
-DB_NAME=postgres
+DB_NAME=alpa
 DB_USER=alpa_web
 DB_PASSWORD=$clave
 DB_SSL=verify-full
@@ -84,6 +68,40 @@ ANTHROPIC_API_KEY=ninguna
 ANTHROPIC_BASE_URL=http://127.0.0.1:9
 CHAT_HASH_SALT=ensayo
 E
+
+echo "1. Datos: de una base PostgreSQL 15 con la semilla a una 16 vacía, y migraciones"
+crear_certificados "$dir" bd
+cp "$dir/propia.pem" "$dir/ecs/rds-ca.pem"
+docker network create "$ensayo" >/dev/null
+puerto_origen=$(VERSION_PG=15 arrancar_postgres "$dir" "$ensayo-origen" --network "$ensayo" --network-alias origen)
+puerto_bd=$(arrancar_postgres "$dir" "$ensayo-bd" --network "$ensayo" --network-alias bd)
+docker exec "$ensayo-bd" psql -U postgres -q -c "CREATE ROLE root LOGIN CREATEROLE CREATEDB PASSWORD '$clave_root'" -c "CREATE DATABASE alpa OWNER root"
+python_en() {  # puerto base usuario clave, orden...
+  SUPABASE_DB_HOST=localhost SUPABASE_DB_PORT=$1 SUPABASE_DB_NAME=$2 SUPABASE_DB_USER=$3 SUPABASE_DB_PASSWORD=$4 python -m "${@:5}"
+}
+comprobar "origen migrado" python_en "$puerto_origen" postgres postgres postgres load.migrate
+comprobar "origen con la semilla" python_en "$puerto_origen" postgres postgres postgres load.semilla_prueba
+docker exec "$ensayo-origen" psql -U postgres -q -c "INSERT INTO chat_rate (clave, dia, n) VALUES ('ip:privada', now(), 1)" \
+  -c "CREATE TABLE personas (nombre text)" -c "INSERT INTO personas VALUES ('no debe viajar')"
+copiar_datos() {
+  (cd "$dir/ecs" && ORIGEN="host=origen port=5432 dbname=postgres user=postgres sslmode=require" CLAVE_ORIGEN=postgres CLAVE_DESTINO=$clave_root \
+    docker compose -f datos.yaml -f compose.override.yaml run --rm -T datos)
+}
+comprobar "copia los datos y los conteos coinciden" copiar_datos
+sed -n 's/^Conteos/    &/p' "$dir/salida.txt"
+comprobar "no viajan conversaciones ni tablas ajenas" test "$(sql "SELECT (SELECT count(*) FROM chat_rate) || ' ' || coalesce(to_regclass('personas')::text, 'sin personas')")" = "0 sin personas"
+comprobar "no copia sobre una base con datos" rechaza "ya tiene [0-9]+ tablas" copiar_datos
+comprobar "migra con root, que no es superusuario" python_en "$puerto_bd" alpa root "$clave_root" load.migrate
+export ALPA_WEB_PASSWORD=$clave
+comprobar "contraseña de alpa_web" python_en "$puerto_bd" alpa root "$clave_root" load.migrate --clave-rol alpa_web
+
+echo "2. Dos versiones de la imagen y dos rotas"
+construir() { docker build -t "$imagen:$1" "${@:2}"; }
+comprobar "versión $v1" construir $v1 --build-arg APP_VERSION=$v1 web
+comprobar "versión $v2" construir $v2 --build-arg APP_VERSION=$v2 web
+printf 'FROM %s\nCMD ["node", "-e", "process.exit(1)"]\n' "$imagen:$v2" | comprobar "rota: no arranca" construir rota -
+printf 'FROM %s\nENV HOSTNAME=127.0.0.1 APP_VERSION=aislada\n' "$imagen:$v2" | comprobar "aislada: funciona por dentro, pero el proxy no la alcanza" construir aislada -
+comprobar "la imagen no trae configuración ni archivos .env" docker run --rm "$imagen:$v2" sh -c '! env | grep -E "^(DB_|ANTHROPIC|GROQ)" && ! find /app -name ".env*" | grep . && [ "$(id -u)" != 0 ]'
 
 echo "3. Despliegues"
 comprobar "publica la primera versión" desplegar $v1
