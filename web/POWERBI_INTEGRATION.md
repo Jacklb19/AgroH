@@ -61,6 +61,8 @@ CALCULATE ( DISTINCTCOUNT ( v_clima_municipal[codigo_divipola] ), v_clima_munici
 | `v_pronosticos` | Trae tres filas por municipio, cultivo y año, una por escenario. Filtra siempre `escenario` |
 | `v_pronosticos` | No sumes ni compares t/ha de cultivos distintos: el tomate rinde muchas veces más que el café |
 | `v_precios_insumos` | Es un índice (enero de 2021 = 100), no pesos. Los `total_…` son índices de grupo: no los mezcles con los insumos |
+| `v_alertas_climaticas` | Trae todos los meses, también los normales (`nivel_riesgo = "BAJO"`). Describe lo que ya ocurrió: no es una alerta oficial |
+| `v_predicciones_modelo` | `rendimiento_real` y `error_absoluto` están vacíos en los años por venir. Para medir el error, filtra `tipo = "backtest"` |
 | `v_clima_municipal` | Es una estimación en la cabecera, no una medición. `docs/alpa/datos.md` trae el error |
 | `v_precios_mayoristas` | Es el precio en la central de abastos, no el que recibe quien produce |
 | `v_censo_agropecuario` | Es de 2014 |

@@ -457,7 +457,7 @@ Ninguna columna sale vacía, salvo el valor real de un año que todavía no ocur
 | `v_clima_municipal` | municipio y mes | Lluvia, sequía, temperatura, humedad, sol y fase de El Niño |
 | `v_monitor_climatico` | estación y mes | Lluvia medida por el IDEAM |
 | `v_enso_mensual` | mes | Fase de El Niño / La Niña e índice ONI |
-| `v_alertas_climaticas` | municipio y mes con lluvia fuera de lo normal | Sequías y excesos de lluvia según el SPI |
+| `v_alertas_climaticas` | municipio y mes | Nivel de riesgo (`BAJO`, `MEDIO`, `ALTO`) por sequía o exceso de lluvia, según el SPI |
 | `v_pronosticos` | municipio, cultivo, año y escenario | Pronóstico, rango, referencia y prioridad de revisión |
 | `v_predicciones_modelo` | municipio, cultivo y año | Real y pronosticado de la versión activa |
 | `v_precios_mayoristas` | mercado, producto y mes | Precio en COP/kg |
