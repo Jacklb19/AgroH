@@ -200,6 +200,7 @@ Para ver y probar la solución funcionando en tiempo real a través de los sigui
 | [Diccionario de Datos](docs/diccionario_datos.md) | Definición de cada variable en la base de datos |
 | [Arquitectura del Sistema](docs/architecture.md) | Diagrama e infraestructura del sistema |
 | [Base de datos](docs/alpa/base-de-datos.md) | Migraciones, roles, TLS y actualización de una base existente |
+| [Contrato de la API](docs/alpa/contrato-api.md) | Recorrido del pronóstico, evidencia, prioridad de revisión y ejemplos |
 | [Guía de Validación](docs/validation_guide.md) | Cómo reproducir resultados y pruebas ANOVA |
 | [Conclusiones](docs/conclusiones.md) | Hallazgos, limitaciones y trabajo futuro |
 
@@ -221,8 +222,8 @@ cp web/.env.example web/.env.local
 pip install -r requirements.txt
 python -m load.migrate
 
-# 4. Datos: descarga las fuentes, carga y entrena
-python run_pipeline.py --mode all --once
+# 4. Datos sintéticos de prueba, para ver la aplicación sin descargar las fuentes
+python -m load.semilla_prueba
 
 # 5. Aplicación web → http://localhost:3000
 cd web && npm ci && npm run dev

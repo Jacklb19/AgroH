@@ -1,7 +1,7 @@
 -- Roles de la aplicación (repetible: se vuelve a aplicar con cada migración nueva y cubre las tablas nuevas).
 --
 --   alpa_web    solo lectura; escribe únicamente en la memoria y el contador del asistente (chat_*).
---   alpa_carga  lee y escribe datos (dim_*, fact_*, pred_*, model_version); no crea ni borra tablas.
+--   alpa_carga  lee y escribe datos (dim_*, fact_*, pred_*, model_version, fuente_dato); no crea ni borra tablas.
 --
 -- También retira el acceso que Supabase da a los roles de su API pública (anon, authenticated): la web se
 -- conecta por PostgreSQL y no usa esa API, así que las tablas no tienen por qué quedar expuestas en ella.
@@ -32,7 +32,7 @@ BEGIN
         FROM pg_class c
         WHERE c.relnamespace = current_schema()::regnamespace
           AND c.relkind IN ('r', 'v')
-          AND c.relname ~ '^(dim|fact|pred|chat|v)_|^model_version$'
+          AND c.relname ~ '^(dim|fact|pred|chat|v)_|^(model_version|fuente_dato)$'
     LOOP
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_web') THEN
             EXECUTE format('REVOKE ALL ON %I FROM alpa_web', obj.nombre);

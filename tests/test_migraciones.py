@@ -13,8 +13,8 @@ from tests.conftest import FIXTURES, ejecutar_archivo
 pytestmark = pytest.mark.db
 
 MIGRACIONES = migrate.CARPETA
-NUEVAS = ["003_pred_pronostico.sql", "004_evidencia_modelo.sql", "005_indice_oni.sql",
-          "006_alinear_columnas.sql", "007_asistente.sql", "R__1_vistas.sql", "R__2_permisos.sql"]
+# Todo lo que no está en el esquema base, en el orden en que debe aplicarse.
+NUEVAS = sorted(a.name for a in MIGRACIONES.glob("*.sql") if a.name[:3] not in ("000", "001", "002"))
 
 DATOS = """
 INSERT INTO dim_region_natural (nombre_region) VALUES ('Andina');
@@ -91,7 +91,8 @@ def test_desde_una_base_vacia(bd_vacia):
     assert migrate.estado(bd_vacia)["vacia"]
     assert migrate.aplicar(bd_vacia) == ["schema.sql", *NUEVAS]
     assert migrate.aplicar(bd_vacia) == []
-    assert migrate.estado(bd_vacia) == {"vacia": False, "aplicadas": list(range(8)), "pendientes": []}
+    aplicadas = [0, 1, 2, *(int(n[:3]) for n in NUEVAS if n[0] != "R")]
+    assert migrate.estado(bd_vacia) == {"vacia": False, "aplicadas": aplicadas, "pendientes": []}
 
 
 def test_sobre_una_copia_de_la_base_desplegada(bd_vacia):
@@ -165,8 +166,8 @@ def test_los_saltos_de_linea_de_windows_no_cambian_la_huella(bd, carpeta):
 
 
 def test_si_una_falla_no_queda_nada_a_medias(bd_vacia, carpeta):
-    (carpeta / "008_rota.sql").write_text("CREATE TABLE a_medias (id INT); SELECT no_existe;", encoding="utf-8")
-    with pytest.raises(migrate.ErrorMigracion, match="Falló 008_rota.sql"):
+    (carpeta / "999_rota.sql").write_text("CREATE TABLE a_medias (id INT); SELECT no_existe;", encoding="utf-8")
+    with pytest.raises(migrate.ErrorMigracion, match="Falló 999_rota.sql"):
         migrate.aplicar(bd_vacia, carpeta)
     assert sql(bd_vacia, "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'") == [(0,)]
 
@@ -182,7 +183,7 @@ def test_dos_procesos_a_la_vez(url_prueba, bd_vacia):
         resultados = list(hilos.map(migrate.aplicar, motores))
     for m in motores:
         m.dispose()
-    assert sorted(map(len, resultados)) == [0, 0, 8]
+    assert sorted(map(len, resultados)) == [0, 0, 1 + len(NUEVAS)]
 
 
 def test_cambiar_una_vista_reaplica_tambien_los_permisos(bd, carpeta):
@@ -233,6 +234,7 @@ def test_las_fuentes_del_modelo_se_validan(bd):
 PERMISOS = [
     ("alpa_web", "SELECT * FROM fact_produccion_agricola", True),
     ("alpa_web", "SELECT * FROM v_dashboard_agro", True),
+    ("alpa_web", "SELECT * FROM fuente_dato", True),
     ("alpa_web", "INSERT INTO chat_rate VALUES ('global', CURRENT_DATE, 1)", True),
     ("alpa_web", "INSERT INTO chat_session (id_session) VALUES (gen_random_uuid())", True),
     ("alpa_web", "UPDATE model_version SET activo = FALSE", False),
@@ -242,6 +244,7 @@ PERMISOS = [
     ("alpa_web", "CREATE TABLE x (id INT)", False),
     ("alpa_carga", "INSERT INTO dim_region_natural (nombre_region) VALUES ('x')", True),
     ("alpa_carga", "INSERT INTO model_version (nombre_modelo) VALUES ('x')", True),
+    ("alpa_carga", "DELETE FROM fuente_dato", True),
     ("alpa_carga", "SELECT * FROM chat_message", False),
     ("alpa_carga", "TRUNCATE fact_produccion_agricola", False),
     ("alpa_carga", "DROP TABLE pred_pronostico", False),

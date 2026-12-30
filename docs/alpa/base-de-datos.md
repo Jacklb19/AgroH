@@ -21,15 +21,20 @@ Todo lo pendiente va en una transacción con un candado: si algo falla, la base 
 
 ## Actualizar la base desplegada
 
-La base de la demo tiene aplicadas 000, 001 y 002 y le faltan 003 a 007. Con un usuario administrador:
+La base de la demo tiene aplicadas 000, 001 y 002 y le faltan 003 a 008. Con un usuario administrador:
 
 1. Hacer una copia de seguridad.
 2. `python -m load.migrate --ensayo` y revisar que termine sin errores.
 3. `python -m load.migrate`.
+4. Publicar la web nueva.
 
-La web que está hoy en producción sigue funcionando antes y después: las migraciones no borran ni renombran nada que esa base tenga. Cambian tres comportamientos:
+**Primero la base y después la web.** La web anterior (`5f9f466`) funciona igual sobre la base migrada: se comprobaron sus rutas, salvo el asistente, contra una copia local. La web nueva también responde sobre una base sin migrar, pero sin evidencia ni prioridad, y su asistente da 503 hasta que exista `chat_rate`.
 
-- `v_dashboard_agro` incluye los años sin datos de clima (antes esas filas desaparecían). Los tableros de Power BI conservan sus columnas y sus permisos.
+Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos comportamientos:
+
+- `v_dashboard_agro` incluye los años sin datos de clima (antes esas filas desaparecían) y muestra la temperatura de cada año (antes repetía la más reciente en todos).
+- `v_monitor_climatico` incluye los meses que solo tienen lluvia. Un mes sin índice ONI aparece como «Sin dato»; antes copiaba la fase del mes anterior.
+- Los tableros de Power BI conservan sus columnas y sus permisos.
 - Solo puede haber una versión activa por modelo.
 - Los roles de la API pública de Supabase (`anon`, `authenticated`) pierden el acceso a las tablas. La web se conecta por PostgreSQL y no los usa. Si algún tablero o script leyera por esa API, habría que darle un rol propio antes.
 
@@ -38,7 +43,7 @@ La web que está hoy en producción sigue funcionando antes y después: las migr
 | Rol | Puede | No puede |
 |---|---|---|
 | Administrador | Migrar | — |
-| `alpa_carga` | Leer y escribir `dim_*`, `fact_*`, `pred_*` y `model_version` | Crear o borrar tablas, leer conversaciones |
+| `alpa_carga` | Leer y escribir `dim_*`, `fact_*`, `pred_*`, `model_version` y `fuente_dato` | Crear o borrar tablas, leer conversaciones |
 | `alpa_web` | Leer todo; escribir solo en `chat_*` | Modificar datos, ver el control de migraciones |
 
 Los roles nacen sin contraseña ni acceso. Se habilitan una vez, con la contraseña en una variable de entorno para que no quede en el historial de la terminal:
@@ -51,6 +56,12 @@ python -m load.migrate --clave-rol alpa_carga   # lee ALPA_CARGA_PASSWORD
 ## Conexión cifrada
 
 `DB_SSL` acepta `disable`, `require`, `verify-ca` y `verify-full`. Sin definir usa `disable` en `localhost` y `require` en cualquier otro servidor. `require` cifra, pero no comprueba con quién habla: en RDS se usa `verify-full` con la CA del proveedor en `DB_SSL_CA`, y un certificado de otra autoridad se rechaza.
+
+`bash infra/pruebas/tls.sh` lo comprueba con un PostgreSQL real, desde la web y desde el ETL: conecta con la CA correcta y rechaza otra CA o un nombre distinto al del certificado.
+
+## Datos de prueba
+
+`python -m load.semilla_prueba` carga cuatro municipios del Tolima y dos homónimos con cifras **sintéticas**, para desarrollar sin descargar las fuentes. Solo funciona en un servidor local y en una base sin datos. Los casos que cubre están en [Contrato de la API](contrato-api.md#ejemplos).
 
 ## Pruebas
 

@@ -305,6 +305,35 @@ Es la tabla que alimenta la ficha municipal.
 
 ---
 
+## Procedencia
+
+---
+
+### `fuente_dato`
+
+Una fila por fuente, con lo que se sabe de su última carga. De aquí salen `/api/catalogo`, `/api/calidad` y la procedencia de cada versión del modelo.
+
+| Columna | Tipo | Nulo | Descripción |
+|---------|------|:----:|-------------|
+| `id_fuente` | VARCHAR(40) (PK) | No | Identificador en datos.gov.co o nombre corto (`ONI`, `SIPSA`, `SIPRA`) |
+| `nombre` | TEXT | No | Nombre de la fuente |
+| `entidad` | TEXT | No | Quién la publica |
+| `referencia` | TEXT | No | Página o archivo de donde se descargó |
+| `licencia` | TEXT | Sí | Licencia declarada |
+| `tabla` | VARCHAR(63) | Sí | Tabla que alimenta |
+| `nivel` | TEXT | Sí | Detalle geográfico: municipio, estación, central de abastos, país |
+| `periodo` | TEXT | Sí | Periodo que cubren los datos, por ejemplo `2019-2025` |
+| `unidad` | TEXT | Sí | Unidad de la variable principal |
+| `fecha_version` | DATE | Sí | Última actualización que declara la fuente |
+| `fecha_disponible` | DATE | Sí | Desde cuándo estaba disponible esa versión; respalda la fecha de corte del modelo |
+| `fecha_descarga` | DATE | No | Cuándo se descargó |
+| `filas_origen` | BIGINT | Sí | Filas descargadas |
+| `sha256` | CHAR(64) | Sí | Huella del archivo, para repetir la carga con los mismos datos |
+| `es_sintetico` | BOOLEAN | No | `TRUE` si no son datos reales |
+| `calidad` | JSONB | Sí | `{completitud_pct: {columna: %}, duplicados: n}` |
+
+---
+
 ## Control de migraciones
 
 `schema_migrations` registra las migraciones aplicadas y `schema_repetibles` las vistas y permisos. Se administran con `python -m load.migrate`: ver [Base de datos](alpa/base-de-datos.md).

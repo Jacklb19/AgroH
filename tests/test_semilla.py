@@ -1,0 +1,22 @@
+"""Datos sintéticos de desarrollo: cargan en una base recién migrada y nunca se mezclan con otros."""
+import pytest
+from sqlalchemy import create_engine, text
+
+from load import semilla_prueba
+
+pytestmark = pytest.mark.db
+
+
+def test_carga_una_sola_vez(bd):
+    semilla_prueba.cargar(bd)
+    with bd.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM pred_pronostico WHERE tipo = 'pronostico'")).scalar() == 90
+        assert conn.execute(text("SELECT bool_and(es_sintetico) FROM fuente_dato")).scalar()
+    with pytest.raises(semilla_prueba.ErrorSemilla, match="ya tiene datos"):
+        semilla_prueba.cargar(bd)
+
+
+def test_se_niega_en_un_servidor_remoto():
+    remoto = create_engine("postgresql+psycopg2://u:p@db.ejemplo.com/postgres")
+    with pytest.raises(semilla_prueba.ErrorSemilla, match="servidor local"):
+        semilla_prueba.cargar(remoto)
