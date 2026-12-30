@@ -9,6 +9,9 @@ Cerca de la mitad de los rendimientos de la EVA son idénticos al anterior. Por 
   - el rango del 90 % se ajusta y calibra solo con las que cambiaron. Con todas, la repetición se confunde con certeza y
     el rango sale demasiado estrecho donde la cifra sí se actualiza.
 
+El Niño y La Niña son escenarios: suman al valor central el efecto que tuvo el ONI en los años de la EVA. Son pocos años y
+el efecto medido es casi nulo; por eso no entra en el valor central y es el mismo para los dos horizontes.
+
 La validación entrena con lo anterior a cada año y pronostica ese año. Los parámetros se eligieron con 2022-2024; las
 métricas que se publican son del último año. Detalle en docs/modelo_pronostico.md.
 
@@ -47,10 +50,8 @@ GRUPOS = {
     "area":         ["area_log"],
     "clima":        ["lluvia_normal", "temperatura_normal"],
     "suelo":        ["pct_alta", "pct_no_apta"],
-    "oni":          ["oni"],
 }
 FEATURES = [v for variables in GRUPOS.values() for v in variables]
-SIN_ONI = [v for v in FEATURES if v != "oni"]
 
 PARAMS = dict(n_estimators=600, max_depth=6, learning_rate=0.03, subsample=0.8, colsample_bytree=0.7, min_child_weight=20)
 ALPHA = 0.7                     # parte del cambio estimado que se aplica
@@ -167,28 +168,23 @@ def _x(df: pd.DataFrame, columnas: list[str]) -> pd.DataFrame:
     return df[columnas].apply(pd.to_numeric, errors="coerce").astype(float)
 
 
+def _ajustar(tr: pd.DataFrame, columnas: list[str], **objetivo):
+    from xgboost import XGBRegressor
+    return XGBRegressor(base_score=0.0, tree_method="hist", random_state=RANDOM_SEED, **objetivo, **PARAMS).fit(_x(tr, columnas), tr["cambio"])
+
+
 class Modelo:
     """Valor central y rango para un horizonte."""
 
     def __init__(self, tr: pd.DataFrame):
-        cambiaron = tr[~tr["repetida"]]
-        self.central = self._ajustar(tr, FEATURES, objective="reg:absoluteerror")
-        # El rango no usa el ONI: con tan pocos años solo aprendería qué año fue más variable.
         cola = (1 - COBERTURA) / 2
-        self.rango = self._ajustar(cambiaron, SIN_ONI, objective="reg:quantileerror", quantile_alpha=np.array([cola, 1 - cola]))
+        self.central = _ajustar(tr, FEATURES, objective="reg:absoluteerror")
+        self.rango = _ajustar(tr[~tr["repetida"]], FEATURES, objective="reg:quantileerror", quantile_alpha=np.array([cola, 1 - cola]))
 
-    @staticmethod
-    def _ajustar(tr, columnas, **objetivo):
-        from xgboost import XGBRegressor
-        return XGBRegressor(base_score=0.0, tree_method="hist", random_state=RANDOM_SEED, **objetivo, **PARAMS).fit(_x(tr, columnas), tr["cambio"])
-
-    def predecir(self, df: pd.DataFrame, oni: float = 0.0) -> pd.DataFrame:
+    def predecir(self, df: pd.DataFrame) -> pd.DataFrame:
         """Copia de `df` con el cambio esperado (`c`) y los límites sin calibrar (`c_inf`, `c_sup`)."""
-        df = df.assign(oni=oni)
-        df["c"] = ALPHA * self.central.predict(_x(df, FEATURES))
-        limites = self.rango.predict(_x(df, SIN_ONI))
-        df["c_inf"], df["c_sup"] = limites.min(axis=1), limites.max(axis=1)
-        return df
+        limites = self.rango.predict(_x(df, FEATURES))
+        return df.assign(c=ALPHA * self.central.predict(_x(df, FEATURES)), c_inf=limites.min(axis=1), c_sup=limites.max(axis=1))
 
     def aportes(self, df: pd.DataFrame) -> pd.DataFrame:
         """Aporte de cada grupo de variables al cambio (SHAP), en logaritmo."""
@@ -196,6 +192,14 @@ class Modelo:
         shap = self.central.get_booster().predict(DMatrix(_x(df, FEATURES)), pred_contribs=True)[:, :-1]
         return (ALPHA * pd.DataFrame(shap, columns=FEATURES, index=df.index)).T.groupby(
             {v: g for g, variables in GRUPOS.items() for v in variables}).sum().T[list(GRUPOS)]
+
+
+def efecto_del_oni(panel: pd.DataFrame, ctx: dict, base: pd.DataFrame) -> dict[str, np.ndarray]:
+    """Cambio que suma cada escenario a las filas de `base`, según lo ocurrido en todos los años con respuesta conocida."""
+    columnas = [*FEATURES, "oni"]
+    modelo = _ajustar(ejemplos(panel, ctx, 1, int(panel["anio"].max())), columnas, objective="reg:absoluteerror")
+    c = {escenario: ALPHA * modelo.predict(_x(base.assign(oni=oni), columnas)) for escenario, oni in ESCENARIOS.items()}
+    return {escenario: valor - c["Neutral"] for escenario, valor in c.items()}
 
 
 def ajuste_del_rango(calibracion: pd.DataFrame) -> float:
@@ -215,8 +219,8 @@ def a_toneladas(df: pd.DataFrame, ajuste: float) -> pd.DataFrame:
 # ── Validación y pronóstico ─────────────────────────────────────────────
 def validar(prod: pd.DataFrame, ctx: dict, horizonte: int) -> pd.DataFrame:
     """
-    Pronostica hasta cuatro años pasados sin conocerlos, con ONI neutral como en la versión publicada. El primero solo
-    sirve para calibrar el rango de los siguientes, así que sale sin límites.
+    Pronostica hasta cuatro años pasados sin conocerlos. El primero solo sirve para calibrar el rango de los siguientes,
+    así que sale sin límites.
     """
     fin, inicio = int(prod["anio"].max()), int(prod["anio"].min())
     partes = []
@@ -239,14 +243,13 @@ def pronosticar(prod: pd.DataFrame, ctx: dict, horizonte: int, validacion: pd.Da
     panel = limpiar_objetivo(prod, fin)
     modelo = Modelo(ejemplos(panel, ctx, horizonte, fin))
     base = construir_features(panel, ctx, fin + horizonte, horizonte)
-    ajuste = ajuste_del_rango(validacion)
-    salida, peso = [], None
-    for escenario, oni in ESCENARIOS.items():
-        f = a_toneladas(modelo.predecir(base, oni), ajuste).assign(escenario=escenario)
-        aportes = modelo.aportes(f)
-        peso = aportes.abs().mean() if peso is None else peso       # el del escenario neutral
-        f["shap_top"] = _explicar(aportes, f["yhat"])
+    central, aportes, ajuste = modelo.predecir(base), modelo.aportes(base), ajuste_del_rango(validacion)
+    salida = []
+    for escenario, efecto in efecto_del_oni(panel, ctx, base).items():
+        f = a_toneladas(central.assign(c=central["c"] + efecto), ajuste).assign(escenario=escenario)
+        f["shap_top"] = _explicar(aportes.assign(oni=efecto), f["yhat"])
         salida.append(f)
+    peso = aportes.abs().mean()
     return pd.concat(salida, ignore_index=True), peso / peso.sum()
 
 

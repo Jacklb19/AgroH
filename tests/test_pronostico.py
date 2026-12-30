@@ -110,7 +110,18 @@ def test_la_version_se_puede_publicar(version):
     # 2022 solo calibra el rango de los años siguientes.
     assert sorted(f.loc[f["tipo"] == "backtest", "anio"].unique()) == [2023, 2024, 2025]
     factores = json.loads(futuro["shap_top"].iloc[0])
-    assert len(factores) == 3 and {x["feature"] for x in factores} <= set(tp.GRUPOS)
+    assert len(factores) == 3 and {x["feature"] for x in factores} <= {*tp.GRUPOS, "oni"}
+
+
+def test_los_escenarios_parten_del_mismo_valor_central(version):
+    f = version["filas"].query("tipo == 'pronostico'")
+    y = f.pivot(index=["nombre_normalizado", "id_municipio", "anio"], columns="escenario", values="rendimiento_predicho")
+    efecto = np.log(y.div(y["Neutral"], axis=0))
+    assert efecto["El Niño"].abs().max() > 0
+    # El efecto no depende del horizonte: con menos años, el modelo a dos años lo confundía con el año.
+    np.testing.assert_allclose(efecto.xs(2026, level="anio"), efecto.xs(2027, level="anio"), atol=1e-6)
+    neutral = f[f["escenario"] == "Neutral"]["shap_top"].map(json.loads)
+    assert not any(x["feature"] == "oni" for factores in neutral for x in factores)
 
 
 def test_las_metricas_son_del_ultimo_anio_y_en_los_mismos_casos(version):
