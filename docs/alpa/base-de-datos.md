@@ -30,6 +30,8 @@ La base de la demo tiene aplicadas 000, 001 y 002 y le faltan 003 a 008. Con un 
 3. `python -m load.migrate`.
 4. Publicar la web nueva.
 
+Si el paso 3 termina con `deadlock detected`, la web estaba consultando en ese momento: no quedó nada a medias, se vuelve a ejecutar.
+
 **Primero la base y después la web.** La web anterior (`5f9f466`) funciona igual sobre la base migrada: se comprobaron sus rutas, salvo el asistente, contra una copia local. La web nueva también responde sobre una base sin migrar, pero sin evidencia ni prioridad, y su asistente da 503 hasta que exista `chat_rate`.
 
 Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos comportamientos:
@@ -48,7 +50,12 @@ Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos co
 | `alpa_carga` | Leer y escribir `dim_*`, `fact_*`, `pred_*`, `model_version` y `fuente_dato` | Crear o borrar tablas, leer conversaciones |
 | `alpa_web` | Leer todo; escribir solo en `chat_*` | Modificar datos, ver el control de migraciones |
 
-Los roles son del servidor y no viajan en una copia de la base: después de restaurarla en otro servidor, `python -m load.migrate` los crea y les devuelve los permisos. También cubre las tablas con seguridad por filas (RLS), que a un rol sin política le devuelven cero filas sin avisar.
+Los roles son del servidor y no viajan en una copia de la base: después de restaurarla en otro servidor, `python -m load.migrate` los crea y les devuelve los permisos. También cubre las tablas con seguridad por filas (RLS), que a un rol sin política le devuelven cero filas sin avisar. En ese caso la copia incluye políticas que nombran a los roles, así que hay que crearlos antes de restaurar:
+
+```sql
+CREATE ROLE alpa_web NOLOGIN;
+CREATE ROLE alpa_carga NOLOGIN;
+```
 
 Los roles nacen sin contraseña ni acceso. Se habilitan una vez, con la contraseña en una variable de entorno para que no quede en el historial de la terminal:
 

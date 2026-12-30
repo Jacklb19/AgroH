@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 
 logger = logging.getLogger(__name__)
 
@@ -131,10 +132,11 @@ def _faltan_permisos(conn) -> bool:
             SELECT 1 FROM unnest(CAST(:roles AS text[])) AS n(rol) LEFT JOIN pg_roles r ON r.rolname = n.rol
             WHERE r.oid IS NULL OR NOT has_table_privilege(r.oid, 'dim_municipio', 'SELECT')
         ) OR EXISTS (
-            SELECT 1 FROM pg_class c JOIN pg_roles r ON r.rolname = 'alpa_web'
+            SELECT 1 FROM pg_class c JOIN pg_roles r ON r.rolname = ANY (CAST(:roles AS text[]))
             WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
+              AND c.relname ~ '^(dim|fact|pred|chat)_|^(model_version|fuente_dato|schema_migrations|schema_repetibles)$'
               AND has_table_privilege(r.oid, c.oid, 'SELECT')
-              AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'alpa_web')
+              AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = r.rolname)
         )"""), {"roles": list(CLAVES_ROL)}).scalar()
 
 
@@ -210,7 +212,11 @@ def _permisos_de_vistas(conn) -> list[tuple[str, str]]:
 def _devolver_permisos(conn, permisos) -> None:
     for vista, sentencia in permisos:
         if _existe(conn, vista):
-            conn.exec_driver_sql(sentencia)
+            try:
+                with conn.begin_nested():
+                    conn.exec_driver_sql(sentencia)
+            except ProgrammingError as e:      # el permiso era sobre una columna que la vista ya no tiene
+                logger.warning("No se pudo devolver un permiso de %s: %s", vista, str(e.orig).strip())
 
 
 def aplicar(engine, carpeta: Path = CARPETA, ensayo: bool = False) -> list[str]:

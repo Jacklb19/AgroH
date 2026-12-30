@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from load import migrate
+from load.db import init_schema
 from tests.conftest import FIXTURES, ejecutar_archivo
 
 pytestmark = pytest.mark.db
@@ -235,6 +236,18 @@ def test_recrear_una_vista_conserva_los_permisos_ajenos(bd_vacia):
         crudo(bd_vacia, "DROP OWNED BY prueba_tablero; DROP ROLE prueba_tablero")
 
 
+def test_un_permiso_sobre_una_columna_que_desaparece_no_frena_la_migracion(bd, carpeta):
+    crudo(bd, "DROP ROLE IF EXISTS prueba_columna; CREATE ROLE prueba_columna; GRANT SELECT (anio, fase_enso) ON v_monitor_climatico TO prueba_columna")
+    vistas = carpeta / "R__1_vistas.sql"
+    texto = vistas.read_text(encoding="utf-8")
+    vistas.write_text(texto + "\nDROP VIEW v_monitor_climatico;\nCREATE VIEW v_monitor_climatico AS SELECT anio FROM dim_tiempo;\n", encoding="utf-8")
+    assert migrate.aplicar(bd, carpeta) == REPETIBLES
+    with bd.connect() as conn:
+        tiene = "SELECT has_column_privilege('prueba_columna', 'v_monitor_climatico', 'anio', 'SELECT')"
+        assert conn.exec_driver_sql(tiene).scalar()
+    crudo(bd, "DROP OWNED BY prueba_columna; DROP ROLE prueba_columna")
+
+
 @pytest.mark.parametrize("nombre", ["8_corta.sql", "008-guion.sql", "R_una.sql"])
 def test_nombres_invalidos(tmp_path, nombre):
     (tmp_path / nombre).write_text("SELECT 1;", encoding="utf-8")
@@ -330,6 +343,21 @@ def test_con_seguridad_por_filas_los_roles_siguen_viendo_los_datos(bd):
             conn.exec_driver_sql(f"SET ROLE {rol}")
             assert conn.exec_driver_sql("SELECT count(*) FROM dim_region_natural").scalar() == 1, rol
     test_permisos_de_los_roles(bd)
+    carga = create_engine(bd.url, connect_args={"options": "-c role=alpa_carga"})
+    init_schema(carga)              # primera línea del ETL: lee schema_migrations, que también tiene RLS
+    carga.dispose()
+
+
+def test_repetir_los_permisos_no_recrea_las_politicas(bd):
+    """CREATE POLICY bloquea la tabla: repetirlo en cada migración provoca interbloqueos con la web en marcha."""
+    crudo(bd, "ALTER TABLE dim_municipio ENABLE ROW LEVEL SECURITY")
+    crudo(bd, "CREATE TABLE tabla_ajena (id INT); ALTER TABLE tabla_ajena ENABLE ROW LEVEL SECURITY; GRANT SELECT ON tabla_ajena TO PUBLIC")
+    assert migrate.aplicar(bd) == REPETIBLES
+    antes = sql(bd, "SELECT oid FROM pg_policy ORDER BY 1")
+    assert migrate.aplicar(bd) == []                         # una tabla ajena con RLS no deja permisos pendientes para siempre
+    crudo(bd, "UPDATE schema_repetibles SET checksum = 'otra'")
+    assert migrate.aplicar(bd) == REPETIBLES
+    assert sql(bd, "SELECT oid FROM pg_policy ORDER BY 1") == antes
 
 
 def test_una_copia_restaurada_recupera_roles_y_permisos(bd, monkeypatch):

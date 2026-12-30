@@ -219,7 +219,7 @@ cp .env.example .env
 cp web/.env.example web/.env.local
 
 # 3. Dependencias de Python y esquema de la base
-pip install -r requirements.txt
+pip install -r requirements.lock   # versiones exactas, las mismas que prueba el CI
 python -m load.migrate
 
 # 4. Datos sintéticos de prueba, para ver la aplicación sin descargar las fuentes

@@ -1,6 +1,7 @@
 -- Reversión de la migración 002: restaura el rendimiento original y la vista anterior.
 -- Ejecutar a mano solo si hiciera falta volver atrás. La 002 sigue registrada, así que load.migrate no la repite.
 -- La vista se crea de nuevo: si otro rol la lee (Power BI), hay que devolverle el permiso con GRANT SELECT.
+-- La siguiente ejecución de load.migrate con cambios vuelve a poner la vista nueva sobre los rendimientos revertidos.
 
 BEGIN;
 

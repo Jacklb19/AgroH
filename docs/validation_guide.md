@@ -32,7 +32,7 @@ venv\Scripts\activate
 source venv/bin/activate
 
 # Instalar dependencias
-pip install -r requirements.txt
+pip install -r requirements.lock
 ```
 
 ### Dependencias Python (`requirements.txt`)
@@ -368,7 +368,7 @@ Para una demostración completa del sistema desde cero:
 
 ```bash
 # 1. Configurar entorno
-pip install -r requirements.txt
+pip install -r requirements.lock
 
 # 2. Configurar credenciales
 cp .env.example .env  # Editar con credenciales reales

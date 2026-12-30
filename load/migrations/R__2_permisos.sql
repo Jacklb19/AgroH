@@ -31,7 +31,7 @@ BEGIN
     END LOOP;
 
     FOR obj IN
-        SELECT c.relname AS nombre, c.relkind, c.relrowsecurity AS con_rls
+        SELECT c.relname AS nombre, c.relkind
         FROM pg_class c
         WHERE c.relnamespace = current_schema()::regnamespace
           AND c.relkind IN ('r', 'v')
@@ -43,10 +43,6 @@ BEGIN
             IF obj.nombre = ANY (chats) THEN
                 EXECUTE format('GRANT INSERT, UPDATE, DELETE ON %I TO alpa_web', obj.nombre);
             END IF;
-            IF obj.con_rls THEN
-                EXECUTE format('DROP POLICY IF EXISTS alpa_web ON %I', obj.nombre);
-                EXECUTE format('CREATE POLICY alpa_web ON %I TO alpa_web USING (true) WITH CHECK (true)', obj.nombre);
-            END IF;
         END IF;
 
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_carga') THEN
@@ -57,10 +53,6 @@ BEGIN
                 IF obj.relkind = 'r' THEN
                     EXECUTE format('GRANT INSERT, UPDATE, DELETE ON %I TO alpa_carga', obj.nombre);
                 END IF;
-                IF obj.con_rls THEN
-                    EXECUTE format('DROP POLICY IF EXISTS alpa_carga ON %I', obj.nombre);
-                    EXECUTE format('CREATE POLICY alpa_carga ON %I TO alpa_carga USING (true) WITH CHECK (true)', obj.nombre);
-                END IF;
             END IF;
         END IF;
     END LOOP;
@@ -69,6 +61,20 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_carga') THEN
         GRANT SELECT ON schema_migrations, schema_repetibles TO alpa_carga;
     END IF;
+
+    -- Políticas de RLS: solo las que falten, porque CREATE POLICY bloquea la tabla hasta el final de la transacción.
+    -- La misma condición está en _faltan_permisos (load/migrate.py).
+    FOR obj IN
+        SELECT c.relname AS nombre, r.rolname AS rol
+        FROM pg_class c JOIN pg_roles r ON r.rolname IN ('alpa_web', 'alpa_carga')
+        WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
+          AND c.relname ~ '^(dim|fact|pred|chat)_|^(model_version|fuente_dato|schema_migrations|schema_repetibles)$'
+          AND has_table_privilege(r.oid, c.oid, 'SELECT')
+          AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = r.rolname)
+        ORDER BY 1, 2
+    LOOP
+        EXECUTE format('CREATE POLICY %1$I ON %2$I TO %1$I USING (true) WITH CHECK (true)', obj.rol, obj.nombre);
+    END LOOP;
 
     -- Secuencias de las columnas SERIAL sobre las que cada rol inserta.
     FOR obj IN

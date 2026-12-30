@@ -14,16 +14,20 @@ concurrency:
 
 jobs:
   python:
-    name: ETL, modelo y base de datos
+    name: ETL, modelo y base de datos (PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [15, 16, 17]      # la demo usa 15 y RDS ofrece las otras
     services:
-      postgres: &postgres
-        image: postgres:16-alpine
-        env:
+      postgres:
+        image: postgres:${{ matrix.postgres }}-alpine
+        env: &clave
           POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 15
+        ports: &puerto ["5432:5432"]
+        options: &salud --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 15
     env:
       TEST_DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/alpa_test
     steps:
@@ -42,13 +46,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
-      postgres: *postgres
-    env:
-      DB_HOST: localhost
-      DB_PORT: "5432"
-      DB_NAME: postgres
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      postgres:
+        image: postgres:16-alpine
+        env: *clave
+        ports: *puerto
+        options: *salud
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -71,8 +73,15 @@ jobs:
       - run: npm run build
         working-directory: web
       - name: Base con datos sintéticos
+        env: &base
+          DB_HOST: localhost
+          DB_PORT: "5432"
+          DB_NAME: postgres
+          DB_USER: postgres
+          DB_PASSWORD: postgres
         run: python -m load.migrate && python -m load.semilla_prueba
       - run: npm test
+        env: *base
         working-directory: web
       - name: TLS rechaza un certificado ajeno
         run: bash infra/pruebas/tls.sh
