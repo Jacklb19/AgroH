@@ -85,3 +85,27 @@ jobs:
         working-directory: web
       - name: TLS rechaza un certificado ajeno
         run: bash infra/pruebas/tls.sh
+
+  despliegue:
+    name: Imagen, despliegue e infraestructura
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - run: pip install -r requirements.lock
+      - run: shellcheck -x -S warning infra/ecs/desplegar.sh infra/pruebas/despliegue.sh
+      - name: Construir la imagen, publicarla con datos sintéticos, probarla y volver atrás
+        run: bash infra/pruebas/despliegue.sh
+      - name: Terraform (sin cuenta ni recursos)
+        working-directory: infra/terraform
+        run: |
+          tf() { docker run --rm -v "$PWD:/m" -w /m hashicorp/terraform:1.14 "$@"; }
+          tf fmt -check -diff
+          tf init -backend=false -input=false
+          tf validate
+          tf test
