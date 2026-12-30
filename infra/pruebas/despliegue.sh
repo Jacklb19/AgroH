@@ -43,8 +43,8 @@ sql() { docker exec "$ensayo-bd" psql -U postgres -tAc "$1"; }
 como_web() { docker exec -e PGPASSWORD="$clave" "$ensayo-bd" psql "host=bd user=alpa_web dbname=postgres sslmode=require" -v ON_ERROR_STOP=1 -c "$1"; }
 
 # Un visitante que consulta sin parar mientras existe el archivo "vigilar".
-visitar() { touch "$dir/vigilar"; while [ -f "$dir/vigilar" ]; do sirve /api/municipios >/dev/null 2>&1 && echo bien || echo mal; done > "$dir/visitas.txt" & }
-nadie_vio_un_error() { rm -f "$dir/vigilar"; wait; sort "$dir/visitas.txt" | uniq -c; ! grep -q mal "$dir/visitas.txt" && grep -q bien "$dir/visitas.txt"; }
+visitar() { touch "$dir/vigilar"; while [ -f "$dir/vigilar" ]; do sirve /api/municipios >/dev/null 2>&1 && echo "bien $(date +%s)" || echo mal; done > "$dir/visitas.txt" & }
+nadie_vio_un_error() { rm -f "$dir/vigilar"; wait; cut -d" " -f1 "$dir/visitas.txt" | sort | uniq -c; ! grep -q mal "$dir/visitas.txt" && grep -q bien "$dir/visitas.txt"; }
 
 echo "1. Base con TLS, migrada, con datos sintéticos y el rol alpa_web"
 crear_certificados "$dir" bd
@@ -96,10 +96,13 @@ visitar
 comprobar "rechaza la imagen que no arranca" rechaza "rota rechazada en la prueba; sigue $v2" desplegar rota
 comprobar "sigue $v2" version_es $v2
 comprobar "nadie vio un error con la imagen rota" nadie_vio_un_error
+visitar
 comprobar "la aislada pasa la prueba interna y falla al publicarse" rechaza "aislada falló al publicarse" desplegar aislada
 comprobar "volvió sola a $v2" version_es $v2
 comprobar "y lo anotó en el registro" grep "$v2 restaurada automáticamente" "$dir/ecs/despliegues.log"
 comprobar "y quedó registrada como activa" activa_es $v2
+rm -f "$dir/vigilar"; wait
+awk '$1 == "bien" { if (p && $2 - p > m) m = $2 - p; p = $2 } END { print "    corte más largo entre dos respuestas: " m " s" }' "$dir/visitas.txt"
 comprobar "regreso manual" desplegar --volver
 comprobar "responde $v1" version_es $v1
 sed 's/^/    /' "$dir/ecs/despliegues.log"
