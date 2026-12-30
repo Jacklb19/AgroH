@@ -195,6 +195,18 @@ test("«Qué revisar primero» ordena, filtra, abre el pronóstico y dice cuánd
   await p.cerrar();
 });
 
+test("un tablero anterior no se carga hasta leer el aviso y pedirlo", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/datos");
+  await pulsar(p, "[role=tab]", "Panorama");
+  const panel = "[role=tabpanel]:not([hidden])";
+  assert.match(await texto(p, panel), /versión anterior[\s\S]*hasta 2024[\s\S]*inflados[\s\S]*No son avisos oficiales/);
+  const marcos = () => p.evaluar(() => document.querySelectorAll("iframe").length);
+  assert.equal(await marcos(), 0);
+  await pulsar(p, `${panel} button`, "Abrir el tablero anterior");
+  assert.equal(await marcos(), 1);
+  await p.cerrar();
+});
+
 test("un pronóstico y un último dato en cero no rompen la página", { skip: omitir }, async () => {
   const cero = {
     municipio: { id: "73268", nombre: "Espinal", departamento: "Tolima" }, cultivo: { id: 1, nombre: "Maíz" }, anio: 2027,

@@ -17,12 +17,9 @@ const BASE_PBI = "https://app.powerbi.com/view?r=eyJrIjoiYTU5ODY5MmMtNzVmNy00MTQ
 const TABS = [
   { id: "resumen",    label: "Resumen",            icon: Icon.barChart },
   { id: "precios",    label: "Precios e insumos",  icon: Icon.trend },
-  { id: "panorama",   label: "Panorama general",   icon: Icon.target, pageName: "56b0cd0922bc5dea7a03",
-    guia: ["Municipios, cultivos y registros cubiertos.", "Mapa por municipio y evolución del rendimiento.", "Filtra por año, departamento, municipio o cultivo."] },
-  { id: "produccion", label: "Producción",         icon: Icon.wheat, pageName: "d1e8cfb98623cb22537b",
-    guia: ["Producción total y área sembrada por año.", "Municipios y cultivos con mayor producción.", "Comparación entre regiones."] },
-  { id: "clima",      label: "Clima",              icon: Icon.cloudRain, pageName: "763fb90f5adea074007a",
-    guia: ["Lluvia y temperatura mensual por estación.", "Fase de El Niño / La Niña en cada periodo.", "Distribución territorial del clima."] },
+  { id: "panorama",   label: "Panorama general",   icon: Icon.target,    pageName: "56b0cd0922bc5dea7a03" },
+  { id: "produccion", label: "Producción",         icon: Icon.wheat,     pageName: "d1e8cfb98623cb22537b" },
+  { id: "clima",      label: "Clima",              icon: Icon.cloudRain, pageName: "763fb90f5adea074007a" },
 ];
 
 const pbiUrl = (t) => `${BASE_PBI}&pageName=${t.pageName}`;
@@ -198,34 +195,37 @@ function Resumen() {
   );
 }
 
-/* ── Tablero Power BI con guía de lectura ────────────────────────────── */
+/* ── Tableros anteriores de Power BI ─────────────────────────────────── */
+/* No salen de la base de Alpa y contradicen al resto de la página: solo se cargan después de leer el aviso. */
 function PowerBI({ tab }) {
+  const [abierto, setAbierto] = useState(false);
   const [cargado, setCargado] = useState(false);
   return (
-    <div className="pbi-layout fade-in">
-      <aside className="pbi-guide">
-        <h2 className="pbi-guide-title"><Icon.compass size={15} /> Qué encontrarás</h2>
-        <ul>{tab.guia.map((g) => <li key={g}>{g}</li>)}</ul>
-        <p className="pbi-guide-tip">
-          Pasa el cursor sobre los gráficos para ver el detalle y haz clic en un elemento para filtrar el resto del tablero.
-        </p>
-        <p className="pbi-guide-tip">
-          Los tableros de Power BI se actualizan por separado: sus cifras pueden no coincidir con las de Resumen, que
-          salen de la base de datos de Alpa.
-        </p>
-        <a href={pbiUrl(tab)} target="_blank" rel="noopener noreferrer" className="btn-outline">
-          <Icon.maximize /> Abrir en pantalla completa
-        </a>
-      </aside>
-      <div className="pbi-panel">
-        <div className="pbi-frame-wrap">
-          {!cargado && (
-            <div className="pbi-loading" role="status"><div className="lupa spin"><Icon.refresh size={24} /></div>Cargando tablero de Power BI…</div>
-          )}
-          <iframe title={`Tablero de Power BI: ${tab.label}`} src={pbiUrl(tab)} allowFullScreen
-            className="pbi-iframe" onLoad={() => setCargado(true)} />
-        </div>
+    <div className="fade-in">
+      <div className="card pbi-aviso">
+        <h2><Icon.alert size={18} /> Este tablero es de una versión anterior</h2>
+        <p>Se conserva como referencia del trabajo previo. Sus cifras no coinciden con las del resto de la página:</p>
+        <ul>
+          <li>Sus datos llegan hasta 2024.</li>
+          <li>Los rendimientos de 2022 a 2024 están inflados, porque se cargaron antes de corregir cómo se calculan.</li>
+          <li>Las «alertas» y los niveles de riesgo vienen de un modelo experimental. No son avisos oficiales: esos los emite el IDEAM.</li>
+          <li>El indicador «ENSO (Índice SPI)» suma valores del índice ONI. No mide la sequía.</li>
+        </ul>
+        {abierto
+          ? <a href={pbiUrl(tab)} target="_blank" rel="noopener noreferrer" className="btn-outline"><Icon.maximize /> Abrir en pantalla completa</a>
+          : <button type="button" className="btn-outline" onClick={() => setAbierto(true)}>Abrir el tablero anterior</button>}
       </div>
+      {abierto && (
+        <div className="pbi-panel">
+          <div className="pbi-frame-wrap">
+            {!cargado && (
+              <div className="pbi-loading" role="status"><div className="lupa spin"><Icon.refresh size={24} /></div>Cargando tablero de Power BI…</div>
+            )}
+            <iframe title={`Tablero anterior de Power BI: ${tab.label}`} src={pbiUrl(tab)} allowFullScreen
+              className="pbi-iframe" onLoad={() => setCargado(true)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -243,7 +243,7 @@ export default function PageDatos() {
       <div className="container">
         <SectionHead principal eyebrow="Explorar datos" tone="blue" title="El agro colombiano en datos">
           Empieza por el resumen: qué tan confiable es el modelo y qué se espera para cada cultivo. Luego revisa precios
-          e insumos, o profundiza en los tableros interactivos.
+          e insumos. Los tableros de la versión anterior siguen disponibles, con sus límites explicados.
         </SectionHead>
         <Tabs grupo="datos" etiqueta="Vistas de datos" opciones={TABS} activa={activa} onCambio={setActiva} />
         {TABS.map((t) => (
