@@ -1,103 +1,77 @@
-import pool from "@/lib/db";
-import { VERSION_ACTIVA, RENDIMIENTO_REAL, titulo, errorBD } from "@/lib/modelo";
+import { CACHE_5_MIN, anioDe, entero, parametros, redondear, ruta } from "@/lib/api";
+import { consultar } from "@/lib/db";
+import { RENDIMIENTO_REAL, TECHO_CREIBLE, VERSION_ACTIVA, titulo } from "@/lib/modelo";
 
 export const dynamic = "force-dynamic";
 
-/* Sin ?id: cultivos con más municipios pronosticados (para el selector).
-   Con ?id=<id_cultivo>&anio=<año>: serie nacional (real, backtest y pronóstico),
-   municipios con mayor rendimiento esperado y cuántos suben o bajan. */
-export async function GET(request) {
-  const q = new URL(request.url).searchParams;
-  const id = parseInt(q.get("id"), 10);
-  const anio = parseInt(q.get("anio"), 10) || new Date().getFullYear();
+const PRINCIPALES = `
+  SELECT c.id_cultivo AS id, c.nombre_cultivo AS nombre, COUNT(DISTINCT p.id_municipio)::int AS municipios
+  FROM pred_pronostico p JOIN dim_cultivo c ON c.id_cultivo = p.id_cultivo
+  WHERE p.id_version = ${VERSION_ACTIVA} AND p.tipo = 'pronostico'
+  GROUP BY c.id_cultivo, c.nombre_cultivo
+  ORDER BY municipios DESC, c.nombre_cultivo LIMIT 12`;
 
-  try {
-    if (!id) {
-      const { rows } = await pool.query(`
-        SELECT c.id_cultivo, c.nombre_cultivo, COUNT(DISTINCT p.id_municipio)::int AS municipios
-        FROM pred_pronostico p JOIN dim_cultivo c ON c.id_cultivo = p.id_cultivo
-        WHERE p.id_version = ${VERSION_ACTIVA} AND p.tipo = 'pronostico'
-        GROUP BY c.id_cultivo, c.nombre_cultivo
-        ORDER BY municipios DESC LIMIT 12
-      `);
-      return Response.json(rows.map((r) => ({ id: r.id_cultivo, nombre: r.nombre_cultivo, municipios: r.municipios })));
-    }
+/* $1 = cultivo, $2 = año del pronóstico. El ranking excluye valores poco creíbles y municipios con menos de tres
+   años de historia. */
+const DETALLE = `
+  WITH real AS (
+    SELECT f.id_municipio, t.anio, ${RENDIMIENTO_REAL} AS valor
+    FROM fact_produccion_agricola f JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo
+    WHERE f.id_cultivo = $1 AND ${RENDIMIENTO_REAL} IS NOT NULL
+  ),
+  pred AS (
+    SELECT * FROM pred_pronostico
+    WHERE id_version = ${VERSION_ACTIVA} AND id_cultivo = $1 AND (tipo = 'backtest' OR escenario = 'Neutral')
+  ),
+  actual AS (SELECT id_municipio, rendimiento_predicho AS yhat FROM pred WHERE tipo = 'pronostico' AND anio = $2),
+  ultimo AS (SELECT DISTINCT ON (id_municipio) id_municipio, valor FROM real WHERE anio < $2 ORDER BY id_municipio, anio DESC)
+  SELECT
+    (SELECT json_agg(r) FROM (
+       SELECT anio, PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY valor) AS real, COUNT(*) AS municipios
+       FROM real GROUP BY anio) r) AS reales,
+    (SELECT json_agg(m) FROM (
+       SELECT anio, tipo,
+              PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rendimiento_predicho) AS pred,
+              PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY limite_inferior)      AS low,
+              PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY limite_superior)      AS high
+       FROM pred GROUP BY anio, tipo) m) AS modelo,
+    (SELECT json_agg(x ORDER BY x.yhat DESC) FROM (
+       SELECT m.nombre_municipio, m.nombre_departamento, a.yhat
+       FROM actual a JOIN dim_municipio m ON m.id_municipio = a.id_municipio
+       WHERE a.yhat <= (SELECT ${TECHO_CREIBLE("valor")} FROM real)
+         AND (SELECT COUNT(*) FROM real r WHERE r.id_municipio = a.id_municipio) >= 3
+       ORDER BY a.yhat DESC LIMIT 8) x) AS top,
+    (SELECT json_build_object(
+              'sube', COUNT(*) FILTER (WHERE a.yhat > u.valor * 1.05),
+              'baja', COUNT(*) FILTER (WHERE a.yhat < u.valor * 0.95),
+              'total', COUNT(*))
+     FROM actual a JOIN ultimo u ON u.id_municipio = a.id_municipio) AS cambios`;
 
-    const [real, modelo, top, cambios] = await Promise.all([
-      pool.query(`
-        SELECT t.anio, PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ${RENDIMIENTO_REAL}) AS real,
-               COUNT(*)::int AS municipios
-        FROM fact_produccion_agricola f JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo
-        WHERE f.id_cultivo = $1 AND ${RENDIMIENTO_REAL} IS NOT NULL
-        GROUP BY t.anio ORDER BY t.anio
-      `, [id]),
-      pool.query(`
-        SELECT anio, tipo,
-               PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rendimiento_predicho) AS pred,
-               PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rendimiento_real)     AS real_mismas_filas,
-               PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY limite_inferior)      AS low,
-               PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY limite_superior)      AS high
-        FROM pred_pronostico
-        WHERE id_version = ${VERSION_ACTIVA} AND id_cultivo = $1
-          AND (tipo = 'backtest' OR escenario = 'Neutral')
-        GROUP BY anio, tipo ORDER BY anio
-      `, [id]),
-      /* Ranking solo con valores creíbles: se excluyen pronósticos por encima del
-         percentil 95 de lo registrado para el cultivo (suelen venir de errores de reporte). */
-      pool.query(`
-        WITH lim AS (
-          SELECT PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY ${RENDIMIENTO_REAL}) AS p95
-          FROM fact_produccion_agricola f WHERE f.id_cultivo = $1 AND ${RENDIMIENTO_REAL} IS NOT NULL
-        )
-        SELECT m.nombre_municipio, m.nombre_departamento, p.rendimiento_predicho AS yhat
-        FROM pred_pronostico p
-        JOIN dim_municipio m ON m.id_municipio = p.id_municipio
-        CROSS JOIN lim
-        WHERE p.id_version = ${VERSION_ACTIVA} AND p.tipo = 'pronostico' AND p.escenario = 'Neutral'
-          AND p.id_cultivo = $1 AND p.anio = $2 AND p.rendimiento_predicho <= lim.p95
-          AND (SELECT COUNT(*) FROM fact_produccion_agricola f
-               WHERE f.id_municipio = p.id_municipio AND f.id_cultivo = p.id_cultivo
-                 AND ${RENDIMIENTO_REAL} IS NOT NULL) >= 3
-        ORDER BY p.rendimiento_predicho DESC LIMIT 8
-      `, [id, anio]),
-      pool.query(`
-        WITH ultimo AS (
-          SELECT DISTINCT ON (f.id_municipio) f.id_municipio, ${RENDIMIENTO_REAL} AS real
-          FROM fact_produccion_agricola f JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo
-          WHERE f.id_cultivo = $1 AND ${RENDIMIENTO_REAL} IS NOT NULL
-          ORDER BY f.id_municipio, t.anio DESC
-        )
-        SELECT
-          SUM(CASE WHEN p.rendimiento_predicho > u.real * 1.05 THEN 1 ELSE 0 END)::int AS sube,
-          SUM(CASE WHEN p.rendimiento_predicho < u.real * 0.95 THEN 1 ELSE 0 END)::int AS baja,
-          COUNT(*)::int AS total
-        FROM pred_pronostico p JOIN ultimo u ON u.id_municipio = p.id_municipio
-        WHERE p.id_version = ${VERSION_ACTIVA} AND p.tipo = 'pronostico' AND p.escenario = 'Neutral'
-          AND p.id_cultivo = $1 AND p.anio = $2
-      `, [id, anio]),
-    ]);
+/* Sin ?id: cultivos con más municipios pronosticados, para el selector. Con ?id=<id_cultivo>&anio=<año>: serie
+   nacional (real, validación y pronóstico), municipios con mayor rendimiento esperado y cuántos suben o bajan. */
+export const GET = ruta("cultivo", async (request) => {
+  const q = parametros(request);
+  if (!q.get("id")) return consultar(PRINCIPALES);
 
-    const num = (v) => (v == null ? null : +parseFloat(v).toFixed(2));
-    const porAnio = new Map();
-    const fila = (a) => porAnio.get(a) || porAnio.set(a, { anio: a }).get(a);
-    real.rows.forEach((r) => Object.assign(fila(r.anio), { real: num(r.real), municipios: r.municipios }));
-    modelo.rows.forEach((r) => {
-      if (r.tipo === "backtest") Object.assign(fila(r.anio), { backtest: num(r.pred) });
-      else Object.assign(fila(r.anio), { pronostico: num(r.pred), low: num(r.low), high: num(r.high) });
-    });
-    const c = cambios.rows[0] || { sube: 0, baja: 0, total: 0 };
+  const id = entero(q.get("id"), "id");
+  const anio = q.get("anio") ? anioDe(q.get("anio")) : new Date().getFullYear();
+  const [{ reales, modelo, top, cambios }] = await consultar(DETALLE, [id, anio]);
 
-    return Response.json({
-      fromDB: true,
-      anio,
-      serie: [...porAnio.values()].sort((a, b) => a.anio - b.anio),
-      top: top.rows.map((r) => ({
-        municipio: `${titulo(r.nombre_municipio)}, ${titulo(r.nombre_departamento)}`,
-        rendimiento: num(r.yhat),
-      })),
-      cambios: { sube: c.sube, baja: c.baja, estable: c.total - c.sube - c.baja, total: c.total },
-    });
-  } catch (err) {
-    return errorBD("cultivo", err);
-  }
-}
+  const porAnio = new Map();
+  const agregar = (a, datos) => porAnio.set(a, { ...porAnio.get(a), anio: a, ...datos });
+  (reales || []).forEach((r) => agregar(r.anio, { real: redondear(r.real), municipios: r.municipios }));
+  (modelo || []).forEach((m) => agregar(m.anio, m.tipo === "backtest"
+    ? { backtest: redondear(m.pred) }
+    : { pronostico: redondear(m.pred), low: redondear(m.low), high: redondear(m.high) }));
+
+  return {
+    fromDB: true,
+    anio,
+    serie: [...porAnio.values()].sort((a, b) => a.anio - b.anio),
+    top: (top || []).map((r) => ({
+      municipio: `${titulo(r.nombre_municipio)}, ${titulo(r.nombre_departamento)}`,
+      rendimiento: redondear(r.yhat),
+    })),
+    cambios: { ...cambios, estable: cambios.total - cambios.sube - cambios.baja },
+  };
+}, { cache: CACHE_5_MIN });

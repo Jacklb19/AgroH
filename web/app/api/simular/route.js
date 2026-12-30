@@ -1,89 +1,43 @@
-import pool from "@/lib/db";
+import { decimal, leerJson, redondear, ruta } from "@/lib/api";
+import { ErrorEntrada } from "@/lib/errores";
 
-/* Gemelo digital simple: aplica perturbaciones a la línea base predicha
-   por XGBoost. No reentrena el modelo — usa elasticidades agronómicas
-   típicas (lluvia, temperatura, ENSO, fertilización, suelo). */
+/* Ajuste orientativo sobre un pronóstico que ya tiene quien consulta (baseline). Usa reglas fijas de manejo, no el
+   modelo ni datos del municipio: sirve para explorar, no como resultado. Sin un pronóstico de partida no responde
+   nada, porque no hay de dónde partir. */
+const POR_PUNTO_LLUVIA = 0.012;          // proporción de la base por cada 1 % de lluvia
+const POR_GRADO        = -0.18;          // t/ha por cada °C
+const POR_FASE = { "El Niño": -0.5, "La Niña": 0.3, Neutral: 0 };   // t/ha
+const TOPE_FERTILIZANTE = 0.8;           // t/ha, con rendimientos decrecientes
 
-const ELASTICIDADES = {
-  lluvia_pct:     0.012,   // +1% lluvia ≈ +0.012 t/ha (rango ±30%)
-  temp_delta_c:  -0.18,    // +1°C ≈ -0.18 t/ha (estrés térmico)
-  enso: { "El Niño": -0.5, "La Niña": 0.3, "Neutral": 0 },
-  fertilizante_pct: 0.008, // +1% dosis ≈ +0.008 t/ha (con saturación)
-  aptitud:    { alta: 0.4, moderada: 0.0, marginal: -0.4, no_apta: -0.9 },
-};
+const signo = (v) => Math.abs(v).toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export async function POST(request) {
-  const body = await request.json();
-  const {
-    muni       = "",
-    cultivo    = "",
-    lluvia_pct       = 0,
-    temp_delta_c     = 0,
-    enso             = "Neutral",
-    fertilizante_pct = 0,
-    baseline: baselineCliente = null,   // opcional: predicción ya mostrada al usuario
-  } = body;
+export const POST = ruta("simular", async (request) => {
+  const cuerpo = await leerJson(request);
+  const base = decimal(cuerpo.baseline, "baseline", 0, 1000);
+  if (!base) throw new ErrorEntrada("baseline debe ser el pronóstico de partida en t/ha, mayor que cero.");
+  const enso = cuerpo.enso ?? "Neutral";
+  if (!Object.hasOwn(POR_FASE, enso)) throw new ErrorEntrada("enso debe ser Neutral, El Niño o La Niña.");
 
-  const nombreMuni = (muni || "").split(",")[0].trim();
+  const contribuciones = [
+    { factor: "Lluvia (Δ%)",        valor: POR_PUNTO_LLUVIA * decimal(cuerpo.lluvia_pct, "lluvia_pct", -100, 100) * base },
+    { factor: "Temperatura (Δ°C)",  valor: POR_GRADO * decimal(cuerpo.temp_delta_c, "temp_delta_c", -10, 10) },
+    { factor: "ENSO",               valor: POR_FASE[enso] },
+    { factor: "Fertilización (Δ%)", valor: Math.tanh(decimal(cuerpo.fertilizante_pct, "fertilizante_pct", 0, 100) / 100) * TOPE_FERTILIZANTE },
+  ];
+  const proyectado = redondear(Math.max(0, contribuciones.reduce((suma, c) => suma + c.valor, base)));
+  const delta = redondear(proyectado - base);
 
-  let baseline = null;
-  let aptitud  = null;
-  try {
-    const [rend, apt] = await Promise.all([
-      pool.query(`
-        SELECT ROUND(AVG(pr.rendimiento_predicho_t_ha)::numeric, 2) AS yhat
-        FROM pred_rendimiento pr
-        JOIN dim_municipio m ON m.id_municipio = pr.id_municipio
-        JOIN dim_cultivo   c ON c.id_cultivo   = pr.id_cultivo
-        WHERE m.nombre_municipio ILIKE $1 AND c.nombre_cultivo ILIKE $2
-      `, [`%${nombreMuni}%`, `%${cultivo}%`]),
-      pool.query(`
-        SELECT fa.clase_aptitud
-        FROM fact_aptitud_suelo fa
-        JOIN dim_municipio m ON m.id_municipio = fa.id_municipio
-        JOIN dim_cultivo   c ON c.id_cultivo   = fa.id_cultivo
-        WHERE m.nombre_municipio ILIKE $1 AND c.nombre_cultivo ILIKE $2
-        LIMIT 1
-      `, [`%${nombreMuni}%`, `%${cultivo}%`]),
-    ]);
-    baseline = rend.rows[0]?.yhat != null ? parseFloat(rend.rows[0].yhat) : null;
-    aptitud  = apt.rows[0]?.clase_aptitud || null;
-  } catch (err) {
-    console.error("[simular]", err.message);
-  }
-
-  /* Si el cliente envía su predicción, esa es la base; la aptitud del suelo
-     ya está incorporada en ella y no se vuelve a sumar. */
-  const usaCliente = baselineCliente !== null && Number.isFinite(Number(baselineCliente));
-  const base       = usaCliente ? Number(baselineCliente) : baseline ?? 4.4;
-  const lluviaImp  = ELASTICIDADES.lluvia_pct       * Number(lluvia_pct || 0)       * base;
-  const tempImp    = ELASTICIDADES.temp_delta_c     * Number(temp_delta_c || 0);
-  const ensoImp    = ELASTICIDADES.enso[enso] ?? 0;
-  const fertImp    = Math.tanh(Number(fertilizante_pct || 0) / 100) * ELASTICIDADES.fertilizante_pct * 100; // saturante
-  const aptImp     = !usaCliente && aptitud ? (ELASTICIDADES.aptitud[aptitud] || 0) : 0;
-
-  const proyectado = +(base + lluviaImp + tempImp + ensoImp + fertImp + aptImp).toFixed(2);
-  const delta      = +(proyectado - base).toFixed(2);
-
-  return Response.json({
-    municipio:     nombreMuni,
-    cultivo,
-    baseline:      base,
+  return {
+    metodo: "Reglas fijas orientativas; no es un resultado del modelo.",
+    municipio: cuerpo.muni ?? null,
+    cultivo: cuerpo.cultivo ?? null,
+    baseline: base,
     proyectado,
-    delta_t_ha:    delta,
-    delta_pct:     base > 0 ? +(((proyectado - base) / base) * 100).toFixed(1) : 0,
-    aptitud_sipra: aptitud,
-    contribuciones: [
-      { factor: "Lluvia (Δ%)",        valor: +lluviaImp.toFixed(3) },
-      { factor: "Temperatura (Δ°C)",  valor: +tempImp.toFixed(3)   },
-      { factor: "ENSO",               valor: +ensoImp.toFixed(3)   },
-      { factor: "Fertilización (Δ%)", valor: +fertImp.toFixed(3)   },
-      { factor: "Aptitud SIPRA",      valor: +aptImp.toFixed(3)    },
-    ],
-    interpretacion: delta > 0
-      ? `El escenario favorece la cosecha en ${delta.toFixed(2)} t/ha respecto a la línea base.`
-      : delta < 0
-        ? `El escenario reduce el rendimiento en ${Math.abs(delta).toFixed(2)} t/ha. Considera medidas de mitigación.`
-        : "Escenario neutro: sin cambios significativos respecto a la línea base.",
-  });
-}
+    delta_t_ha: delta,
+    delta_pct: redondear((delta / base) * 100, 1),
+    contribuciones: contribuciones.map((c) => ({ ...c, valor: redondear(c.valor, 3) })),
+    interpretacion: delta > 0 ? `El escenario suma ${signo(delta)} t/ha a la predicción.`
+      : delta < 0 ? `El escenario resta ${signo(delta)} t/ha a la predicción.`
+      : "El escenario no cambia la predicción.",
+  };
+});

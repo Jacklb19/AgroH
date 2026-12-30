@@ -1,37 +1,64 @@
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
+import { ErrorBD } from "./errores.js";
+import { log } from "./log.js";
 
-function makePool() {
+const LOCALES = new Set(["localhost", "127.0.0.1", "::1"]);
+
+/* Cifrado de la conexión, con los mismos modos que load/db.py:
+     disable      sin cifrar; por defecto solo en localhost
+     require      cifrada sin comprobar el certificado; por defecto en los demás servidores
+     verify-ca    exige un certificado firmado por DB_SSL_CA
+     verify-full  además exige que el certificado corresponda a DB_HOST
+   DB_SSL_CA es la ruta del certificado o su contenido PEM (admite saltos de línea escritos como \n). */
+export function opcionesTls(host, env = process.env) {
+  const modo = (env.DB_SSL || (LOCALES.has(host) ? "disable" : "require")).trim().toLowerCase();
+  if (modo === "disable") return false;
+  if (modo === "require") return { rejectUnauthorized: false };
+  if (modo !== "verify-ca" && modo !== "verify-full") {
+    throw new Error(`DB_SSL no admite "${modo}". Usa disable, require, verify-ca o verify-full.`);
+  }
+  const valor = (env.DB_SSL_CA || "").trim();
+  if (!valor) throw new Error(`DB_SSL=${modo} necesita el certificado de la CA en DB_SSL_CA.`);
+  const ca = valor.startsWith("-----BEGIN") ? valor.replace(/\\n/g, "\n") : readFileSync(valor, "utf8");
+  /* host: sin él, una dirección IP se compararía con "localhost". */
+  return { ca, rejectUnauthorized: true, host, ...(modo === "verify-ca" && { checkServerIdentity: () => undefined }) };
+}
+
+function crearPool() {
+  const host = process.env.DB_HOST || "localhost";
   const pool = new Pool({
-    host:     process.env.DB_HOST,
-    port:     parseInt(process.env.DB_PORT || "5432"),
+    host,
+    port:     Number(process.env.DB_PORT) || 5432,
     database: process.env.DB_NAME,
     user:     process.env.DB_USER,
     password: process.env.DB_PASSWORD,
-    ssl: { rejectUnauthorized: false },
-    max: 5,
+    ssl:      opcionesTls(host),
+    max:      Number(process.env.DB_POOL_MAX) || 5,
+    connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || 5000,
+    query_timeout:           20000,
     idleTimeoutMillis:       60000,
-    connectionTimeoutMillis: 20000,
+    application_name:        "alpa-web",
   });
-
-  /* La primera conexión al pooler de Supabase (arranque en frío) a veces falla
-     o tarda de más: se reintenta una vez ante errores de conexión. */
-  const query = pool.query.bind(pool);
-  const esErrorConexion = (err) =>
-    /timeout exceeded when trying to connect|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Connection terminated/i
-      .test(`${err?.code || ""} ${err?.message || ""}`);
-  pool.query = async (...args) => {
-    try {
-      return await query(...args);
-    } catch (err) {
-      if (!esErrorConexion(err)) throw err;
-      await new Promise((r) => setTimeout(r, 500));
-      return query(...args);
-    }
-  };
+  /* Sin este manejador, una conexión inactiva que se corta termina el proceso de Node. */
+  pool.on("error", (err) => log("aviso", "bd_conexion_inactiva", { codigo: err.code }));
   return pool;
 }
 
-/* Reutilizar el pool entre hot-reloads de Next.js dev */
-if (!global._pgPool) global._pgPool = makePool();
+const CORTE = /^(08|57P0)|^(ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EPIPE)$/;
+const MENSAJE_CORTE = /timeout exceeded when trying to connect|Connection terminated/i;
+const esCorte = (err) => CORTE.test(err?.code || "") || MENSAJE_CORTE.test(err?.message || "");
 
-export default global._pgPool;
+/* Ejecuta una consulta y devuelve sus filas. Ante un corte de conexión se reintenta una vez, porque el
+   servidor cierra conexiones inactivas. Las escrituras pasan { reintentar: false } para no repetirse. */
+export async function consultar(sql, valores = [], { reintentar = true } = {}) {
+  /* El pool vive en globalThis para que las recargas de "next dev" no abran uno nuevo cada vez. */
+  try {
+    globalThis._alpaPool ??= crearPool();
+    return (await globalThis._alpaPool.query(sql, valores)).rows;
+  } catch (err) {
+    if (!reintentar || !esCorte(err)) throw new ErrorBD(err);
+    await new Promise((listo) => setTimeout(listo, 300));
+    return consultar(sql, valores, { reintentar: false });
+  }
+}

@@ -1,13 +1,13 @@
-import pool from "@/lib/db";
-import { titulo, errorBD } from "@/lib/modelo";
+import { consultar } from "@/lib/db";
+import { CACHE_5_MIN, redondear, ruta } from "@/lib/api";
+import { titulo } from "@/lib/modelo";
 
-/* Revalida cada hora: evita que la respuesta quede congelada en el build. */
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 /* Precios e insumos:
-   - Índice de precios de insumos agrícolas (IPIA, datos.gov.co y5zy-x4ky). Los
-     valores son un ÍNDICE (no pesos): se presentan como tal.
-   - Precios mayoristas SIPSA (COP/kg) del último mes disponible. */
+   - Índice de precios de insumos agrícolas (IPIA, UPRA). Los valores son un índice, no pesos.
+   - Precios mayoristas SIPSA (COP/kg) del último mes disponible.
+   Las filas sintéticas nunca se publican. */
 
 const NOMBRES = {
   urea_46: "Urea 46 %", urea_sulfato: "Urea + sulfato", dap_18_46: "DAP 18-46", kcl_0_0_60: "Cloruro de potasio 0-0-60",
@@ -15,6 +15,7 @@ const NOMBRES = {
 };
 
 const FERTILIZANTE = /^(_\d+(_\d+)+$|urea|dap|kcl|sam$)/;
+const ES_FERTILIZANTE = `i.nombre_insumo ~ '^(_[0-9_]+$|urea|dap|kcl|sam$)'`;
 
 function nombreInsumo(clave) {
   if (NOMBRES[clave]) return NOMBRES[clave];
@@ -22,77 +23,69 @@ function nombreInsumo(clave) {
   return clave.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ").replace(/ (De|Y) /g, (m) => m.toLowerCase());
 }
 
-export async function GET() {
-  try {
-    const [serie, insumos, mayoristas] = await Promise.all([
-      pool.query(`
-        SELECT t.anio, t.mes,
-               AVG(i.precio_cop_unidad) FILTER (WHERE i.nombre_insumo ~ '^(_[0-9_]+$|urea|dap|kcl|sam$)') AS fertilizantes,
-               AVG(i.precio_cop_unidad) FILTER (WHERE NOT i.nombre_insumo ~ '^(_[0-9_]+$|urea|dap|kcl|sam$)') AS agroquimicos
-        FROM fact_precios_insumos i JOIN dim_tiempo t ON t.id_tiempo = i.id_tiempo
-        GROUP BY t.anio, t.mes ORDER BY t.anio, t.mes
-      `),
-      pool.query(`
-        WITH s AS (
-          SELECT i.nombre_insumo, t.fecha, AVG(i.precio_cop_unidad) AS v
-          FROM fact_precios_insumos i JOIN dim_tiempo t ON t.id_tiempo = i.id_tiempo
-          GROUP BY 1, 2
-        ), ult AS (SELECT DISTINCT ON (nombre_insumo) nombre_insumo, fecha, v FROM s ORDER BY nombre_insumo, fecha DESC)
-        SELECT u.nombre_insumo, u.fecha, u.v AS actual,
-               (SELECT v FROM s WHERE s.nombre_insumo = u.nombre_insumo AND s.fecha <= u.fecha - INTERVAL '12 months'
-                ORDER BY s.fecha DESC LIMIT 1) AS hace_un_anio,
-               (SELECT MAX(v) FROM s WHERE s.nombre_insumo = u.nombre_insumo) AS maximo
-        FROM ult u
-      `),
-      pool.query(`
-        SELECT c.nombre_cultivo, t.anio, t.nombre_mes,
-               AVG(p.precio_promedio_cop_kg) AS promedio,
-               MIN(p.precio_promedio_cop_kg) AS minimo,
-               MAX(p.precio_promedio_cop_kg) AS maximo,
-               COUNT(DISTINCT p.id_central)::int AS centrales,
-               STRING_AGG(DISTINCT d.ciudad, ', ') AS ciudades
-        FROM fact_precios_mayoristas p
-        JOIN dim_cultivo c ON c.id_cultivo = p.id_cultivo
-        JOIN dim_tiempo t ON t.id_tiempo = p.id_tiempo
-        LEFT JOIN dim_central_abastos d ON d.id_central = p.id_central
-        WHERE p.id_tiempo = (SELECT MAX(id_tiempo) FROM fact_precios_mayoristas)
-        GROUP BY c.nombre_cultivo, t.anio, t.nombre_mes
-        ORDER BY promedio DESC
-      `),
-    ]);
+const SQL = `
+  WITH insumo AS (
+    SELECT i.nombre_insumo AS clave, t.fecha, t.anio, t.mes, ${ES_FERTILIZANTE} AS fertilizante, AVG(i.precio_cop_unidad) AS valor
+    FROM fact_precios_insumos i JOIN dim_tiempo t ON t.id_tiempo = i.id_tiempo
+    WHERE NOT i.es_sintetico
+    GROUP BY 1, 2, 3, 4, 5
+  ), ultimo AS (
+    SELECT DISTINCT ON (clave) clave, fecha, valor FROM insumo ORDER BY clave, fecha DESC
+  ), mes_mayorista AS (
+    SELECT t.id_tiempo, t.anio, t.nombre_mes
+    FROM fact_precios_mayoristas p JOIN dim_tiempo t ON t.id_tiempo = p.id_tiempo
+    ORDER BY t.fecha DESC LIMIT 1
+  )
+  SELECT
+    (SELECT COALESCE(json_agg(s ORDER BY s.anio, s.mes), '[]') FROM (
+       SELECT anio, mes, AVG(valor) FILTER (WHERE fertilizante) AS fertilizantes, AVG(valor) FILTER (WHERE NOT fertilizante) AS agroquimicos
+       FROM insumo GROUP BY anio, mes) s) AS serie,
+    (SELECT COALESCE(json_agg(u), '[]') FROM (
+       SELECT u.clave, u.fecha, u.valor AS actual,
+              (SELECT valor FROM insumo i WHERE i.clave = u.clave AND i.fecha = u.fecha - INTERVAL '12 months') AS hace_un_anio,
+              (SELECT MAX(valor) FROM insumo i WHERE i.clave = u.clave) AS maximo
+       FROM ultimo u) u) AS insumos,
+    (SELECT json_build_object('anio', anio, 'mes', nombre_mes) FROM mes_mayorista) AS mes_mayorista,
+    (SELECT COALESCE(json_agg(m ORDER BY m.promedio DESC), '[]') FROM (
+       SELECT c.nombre_cultivo AS producto,
+              AVG(p.precio_promedio_cop_kg) AS promedio, MIN(p.precio_promedio_cop_kg) AS minimo, MAX(p.precio_promedio_cop_kg) AS maximo,
+              COUNT(DISTINCT p.id_central)::int AS centrales, ARRAY_AGG(DISTINCT d.ciudad) FILTER (WHERE d.ciudad IS NOT NULL) AS ciudades
+       FROM fact_precios_mayoristas p
+       JOIN mes_mayorista USING (id_tiempo)
+       JOIN dim_cultivo c ON c.id_cultivo = p.id_cultivo
+       LEFT JOIN dim_central_abastos d ON d.id_central = p.id_central
+       GROUP BY c.nombre_cultivo) m) AS mayoristas`;
 
-    const num = (v, d = 1) => (v == null ? null : +parseFloat(v).toFixed(d));
-    const m0 = mayoristas.rows[0];
+const cambio = (actual, antes) => (actual == null || !(antes > 0) ? null : redondear(((actual - antes) / antes) * 100, 1));
 
-    return Response.json({
-      fromDB: true,
-      indice: serie.rows.map((r) => ({
-        periodo: `${r.anio}-${String(r.mes).padStart(2, "0")}`,
-        anio: r.anio, mes: r.mes,
-        fertilizantes: num(r.fertilizantes), agroquimicos: num(r.agroquimicos),
+export const GET = ruta("economia", async () => {
+  const [{ serie, insumos, mes_mayorista: mes, mayoristas }] = await consultar(SQL);
+  return {
+    fromDB: true,
+    indice: serie.map((r) => ({
+      periodo: `${r.anio}-${String(r.mes).padStart(2, "0")}`,
+      anio: r.anio, mes: r.mes,
+      fertilizantes: redondear(r.fertilizantes, 1), agroquimicos: redondear(r.agroquimicos, 1),
+    })),
+    insumos: insumos
+      .map((r) => ({
+        clave: r.clave,
+        nombre: nombreInsumo(r.clave),
+        grupo: FERTILIZANTE.test(r.clave) ? "Fertilizantes" : "Agroquímicos",
+        actual: redondear(r.actual, 1),
+        cambio_12m: cambio(r.actual, r.hace_un_anio),
+        desde_maximo: cambio(r.actual, r.maximo),
+        fecha: r.fecha,
+      }))
+      .sort((a, b) => a.grupo.localeCompare(b.grupo) || a.nombre.localeCompare(b.nombre, "es")),
+    mayoristas: {
+      periodo: mes && `${mes.mes} de ${mes.anio}`,
+      ciudades: [...new Set(mayoristas.flatMap((r) => r.ciudades ?? []))].map(titulo),
+      productos: mayoristas.map((r) => ({
+        producto: r.producto,
+        promedio: redondear(r.promedio, 0), minimo: redondear(r.minimo, 0), maximo: redondear(r.maximo, 0),
+        centrales: r.centrales,
       })),
-      insumos: insumos.rows
-        .map((r) => ({
-          clave: r.nombre_insumo,
-          nombre: nombreInsumo(r.nombre_insumo),
-          grupo: FERTILIZANTE.test(r.nombre_insumo) ? "Fertilizantes" : "Agroquímicos",
-          actual: num(r.actual),
-          cambio_12m: r.hace_un_anio ? num(((r.actual - r.hace_un_anio) / r.hace_un_anio) * 100) : null,
-          desde_maximo: r.maximo ? num(((r.actual - r.maximo) / r.maximo) * 100) : null,
-          fecha: r.fecha,
-        }))
-        .sort((a, b) => a.grupo.localeCompare(b.grupo) || a.nombre.localeCompare(b.nombre, "es")),
-      mayoristas: {
-        periodo: m0 ? `${m0.nombre_mes} de ${m0.anio}` : null,
-        ciudades: [...new Set(mayoristas.rows.flatMap((r) => (r.ciudades || "").split(", ")).filter(Boolean))].map(titulo),
-        productos: mayoristas.rows.map((r) => ({
-          producto: r.nombre_cultivo,
-          promedio: num(r.promedio, 0), minimo: num(r.minimo, 0), maximo: num(r.maximo, 0),
-          centrales: r.centrales,
-        })),
-      },
-    });
-  } catch (err) {
-    return errorBD("economia", err);
-  }
-}
+    },
+  };
+}, { cache: CACHE_5_MIN });

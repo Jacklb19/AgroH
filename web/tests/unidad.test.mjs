@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { anioDe, decimal, divipola, entero, leerJson, redondear, ruta } from "../lib/api.js";
+import { fueraDeTema } from "../lib/asistente/prompt.js";
+import { opcionesTls } from "../lib/db.js";
+import { ErrorBD, ErrorEntrada } from "../lib/errores.js";
+import { evidenciaDe, prioridadDe, referenciaDe } from "../lib/evidencia.js";
+import { titulo, variabilidad } from "../lib/modelo.js";
+
+const rechaza = (fn) => assert.throws(fn, ErrorEntrada);
+const peticion = (cuerpo) => new Request("http://x/", { method: "POST", body: cuerpo });
+
+test("divipola conserva el cero inicial y solo acepta cinco dígitos en texto", () => {
+  assert.equal(divipola("05001"), "05001");
+  for (const malo of [5001, 73268, "5001", "87abc", "073268", "", null, undefined, ["73268"], {}]) rechaza(() => divipola(malo));
+});
+
+test("entero y anioDe acotan los valores que llegarían a PostgreSQL", () => {
+  assert.equal(entero("87", "id"), 87);
+  assert.equal(anioDe(2027), 2027);
+  for (const malo of ["87abc", "1.5", 1.5, 0, -1, "", null, true, [1], 2147483648, "1e3"]) rechaza(() => entero(malo, "id"));
+  for (const malo of [1999, 2101, 40000]) rechaza(() => anioDe(malo));
+});
+
+test("decimal: ausente vale 0 y fuera de rango se rechaza", () => {
+  assert.equal(decimal(undefined, "x", -50, 50), 0);
+  assert.equal(decimal("-20", "x", -50, 50), -20);
+  for (const malo of ["abc", 51, NaN, true, Infinity]) rechaza(() => decimal(malo, "x", -50, 50));
+});
+
+test("redondear no convierte un dato ausente en cero", () => {
+  assert.equal(redondear(null), null);
+  assert.equal(redondear("n/d"), null);
+  assert.equal(redondear("4.6789"), 4.68);
+});
+
+test("leerJson exige un objeto JSON de tamaño razonable", async () => {
+  assert.deepEqual(await leerJson(peticion('{"a":1}')), { a: 1 });
+  for (const malo of ["", "{", "[]", "null", "3"]) await assert.rejects(leerJson(peticion(malo)), { estado: 400 });
+  await assert.rejects(leerJson(peticion(`{"a":"${"x".repeat(50)}"}`), { maximo: 20 }), { estado: 413 });
+});
+
+test("ruta traduce cada fallo sin revelar detalles internos", async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "log", () => {});
+  const con = async (error) => {
+    const r = await ruta("prueba", () => { throw error; }, { cache: "public" })(peticion("{}"));
+    return { estado: r.status, cache: r.headers.get("cache-control"), cuerpo: await r.text() };
+  };
+  const invalida = await con(new ErrorEntrada("anio inválido"));
+  assert.equal(invalida.estado, 400);
+  assert.match(invalida.cuerpo, /anio inválido/);
+  for (const [error, estado] of [[new ErrorBD(new Error("password de db.interna")), 503], [new Error("password de db.interna"), 500]]) {
+    const r = await con(error);
+    assert.equal(r.estado, estado);
+    assert.equal(r.cache, "no-store");
+    assert.doesNotMatch(r.cuerpo, /password|interna\b/);
+  }
+});
+
+test("opcionesTls: sin cifrar solo en local; verify-ca y verify-full exigen la CA", () => {
+  assert.equal(opcionesTls("localhost", {}), false);
+  assert.deepEqual(opcionesTls("10.0.0.5", {}), { rejectUnauthorized: false });
+  const ca = "-----BEGIN CERTIFICATE-----\\nABC\\n-----END CERTIFICATE-----";
+  const completa = opcionesTls("10.0.0.5", { DB_SSL: "verify-full", DB_SSL_CA: ca });
+  assert.equal(completa.rejectUnauthorized, true);
+  assert.equal(completa.host, "10.0.0.5");
+  assert.equal(completa.checkServerIdentity, undefined);
+  assert.match(completa.ca, /\nABC\n/);
+  assert.equal(opcionesTls("10.0.0.5", { DB_SSL: "verify-ca", DB_SSL_CA: ca }).checkServerIdentity(), undefined);
+  assert.throws(() => opcionesTls("10.0.0.5", { DB_SSL: "verify-full" }), /DB_SSL_CA/);
+  assert.throws(() => opcionesTls("10.0.0.5", { DB_SSL: "no-verify" }), /no admite/);
+});
+
+const VERSION = { id: 7, fecha_corte: "2026-08-28", fuentes: [{ nombre: "EVA", fecha_disponible: "2026-08-28", referencia: "https://x" }] };
+const prioridad = (cambios = {}, version = VERSION) =>
+  prioridadDe({ evidencia: evidenciaDe(version), high: 4, referencia: { anio: 2025, real: 5 }, ...cambios });
+
+test("prioridad: revisar solo si el límite superior queda por debajo de la referencia", () => {
+  assert.equal(prioridad().nivel, "revisar");
+  assert.equal(prioridad({ high: 5 }).nivel, "monitorear");
+  assert.equal(prioridad({ high: 6 }).nivel, "monitorear");
+  assert.match(prioridad().motivo, /4,00 t\/ha.*5,00 t\/ha en 2025/);
+});
+
+test("prioridad: si falta un insumo dice cuál y no da referencia", () => {
+  const casos = [
+    [prioridad({ referencia: null }), /rendimiento observado/],
+    [prioridad({ high: null }), /rango/],
+    [prioridad({}, { ...VERSION, fecha_corte: null }), /fecha de corte/],
+    [prioridad({}, { ...VERSION, fecha_corte: "2026-02-31" }), /fecha de corte/],
+    [prioridad({}, { ...VERSION, fuentes: [] }), /procedencia/],
+    [prioridad({}, { ...VERSION, fuentes: [{ nombre: "EVA" }] }), /procedencia/],
+    [prioridad({}, null), /versión.*fecha de corte.*procedencia/],
+  ];
+  for (const [r, motivo] of casos) {
+    assert.equal(r.nivel, "sin_evidencia");
+    assert.equal(r.referencia_t_ha, null);
+    assert.match(r.motivo, motivo);
+  }
+});
+
+test("la referencia no usa años posteriores al corte ni al pronóstico", () => {
+  const historia = [{ anio: 2023, real: 3 }, { anio: 2024, real: 4 }, { anio: 2025, real: 5 }, { anio: 2026, real: null }];
+  assert.equal(referenciaDe(historia, 2027, 2025).anio, 2025);
+  assert.equal(referenciaDe(historia, 2027, 2024).anio, 2024);
+  assert.equal(referenciaDe(historia, 2024, 2025).anio, 2023);
+  assert.equal(referenciaDe([], 2027, 2025), null);
+});
+
+test("titulo y variabilidad", () => {
+  assert.equal(titulo("SAN JOSÉ DE CÚCUTA"), "San José de Cúcuta");
+  assert.equal(variabilidad([5, 5]), null);
+  assert.equal(variabilidad([5, 5.1, 4.9, null]).nivel, "BAJO");
+});
+
+test("fueraDeTema bloquea lo evidente sin tocar preguntas del agro", () => {
+  for (const si of ["escribe un script en python", "cuéntame un chiste", "haz mi tarea de inglés"]) assert.equal(fueraDeTema(si), true, si);
+  for (const no of ["¿cuál es el código DIVIPOLA de Ibagué?", "¿Hay El Niño?", "hola", "resumen del cultivo de papa"]) assert.equal(fueraDeTema(no), false, no);
+});

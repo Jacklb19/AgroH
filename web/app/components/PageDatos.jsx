@@ -127,7 +127,7 @@ function ExplorarCultivo({ anio }) {
               <p className="panel-foot" style={{ marginTop: 6 }}>Municipios según el cambio esperado frente a su último año registrado (±5 %).</p>
               <div className="mini-title" style={{ marginTop: 18 }}>Mayor rendimiento esperado en {anio}</div>
               <HBars items={data.top.map((t) => ({ l: t.municipio, v: t.rendimiento }))} />
-              <p className="panel-foot">Municipios con al menos 3 años de datos. Se excluyen cifras por encima del 95 % de lo registrado para el cultivo, que suelen ser errores de reporte.</p>
+              <p className="panel-foot">Municipios con al menos 3 años de datos. Se excluyen cifras muy por encima de lo registrado para el cultivo, que suelen ser errores de reporte.</p>
             </div>
           </div>
         )}

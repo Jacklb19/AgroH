@@ -1,45 +1,37 @@
-import pool from "@/lib/db";
+import { CACHE_5_MIN, ruta } from "@/lib/api";
+import { consultar } from "@/lib/db";
+import { fuentesCargadas } from "@/lib/fuentes";
 
-/* Revalida cada 5 min: evita que la respuesta quede congelada en el build. */
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
+/* Fuentes que usa la plataforma y la tabla donde queda cada una. */
 const FUENTES = [
-  { id: "uejq-wxrr", titulo: "Producción Agrícola Municipal A04/A05", entidad: "MinAgricultura", uri: "https://www.datos.gov.co/resource/uejq-wxrr.json", tabla: "fact_produccion_agricola", estrategico: true },
-  { id: "y5zy-x4ky", titulo: "Precios de Insumos Agrícolas (IPIA)",   entidad: "DANE / UPRA",     uri: "https://www.datos.gov.co/resource/y5zy-x4ky.json", tabla: "fact_precios_insumos",   estrategico: true },
-  { id: "hp9r-jxuu", titulo: "Catálogo Estaciones IDEAM",              entidad: "IDEAM",           uri: "https://www.datos.gov.co/resource/hp9r-jxuu.json", tabla: "dim_estacion_ideam",     estrategico: true },
-  { id: "s54a-sgyg", titulo: "Precipitación IDEAM (cada 10 min)",      entidad: "IDEAM",           uri: "https://www.datos.gov.co/resource/s54a-sgyg.json", tabla: "fact_clima_mensual",     estrategico: true },
-  { id: "57sv-p2fu", titulo: "Variables climáticas combinadas IDEAM",   entidad: "IDEAM",           uri: "https://www.datos.gov.co/resource/57sv-p2fu.json", tabla: "fact_clima_mensual",     estrategico: true },
-  { id: "gdxc-w37w", titulo: "DIVIPOLA — Codificación municipal",      entidad: "DANE",            uri: "https://www.datos.gov.co/resource/gdxc-w37w.json", tabla: "dim_municipio",           estrategico: false },
-  { id: "SIPRA",      titulo: "Aptitud de suelo agrícola SIPRA",         entidad: "UPRA",            uri: "https://sipra.upra.gov.co/geoserver/ows",         tabla: "fact_aptitud_suelo",     estrategico: true },
-  { id: "SIPSA",      titulo: "Precios mayoristas (microdatos SIPSA)",   entidad: "DANE",            uri: "https://microdatos.dane.gov.co/index.php/catalog/776", tabla: "fact_precios_mayoristas", estrategico: true },
-  { id: "ENSO-NOAA",  titulo: "Índice ENSO (El Niño / La Niña)",         entidad: "NOAA",            uri: "https://www.cpc.ncep.noaa.gov/",                  tabla: "fact_alerta_enso",        estrategico: false },
-  { id: "ckwx-9gr5",   titulo: "Tierras formalizadas ANT",          entidad: "ANT",         uri: "https://www.datos.gov.co/resource/ckwx-9gr5.json", tabla: "fact_tierras_ant",        estrategico: true },
-  { id: "8e8j-2x86",   titulo: "Crédito agropecuario Finagro",      entidad: "Finagro",     uri: "https://www.datos.gov.co/resource/8e8j-2x86.json", tabla: "fact_credito_finagro",    estrategico: true },
-  { id: "NASA-POWER",  titulo: "Clima diario MERRA-2",               entidad: "NASA",        uri: "https://power.larc.nasa.gov/api/temporal/daily/point", tabla: "fact_clima_diario_nasa", estrategico: false },
-  { id: "WB-OPENDATA", titulo: "Indicadores macro-agrícolas Colombia", entidad: "World Bank", uri: "https://api.worldbank.org/v2/country/COL/indicator", tabla: "fact_indicadores_wb",      estrategico: false },
-  { id: "FAOSTAT-QCL", titulo: "Producción agrícola FAO Colombia",   entidad: "FAO/ONU",     uri: "https://fenixservices.fao.org/faostat/api/v1/en/data/QCL", tabla: "fact_produccion_fao",   estrategico: false },
+  { id: "uejq-wxrr", titulo: "Evaluaciones Agropecuarias Municipales (EVA)", entidad: "MinAgricultura · UPRA", uri: "https://www.datos.gov.co/d/uejq-wxrr", tabla: "fact_produccion_agricola", estrategico: true },
+  { id: "gwbi-fnzs", titulo: "Índice de precios de insumos agrícolas (IPIA)", entidad: "UPRA", uri: "https://www.datos.gov.co/d/gwbi-fnzs", tabla: "fact_precios_insumos", estrategico: true },
+  { id: "s54a-sgyg", titulo: "Precipitación de estaciones", entidad: "IDEAM", uri: "https://www.datos.gov.co/d/s54a-sgyg", tabla: "fact_clima_mensual", estrategico: true },
+  { id: "hp9r-jxuu", titulo: "Catálogo nacional de estaciones", entidad: "IDEAM", uri: "https://www.datos.gov.co/d/hp9r-jxuu", tabla: "dim_estacion_ideam", estrategico: true },
+  { id: "SIPRA", titulo: "Aptitud del suelo agrícola", entidad: "UPRA", uri: "https://sipra.upra.gov.co", tabla: "fact_aptitud_suelo", estrategico: true },
+  { id: "SIPSA", titulo: "Precios mayoristas (SIPSA)", entidad: "DANE", uri: "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa", tabla: "fact_precios_mayoristas", estrategico: true },
+  { id: "ONI", titulo: "Índice ONI (El Niño / La Niña)", entidad: "NOAA", uri: "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt", tabla: "fact_alerta_enso", estrategico: false },
+  { id: "gdxc-w37w", titulo: "DIVIPOLA: códigos de municipios", entidad: "DANE", uri: "https://www.datos.gov.co/d/gdxc-w37w", tabla: "dim_municipio", estrategico: false },
 ];
 
-/* Dos consultas en total (qué tablas existen + un UNION ALL de conteos) en lugar
-   de un COUNT(*) por fuente, para no saturar el pool de conexiones.
-   Si la tabla no existe en la BD, filas = null. */
-export async function GET() {
-  const filas = new Map();
-  try {
-    const tablas = [...new Set(FUENTES.map((f) => f.tabla))];
-    const { rows: existentes } = await pool.query(
-      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ANY($1)",
-      [tablas],
-    );
-    if (existentes.length) {
-      const sql = existentes
-        .map((r) => `SELECT '${r.table_name}' AS tabla, COUNT(*)::bigint AS n FROM public."${r.table_name}"`)
-        .join(" UNION ALL ");
-      const { rows } = await pool.query(sql);
-      rows.forEach((r) => filas.set(r.tabla, Number(r.n)));
-    }
-  } catch (err) {
-    console.error("[catalogo] DB error:", err.message);
-  }
-  return Response.json(FUENTES.map((f) => ({ ...f, filas: filas.has(f.tabla) ? filas.get(f.tabla) : null })));
-}
+const TABLAS = [...new Set(FUENTES.map((f) => f.tabla))];
+const CONTEOS = `SELECT ${TABLAS.map((t) => `(SELECT COUNT(*) FROM ${t})::int AS ${t}`).join(", ")}`;
+
+/* Catálogo de fuentes con los registros cargados y, cuando el ETL la guardó, la fecha de la última carga. */
+export const GET = ruta("catalogo", async () => {
+  const [[filas], cargadas] = await Promise.all([consultar(CONTEOS), fuentesCargadas()]);
+  const carga = new Map(cargadas.map((f) => [f.id_fuente, f]));
+  return FUENTES.map((f) => {
+    const c = carga.get(f.id);
+    return {
+      ...f,
+      filas: filas[f.tabla],
+      periodo: c?.periodo ?? null,
+      licencia: c?.licencia ?? null,
+      fecha_disponible: c?.fecha_disponible ?? null,
+      fecha_descarga: c?.fecha_descarga ?? null,
+    };
+  });
+}, { cache: CACHE_5_MIN });

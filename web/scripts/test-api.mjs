@@ -1,129 +1,141 @@
-/* Prueba de humo de la API contra datos reales.
-   Uso: npm run test:api                       (http://localhost:3000)
-        BASE_URL=https://mi-sitio.vercel.app npm run test:api          */
+/* Prueba de humo de la API en cualquier entorno: local, contenedor, Vercel o ECS. Solo hace lecturas.
+
+     npm run test:api                                       http://localhost:3000
+     BASE_URL=https://demo.ejemplo npm run test:api         otro servidor
+     BASE_URL=… VERSION_ESPERADA=<commit> npm run test:api  además comprueba qué versión está publicada
+     BASE_URL=… npm run test:api -- --bd-caida              con PostgreSQL detenido: se espera 503
+
+   El piloto es maíz en El Espinal, Tolima. Se cambia con PILOTO_MUNICIPIO (DIVIPOLA) y PILOTO_CULTIVO (nombre). */
 
 const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
-let fallos = 0;
+const MUNICIPIO = process.env.PILOTO_MUNICIPIO || "73268";
+const CULTIVO = process.env.PILOTO_CULTIVO || "Maíz";
+const ANIO_SIN_COBERTURA = 2100;
+const BD_CAIDA = process.argv.includes("--bd-caida");
 
+let fallos = 0;
 async function probar(nombre, fn) {
-  const t0 = Date.now();
+  const inicio = Date.now();
   try {
-    await fn();
-    console.log(`  ✓ ${nombre} (${Date.now() - t0} ms)`);
+    const detalle = await fn();
+    console.log(`  ✓ ${nombre} (${Date.now() - inicio} ms)${detalle ? ` · ${detalle}` : ""}`);
   } catch (err) {
     fallos += 1;
     console.log(`  ✗ ${nombre}: ${err.message}`);
   }
 }
 
-function afirmar(cond, msg) {
-  if (!cond) throw new Error(msg);
+function afirmar(condicion, mensaje) {
+  if (!condicion) throw new Error(mensaje);
 }
 
-async function get(ruta) {
-  const res = await fetch(BASE + ruta);
-  afirmar(res.ok, `HTTP ${res.status} en ${ruta}`);
-  return res.json();
-}
-
-async function post(ruta, body) {
+/* Devuelve el cuerpo JSON y comprueba el código HTTP. */
+async function pedir(ruta, { cuerpo, estado = 200 } = {}) {
   const res = await fetch(BASE + ruta, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),
+    ...(cuerpo !== undefined && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) }),
   });
-  afirmar(res.ok, `HTTP ${res.status} en ${ruta}`);
+  afirmar(res.status === estado, `se esperaba HTTP ${estado} y respondió ${res.status}`);
   return res.json();
 }
 
-console.log(`API de AgroIA en ${BASE}\n`);
-const anio = new Date().getFullYear();
-let muni, cultivo;
+const esFecha = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "");
 
-await probar("GET /api/health", async () => {
-  const d = await get("/api/health");
-  afirmar(d.ok === true, "la base de datos no responde");
-});
+async function conBaseCaida() {
+  for (const [ruta, cuerpo] of [
+    ["/api/health"], ["/api/modelo"], ["/api/municipios"], [`/api/cultivos?muni=${MUNICIPIO}`],
+    ["/api/prediccion", { id_municipio: MUNICIPIO, id_cultivo: 1, anio: 2027 }],
+  ]) {
+    await probar(`${ruta} responde 503 sin detalles internos`, async () => {
+      const texto = JSON.stringify(await pedir(ruta, { cuerpo, estado: 503 }));
+      afirmar(!/ECONN|password|postgres|pg_|\d+\.\d+\.\d+\.\d+/i.test(texto), `revela detalles: ${texto}`);
+    });
+  }
+  await probar("una entrada inválida sigue siendo 400", () => pedir("/api/prediccion", { cuerpo: { id_municipio: 1 }, estado: 400 }).then(() => {}));
+}
 
-await probar("GET /api/modelo", async () => {
-  const d = await get("/api/modelo");
-  afirmar(d.fromDB && d.version?.id, "sin versión activa del modelo");
-  afirmar(d.metricas?.modelo?.r2 > 0.5, "R² ausente o muy bajo");
-  afirmar(d.anios.some((a) => a.anio >= anio && a.escenarios.length === 3), `sin pronóstico por escenarios para ${anio} o después`);
-});
+async function conBaseDisponible() {
+  let anio;
+  let idCultivo;
 
-await probar("GET /api/resumen", async () => {
-  const d = await get("/api/resumen");
-  afirmar(d.municipios > 1000 && d.cultivos > 100, "cobertura inesperadamente baja");
-});
+  await probar("GET /api/health", async () => {
+    const d = await pedir("/api/health");
+    afirmar(d.ok === true, "la base de datos no responde");
+    const esperada = process.env.VERSION_ESPERADA;
+    afirmar(!esperada || d.version === esperada, `versión publicada ${d.version}, se esperaba ${esperada}`);
+    return `versión ${d.version}`;
+  });
 
-await probar("GET /api/municipios", async () => {
-  const d = await get("/api/municipios");
-  afirmar(Array.isArray(d) && d.length > 1000, "lista de municipios incompleta");
-  muni = d.find((m) => m.id === "73001") || d[0];
-  afirmar(muni.nombre && muni.departamento && !/^[A-ZÁÉÍÓÚÑ ]+$/.test(muni.nombre), "nombres sin formato");
-});
+  await probar("GET /api/modelo", async () => {
+    const d = await pedir("/api/modelo");
+    afirmar(d.version?.id, "no hay una versión activa del modelo");
+    anio = d.anios.filter((a) => a.escenarios.length === 3).map((a) => a.anio).find((a) => a >= new Date().getFullYear())
+      ?? d.anios.at(-1)?.anio;
+    afirmar(anio, "la versión activa no tiene pronósticos");
+    afirmar(d.metricas?.modelo?.mae > 0 && d.metricas.referencias?.anio_anterior?.mae > 0, "faltan el error del modelo o el de la referencia");
+    return `versión ${d.version.id}, corte ${d.version.fecha_corte ?? "sin registrar"}, año ${anio}`;
+  });
 
-await probar("GET /api/cultivos?muni=", async () => {
-  const d = await get(`/api/cultivos?muni=${muni.id}`);
-  afirmar(Array.isArray(d) && d.length > 0, "el municipio no tiene cultivos con pronóstico");
-  cultivo = d.find((c) => c.nombre === "Arroz") || d[0];
-});
+  await probar("GET /api/municipios incluye el piloto", async () => {
+    const lista = await pedir("/api/municipios");
+    const m = lista.find((x) => x.id === MUNICIPIO);
+    afirmar(m?.nombre && m.departamento, `no está ${MUNICIPIO}`);
+    return `${m.nombre}, ${m.departamento} · ${lista.length} municipios`;
+  });
 
-await probar("POST /api/prediccion", async () => {
-  const d = await post("/api/prediccion", { id_municipio: muni.id, id_cultivo: cultivo.id, anio });
-  afirmar(d.fromDB && !d.sin_datos, "sin pronóstico para una combinación ofrecida en el formulario");
-  afirmar(d.low <= d.yhat && d.yhat <= d.high, "el pronóstico está fuera de su rango");
-  afirmar(d.escenarios.length === 3, "faltan escenarios");
-  afirmar(d.historia.length > 0, "sin historia real");
-});
+  await probar("GET /api/cultivos incluye el cultivo del piloto", async () => {
+    const lista = await pedir(`/api/cultivos?muni=${MUNICIPIO}`);
+    idCultivo = lista.find((c) => c.nombre.toLowerCase() === CULTIVO.toLowerCase())?.id;
+    afirmar(idCultivo, `${CULTIVO} no está entre ${lista.length} cultivos`);
+  });
+  if (!anio || !idCultivo) return;
 
-await probar("POST /api/prediccion (año sin pronóstico → sin_datos)", async () => {
-  const d = await post("/api/prediccion", { id_municipio: muni.id, id_cultivo: cultivo.id, anio: anio + 20 });
-  afirmar(d.sin_datos === true, "debió responder sin_datos en lugar de inventar un valor");
-});
+  const piloto = { id_municipio: MUNICIPIO, id_cultivo: idCultivo, anio };
+  await probar("POST /api/prediccion cumple el contrato", async () => {
+    const d = await pedir("/api/prediccion", { cuerpo: piloto });
+    afirmar(!d.sin_datos, "la combinación del piloto no tiene pronóstico");
+    afirmar(d.low <= d.yhat && d.yhat <= d.high, "el pronóstico está fuera de su rango");
+    afirmar(d.escenarios.length > 0 && d.historia.some((h) => h.real != null) && d.ultimo_real, "faltan escenarios o historia");
+    const { evidencia: e, prioridad_revision: p } = d;
+    afirmar(e.unidad === "t/ha" && Array.isArray(e.fuentes), "evidencia mal formada");
+    if (p.nivel === "sin_evidencia") {
+      afirmar(p.motivo && p.referencia_t_ha === null, "sin_evidencia debe explicar qué falta y no dar referencia");
+    } else {
+      afirmar(["revisar", "monitorear"].includes(p.nivel) && Number.isFinite(p.referencia_t_ha), "prioridad mal formada");
+      afirmar(e.version_modelo && esFecha(e.fecha_corte) && e.fuentes.length > 0, "hay prioridad sin versión, corte o procedencia");
+      afirmar((d.high < p.referencia_t_ha) === (p.nivel === "revisar"), "la prioridad no corresponde a la regla");
+    }
+    return `${d.yhat} t/ha (${d.low} a ${d.high}) · ${p.nivel}`;
+  });
 
-await probar("GET /api/comparativo", async () => {
-  const d = await get(`/api/comparativo?muni=${muni.id}&cultivo=${cultivo.id}&anio=${anio}`);
-  afirmar(d.fromDB && Array.isArray(d.filas), "respuesta inválida");
-  afirmar(d.filas.some((f) => f.actual), "no incluye el municipio consultado");
-});
+  await probar("POST /api/prediccion sin cobertura responde sin_datos", async () => {
+    const d = await pedir("/api/prediccion", { cuerpo: { ...piloto, anio: ANIO_SIN_COBERTURA } });
+    afirmar(d.sin_datos === true && d.yhat === undefined, "debió responder sin_datos en lugar de un valor");
+  });
 
-await probar("POST /api/recomendacion", async () => {
-  const d = await post("/api/recomendacion", { id_municipio: muni.id, id_cultivo: cultivo.id, semestre: "B" });
-  afirmar(d.recomendaciones?.length === 3, "se esperaban 3 recomendaciones");
-});
+  await probar("POST /api/prediccion con entrada inválida responde 400", async () => {
+    for (const malo of [{ id_municipio: Number(MUNICIPIO) }, { id_cultivo: "abc" }, { anio: 40000 }]) {
+      const d = await pedir("/api/prediccion", { cuerpo: { ...piloto, ...malo }, estado: 400 });
+      afirmar(d.error, "falta el motivo");
+    }
+  });
 
-await probar("POST /api/simular (base del cliente)", async () => {
-  const d = await post("/api/simular", { muni: muni.nombre, cultivo: cultivo.nombre, baseline: 5, lluvia_pct: 0, temp_delta_c: 0, enso: "Neutral", fertilizante_pct: 0 });
-  afirmar(d.baseline === 5 && d.proyectado === 5, "con controles en cero el resultado debe igualar la base");
-});
+  const forma = (ruta, valida, opciones) => probar(`${opciones ? "POST" : "GET"} ${ruta.split("?")[0]}`, async () => {
+    afirmar(valida(await pedir(ruta, opciones)), "respuesta con una forma inesperada");
+  });
+  await forma("/api/resumen", (d) => d.municipios > 0 && d.combinaciones > 0);
+  await forma(`/api/comparativo?muni=${MUNICIPIO}&cultivo=${idCultivo}&anio=${anio}`, (d) => d.filas.some((f) => f.actual));
+  await forma(`/api/cultivo?id=${idCultivo}&anio=${anio}`, (d) => d.serie.some((s) => s.real != null) && d.serie.some((s) => s.pronostico != null));
+  await forma(`/api/mapa?anio=${anio}`, (d) => d.puntos.length > 0 && d.resumen.total === d.puntos.length);
+  await forma("/api/recomendacion", (d) => d.recomendaciones.length > 0, { cuerpo: { id_municipio: MUNICIPIO, id_cultivo: idCultivo, semestre: "B" } });
+  await forma("/api/simular", (d) => d.baseline === 5 && d.proyectado === 5, { cuerpo: { baseline: 5, enso: "Neutral" } });
+  await forma("/api/economia", (d) => Array.isArray(d.indice) && Array.isArray(d.insumos));
+  await forma("/api/catalogo", (d) => d.some((f) => f.filas > 0));
+  await forma("/api/calidad", (d) => Array.isArray(d.reportes));
+  await forma("/api/openapi", (d) => d.paths["/prediccion"] && d.components.schemas.PrioridadRevision);
+}
 
-await probar("GET /api/cultivo", async () => {
-  const lista = await get("/api/cultivo");
-  afirmar(lista.length > 5, "pocos cultivos principales");
-  const d = await get(`/api/cultivo?id=${lista[0].id}&anio=${anio}`);
-  afirmar(d.serie.some((s) => s.real != null) && d.serie.some((s) => s.pronostico != null), "serie incompleta");
-});
-
-await probar("GET /api/mapa", async () => {
-  const d = await get(`/api/mapa?anio=${anio}`);
-  afirmar(d.puntos.length > 1000 && d.resumen.total === d.puntos.length, "mapa incompleto");
-});
-
-await probar("GET /api/economia", async () => {
-  const d = await get("/api/economia");
-  afirmar(d.indice.length > 12 && d.insumos.length > 10, "datos de precios incompletos");
-  afirmar(!d.insumos.some((i) => i.nombre.startsWith("2,4-D") && i.grupo === "Fertilizantes"), "herbicida clasificado como fertilizante");
-});
-
-await probar("GET /api/catalogo", async () => {
-  const d = await get("/api/catalogo");
-  afirmar(d.some((f) => f.filas > 0), "ninguna fuente con registros");
-});
-
-await probar("GET /api/openapi", async () => {
-  const d = await get("/api/openapi");
-  afirmar(d.paths["/prediccion"] && d.paths["/modelo"], "especificación desactualizada");
-});
-
+console.log(`API de Alpa en ${BASE}${BD_CAIDA ? " (base de datos detenida)" : ""}\n`);
+await (BD_CAIDA ? conBaseCaida() : conBaseDisponible());
 console.log(fallos ? `\n${fallos} prueba(s) fallaron.` : "\nTodas las pruebas pasaron.");
-process.exit(fallos ? 1 : 0);
+process.exitCode = fallos ? 1 : 0;

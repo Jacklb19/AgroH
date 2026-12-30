@@ -1,18 +1,19 @@
-import pool from "@/lib/db";
+import { SIN_CACHE, ruta } from "@/lib/api";
+import { consultar } from "@/lib/db";
+import { ErrorBD } from "@/lib/errores";
 
-/* Siempre en vivo: un healthcheck prerenderizado respondería con el estado del build. */
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+/* Commit de la versión en ejecución: lo fija la imagen (APP_VERSION) o Vercel. */
+const version = (process.env.APP_VERSION || process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 12);
+
+/* 200 si la web y PostgreSQL responden, 503 si la base no está. No informa nada de la infraestructura. */
+export const GET = ruta("health", async () => {
   try {
-    const { rows } = await pool.query("SELECT NOW() AS hora, current_database() AS bd");
-    return Response.json({ ok: true, ...rows[0] });
+    await consultar("SELECT 1");
+    return { ok: true, version };
   } catch (err) {
-    return Response.json({
-      ok:     false,
-      error:  err.message,
-      code:   err.code,
-      detail: err.detail,
-    }, { status: 500 });
+    if (!(err instanceof ErrorBD)) throw err;
+    return Response.json({ ok: false, version }, { status: 503, headers: { "Cache-Control": SIN_CACHE } });
   }
-}
+});

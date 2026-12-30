@@ -1,25 +1,41 @@
-/* Utilidades compartidas por las APIs que leen el modelo de pronóstico
-   (models/train_pronostico.py → tablas model_version y pred_pronostico). */
+/* Fragmentos de SQL y utilidades que comparten las rutas que leen el pronóstico
+   (models/train_pronostico.py → tablas model_version y pred_pronostico).
+
+   Cada ruta hace una sola consulta que devuelve objetos JSON: ocupa una conexión, evita viajes de ida y vuelta y
+   no mezcla dos versiones del modelo si una nueva se activa en ese instante. */
 
 export const MODELO = "xgboost_pronostico";
 
-/* id de la versión activa del modelo de pronóstico, para usar como subconsulta. */
-export const VERSION_ACTIVA = `(
-  SELECT id_version FROM model_version
-  WHERE nombre_modelo = '${MODELO}' AND activo
-  ORDER BY id_version DESC LIMIT 1
+const ACTIVA = `FROM model_version mv WHERE mv.nombre_modelo = '${MODELO}' AND mv.activo ORDER BY mv.id_version DESC LIMIT 1`;
+
+/* id de la versión activa, para usar como subconsulta. */
+export const VERSION_ACTIVA = `(SELECT mv.id_version ${ACTIVA})`;
+
+/* Versión activa como objeto. La procedencia se lee a través de to_jsonb() para que una base sin la migración 004
+   responda null en esos campos en lugar de fallar. */
+export const VERSION_JSON = `(
+  SELECT json_build_object(
+    'id', mv.id_version, 'fecha', mv.fecha_entrenamiento, 'metricas', mv.metricas_json,
+    'fecha_corte', to_jsonb(mv)->>'fecha_corte', 'fuentes', to_jsonb(mv)->'fuentes',
+    'commit', to_jsonb(mv)->>'commit_codigo', 'ejecucion', to_jsonb(mv)->>'ejecucion')
+  ${ACTIVA}
 )`;
 
-/* Rendimiento real corregido: producción ÷ área cosechada. La columna
-   rendimiento_t_ha de datos cargados antes de la corrección está inflada. */
+/* Rendimiento real: producción ÷ área cosechada. La columna rendimiento_t_ha de datos cargados antes de la
+   corrección está inflada, así que siempre se calcula. */
 export const RENDIMIENTO_REAL = `CASE WHEN f.area_cosechada_ha > 0 AND f.produccion_total_ton > 0
   THEN f.produccion_total_ton / f.area_cosechada_ha END`;
+
+/* Rendimiento máximo creíble de un cultivo: el doble del percentil 90 de lo registrado. Lo que lo supera suele venir de
+   errores de reporte y se deja fuera de los rankings. */
+export const TECHO_CREIBLE = (valor) => `2 * PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY ${valor})`;
 
 const MINUSCULAS = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "en"]);
 
 /* "SAN JOSÉ DE CÚCUTA" → "San José de Cúcuta" */
 export function titulo(s) {
   return String(s || "")
+    .trim()
     .toLowerCase()
     .split(/(\s+|-)/)
     .map((w, i) => (i > 0 && MINUSCULAS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
@@ -35,12 +51,4 @@ export function variabilidad(valores) {
   const cv = media > 0 ? sd / media : 0;
   const nivel = cv < 0.15 ? "BAJO" : cv < 0.35 ? "MEDIO" : "ALTO";
   return { nivel, cv: +(cv * 100).toFixed(0), anios: v.length };
-}
-
-export function errorBD(ruta, err) {
-  console.error(`[${ruta}] DB error:`, err.message);
-  return Response.json(
-    { error: "La base de datos no está disponible en este momento.", fromDB: false },
-    { status: 503 },
-  );
 }

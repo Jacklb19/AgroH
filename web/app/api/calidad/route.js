@@ -1,56 +1,25 @@
-import fs from "fs/promises";
-import path from "path";
+import { CACHE_5_MIN, redondear, ruta } from "@/lib/api";
+import { fuentesCargadas } from "@/lib/fuentes";
 
-/* Revalida cada 5 min: evita que la respuesta quede congelada en el build. */
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
-/* Lee los reportes JSON emitidos por utils/extraction_quality.standardize
-   y los retorna agregados. Permite al frontend mostrar la calidad real
-   de cada fuente sin tener que correr Python. */
-
-export async function GET() {
-  try {
-    const dir = path.resolve(process.cwd(), "..", "data", "quality_reports");
-    let files;
-    try {
-      files = await fs.readdir(dir);
-    } catch {
-      return Response.json({ reportes: [], mensaje: "Aún no hay reportes de calidad. Corre el pipeline de extracción." });
-    }
-    const jsons = files.filter((f) => f.endsWith(".json"));
-    const reportes = await Promise.all(
-      jsons.map(async (f) => {
-        try {
-          const txt = await fs.readFile(path.join(dir, f), "utf8");
-          return JSON.parse(txt);
-        } catch {
-          return null;
-        }
-      }),
-    );
-    const valid = reportes.filter(Boolean);
-    return Response.json({
-      reportes: valid.map((r) => {
-        const comp = r.completitud_pct || {};
-        const valores = Object.values(comp);
-        const media = valores.length
-          ? valores.reduce((s, v) => s + Number(v), 0) / valores.length
-          : 0;
-        return {
-          fuente:           r.fuente,
-          uri:              r.uri,
-          filas:            r.filas,
-          columnas:         r.columnas,
-          completitud_media: +media.toFixed(1),
-          duplicados:       r.duplicados_por_clave,
-          extraido_at:      r.extraido_at,
-          columnas_bajas:   Object.entries(comp)
-            .filter(([_, v]) => Number(v) < 80)
-            .map(([col, v]) => ({ col, completitud: Number(v) })),
-        };
-      }),
-    });
-  } catch (err) {
-    return Response.json({ error: err.message }, { status: 500 });
-  }
-}
+/* Calidad de la última extracción de cada fuente, tal como la guardó el ETL. */
+export const GET = ruta("calidad", async () => {
+  const fuentes = (await fuentesCargadas()).filter((f) => f.calidad);
+  return {
+    ...(fuentes.length === 0 && { mensaje: "Aún no hay reportes de calidad. Ejecuta el pipeline de extracción." }),
+    reportes: fuentes.map((f) => {
+      const completitud = Object.entries(f.calidad.completitud_pct || {}).map(([col, v]) => ({ col, completitud: Number(v) }));
+      return {
+        fuente:            f.id_fuente,
+        uri:               f.referencia,
+        filas:             f.filas_origen,
+        columnas:          completitud.length,
+        completitud_media: redondear(completitud.reduce((suma, c) => suma + c.completitud, 0) / completitud.length, 1),
+        duplicados:        f.calidad.duplicados ?? null,
+        extraido_at:       f.fecha_descarga,
+        columnas_bajas:    completitud.filter((c) => c.completitud < 80),
+      };
+    }),
+  };
+}, { cache: CACHE_5_MIN });

@@ -1,9 +1,11 @@
-import pool from "@/lib/db";
-import { errorBD } from "@/lib/modelo";
+import { consultar } from "@/lib/db";
+import { divipola, entero, leerJson, ruta } from "@/lib/api";
+import { ErrorEntrada } from "@/lib/errores";
 
-/* Recomendaciones basadas en datos reales de la BD (aptitud UPRA, fase ENSO de
-   NOAA, variabilidad histórica) más un calendario típico de siembra para los
-   cultivos transitorios más comunes. Body: { id_municipio, id_cultivo, semestre }. */
+export const dynamic = "force-dynamic";
+
+/* Orientaciones para el municipio y el cultivo: aptitud del suelo (UPRA), fase de El Niño / La Niña (NOAA) y un
+   calendario de siembra de referencia para los transitorios más comunes. */
 
 const CALENDARIO = {
   "Arroz":    { A: ["marzo", "abril"],     B: ["agosto", "septiembre"] },
@@ -31,56 +33,62 @@ const ENSO_TXT = {
   "Neutro":  "Fase neutral: sin señal fuerte de El Niño o La Niña. Sigue el pronóstico mensual del IDEAM.",
 };
 
-export async function POST(request) {
-  const { id_municipio, id_cultivo, semestre = "A" } = await request.json();
-  const muni = String(id_municipio || "").trim();
-  const cultivo = parseInt(id_cultivo, 10);
+const SQL = `
+  SELECT
+    (SELECT json_build_object('nombre', nombre_cultivo, 'ciclo', tipo_ciclo) FROM dim_cultivo WHERE id_cultivo = $2) AS cultivo,
+    (SELECT clase_aptitud FROM fact_aptitud_suelo WHERE id_municipio = $1 AND id_cultivo = $2 LIMIT 1) AS aptitud,
+    (SELECT json_build_object('fase', e.fase_enso, 'anio', t.anio, 'mes', LOWER(t.nombre_mes))
+     FROM fact_alerta_enso e JOIN dim_tiempo t ON t.id_tiempo = e.id_tiempo
+     ORDER BY t.fecha DESC LIMIT 1) AS enso`;
 
-  try {
-    const [cult, apt, enso] = await Promise.all([
-      pool.query("SELECT nombre_cultivo, tipo_ciclo FROM dim_cultivo WHERE id_cultivo = $1", [cultivo]),
-      pool.query("SELECT clase_aptitud FROM fact_aptitud_suelo WHERE id_municipio = $1 AND id_cultivo = $2 LIMIT 1", [muni, cultivo]),
-      pool.query(`
-        SELECT t.anio, t.nombre_mes, e.fase_enso
-        FROM fact_alerta_enso e JOIN dim_tiempo t ON t.id_tiempo = e.id_tiempo
-        ORDER BY t.anio DESC, t.mes DESC LIMIT 1
-      `),
-    ]);
-    const nombre = cult.rows[0]?.nombre_cultivo || "";
-    const permanente = cult.rows[0]?.tipo_ciclo === "permanente";
-    const aptitud = apt.rows[0]?.clase_aptitud || null;
-    const fase = enso.rows[0] || null;
-    const cal = CALENDARIO[Object.keys(CALENDARIO).find((k) => nombre.startsWith(k))];
+function calendario(cultivo, semestre) {
+  const nombre = cultivo.nombre.toLowerCase();
+  if (cultivo.ciclo === "permanente") {
+    return {
+      titulo: "Cultivo permanente",
+      detalle: `${cultivo.nombre} es un cultivo permanente: no se siembra cada semestre. Las decisiones clave son renovación, fertilización y cosecha.`,
+    };
+  }
+  const meses = CALENDARIO[Object.keys(CALENDARIO).find((c) => cultivo.nombre.startsWith(c))]?.[semestre];
+  return {
+    titulo: "Ventana típica de siembra",
+    detalle: meses
+      ? `En el semestre ${semestre}, la siembra de ${nombre} suele hacerse en ${meses.join(" y ")}.`
+      : `No tenemos un calendario específico para ${nombre}. Consulta con un asistente técnico local.`,
+  };
+}
 
-    const recomendaciones = [
-      {
-        tipo: "calendario",
-        titulo: permanente ? "Cultivo permanente" : "Ventana típica de siembra",
-        detalle: permanente
-          ? `${nombre} es un cultivo permanente: no se siembra cada semestre. Las decisiones clave son renovación, fertilización y cosecha.`
-          : cal
-            ? `En el semestre ${semestre}, la siembra de ${nombre.toLowerCase()} suele hacerse en ${cal[semestre].join(" y ")}.`
-            : `No tenemos un calendario específico para ${nombre.toLowerCase()}. Consulta con un asistente técnico local.`,
-        fuente: "Calendario agrícola típico (referencia general)",
-      },
+export const POST = ruta("recomendacion", async (request) => {
+  const cuerpo = await leerJson(request);
+  const muni = divipola(cuerpo.id_municipio);
+  const idCultivo = entero(cuerpo.id_cultivo, "id_cultivo");
+  const semestre = cuerpo.semestre ?? "A";
+  if (semestre !== "A" && semestre !== "B") throw new ErrorEntrada('semestre debe ser "A" o "B".');
+
+  const [{ cultivo, aptitud, enso }] = await consultar(SQL, [muni, idCultivo]);
+  if (!cultivo) return { fromDB: true, sin_datos: true, recomendaciones: [] };
+
+  return {
+    fromDB: true,
+    cultivo: cultivo.nombre,
+    aptitud,
+    enso: enso?.fase ?? null,
+    recomendaciones: [
+      { tipo: "calendario", ...calendario(cultivo, semestre), fuente: "Calendario agrícola típico (referencia general)" },
       {
         tipo: "suelo",
         alerta: aptitud === "no_apta" || aptitud === "marginal",
         titulo: "Aptitud del suelo",
-        detalle: aptitud ? APTITUD_TXT[aptitud] : "La UPRA no tiene clasificación de aptitud para este cultivo en este municipio.",
+        detalle: APTITUD_TXT[aptitud] || "No tenemos la clasificación de aptitud de la UPRA para este cultivo en este municipio.",
         fuente: "UPRA · SIPRA",
       },
       {
         tipo: "clima",
-        alerta: fase?.fase_enso && fase.fase_enso !== "Neutro",
-        titulo: "El Niño / La Niña hoy",
-        detalle: fase ? ENSO_TXT[fase.fase_enso] || `Fase actual: ${fase.fase_enso}.` : "Sin dato reciente de la fase ENSO.",
-        fuente: fase ? `NOAA · último dato: ${fase.nombre_mes?.toLowerCase()} de ${fase.anio}` : "NOAA",
+        alerta: Boolean(enso) && enso.fase !== "Neutro",
+        titulo: enso ? `El Niño / La Niña en ${enso.mes} de ${enso.anio}` : "El Niño / La Niña",
+        detalle: enso ? ENSO_TXT[enso.fase] || `Fase: ${enso.fase}.` : "Sin dato reciente de la fase.",
+        fuente: "NOAA · índice ONI",
       },
-    ];
-
-    return Response.json({ fromDB: true, cultivo: nombre, aptitud, enso: fase?.fase_enso || null, recomendaciones });
-  } catch (err) {
-    return errorBD("recomendacion", err);
-  }
-}
+    ],
+  };
+});
