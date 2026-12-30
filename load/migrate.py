@@ -121,12 +121,33 @@ def _repetibles_aplicadas(conn) -> dict[str, str]:
     return {r[0]: r[1] for r in conn.execute(text("SELECT archivo, checksum FROM schema_repetibles"))}
 
 
+def _faltan_permisos(conn) -> bool:
+    """
+    ¿A algún rol le falta lo que otorga R__2_permisos.sql? Pasa al restaurar una copia en otro servidor (los roles no
+    viajan con la base), si el administrador no pudo crearlos, o si después se activa RLS en una tabla.
+    """
+    return conn.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM unnest(CAST(:roles AS text[])) AS n(rol) LEFT JOIN pg_roles r ON r.rolname = n.rol
+            WHERE r.oid IS NULL OR NOT has_table_privilege(r.oid, 'dim_municipio', 'SELECT')
+        ) OR EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_roles r ON r.rolname = 'alpa_web'
+            WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
+              AND has_table_privilege(r.oid, c.oid, 'SELECT')
+              AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'alpa_web')
+        )"""), {"roles": list(CLAVES_ROL)}).scalar()
+
+
 def _pendientes(conn, versionadas, repetibles) -> tuple[bool, list[Migracion], list[Migracion]]:
     """(la base está vacía, versionadas pendientes, repetibles pendientes)."""
     aplicadas = _aplicadas(conn)
     vacia = not aplicadas and not _existe(conn, "dim_municipio")
     if vacia:
         aplicadas = {v: None for v in INCLUIDAS_EN_BASE}
+    ajenas = sorted(set(aplicadas) - {m.version for m in versionadas})
+    if ajenas:
+        raise ErrorMigracion(f"La base tiene migraciones que este código no conoce ({', '.join(f'{v:03d}' for v in ajenas)}). "
+                             "Actualiza tu copia del repositorio.")
     for m in versionadas:
         previa = aplicadas.get(m.version)
         if previa is not None and previa != m.huella:
@@ -139,7 +160,7 @@ def _pendientes(conn, versionadas, repetibles) -> tuple[bool, list[Migracion], l
         nuevas.sort(key=lambda m: orden.get(m.version, m.version))
     # Van todas o ninguna: al recrear una vista se pierden los permisos que otorga la repetible siguiente.
     hechas = _repetibles_aplicadas(conn)
-    repetir = vacia or nuevas or any(hechas.get(r.archivo) != r.huella for r in repetibles)
+    repetir = vacia or nuevas or any(hechas.get(r.archivo) != r.huella for r in repetibles) or _faltan_permisos(conn)
     return vacia, nuevas, repetibles if repetir else []
 
 
@@ -168,23 +189,27 @@ def _ejecutar(conn, archivo: str, sql: str) -> None:
     logger.info("Aplicada %s", archivo)
 
 
-def _permisos_de_vistas(conn) -> list[tuple[str, str, str]]:
-    """(vista, rol, privilegio) otorgados a otros roles. Al recrear una vista se perderían."""
+def _permisos_de_vistas(conn) -> list[tuple[str, str]]:
+    """(vista, GRANT) por cada permiso de otros roles, de PUBLIC o por columna. Al recrear una vista se perderían."""
     return [tuple(r) for r in conn.execute(text("""
-        SELECT c.relname, r.rolname, a.privilege_type
+        SELECT c.relname, format('GRANT %s%s ON %I TO %s', a.privilege_type, a.columna, c.relname,
+                                 COALESCE(quote_ident(r.rolname), 'PUBLIC'))
         FROM pg_class c
-        CROSS JOIN LATERAL aclexplode(c.relacl) a
-        JOIN pg_roles r ON r.oid = a.grantee
+        CROSS JOIN LATERAL (
+            SELECT grantee, privilege_type, '' AS columna FROM aclexplode(c.relacl)
+            UNION ALL
+            SELECT x.grantee, x.privilege_type, format(' (%I)', t.attname)
+            FROM pg_attribute t CROSS JOIN LATERAL aclexplode(t.attacl) x WHERE t.attrelid = c.oid
+        ) a
+        LEFT JOIN pg_roles r ON r.oid = a.grantee
         WHERE c.relkind = 'v' AND c.relnamespace = current_schema()::regnamespace
-          AND a.grantee <> c.relowner AND r.rolname <> ALL (:administrados)
+          AND a.grantee <> c.relowner AND COALESCE(r.rolname, '') <> ALL (:administrados)
     """), {"administrados": ROLES_ADMINISTRADOS})]
 
 
 def _devolver_permisos(conn, permisos) -> None:
-    for vista, rol, privilegio in permisos:
+    for vista, sentencia in permisos:
         if _existe(conn, vista):
-            sentencia = conn.execute(text("SELECT format('GRANT %s ON %I TO %I', CAST(:p AS text), CAST(:v AS text), CAST(:r AS text))"),
-                                     {"p": privilegio, "v": vista, "r": rol}).scalar()
             conn.exec_driver_sql(sentencia)
 
 
@@ -204,17 +229,21 @@ def aplicar(engine, carpeta: Path = CARPETA, ensayo: bool = False) -> list[str]:
             # Otro proceso pudo adelantarse mientras se esperaba el candado: se vuelve a calcular.
             vacia, nuevas, repetir = _pendientes(conn, versionadas, repetibles)
             conn.exec_driver_sql(_CONTROL)
+            permisos = _permisos_de_vistas(conn)
             if vacia:
                 _ejecutar(conn, ESQUEMA_BASE.name, ESQUEMA_BASE.read_text(encoding="utf-8"))
                 hechas.append(ESQUEMA_BASE.name)
                 for m in versionadas:
                     if m.version in INCLUIDAS_EN_BASE:
                         _registrar(conn, m, "Incluida en schema.sql")
+            # Las que se aplicaron a mano quedan con su huella desde ahora.
+            for m in versionadas:
+                conn.execute(text("UPDATE schema_migrations SET checksum = :h WHERE version = :v AND checksum IS NULL"),
+                             {"h": m.huella, "v": m.version})
             for m in nuevas:
                 _ejecutar(conn, m.archivo, m.sql)
                 _registrar(conn, m, m.archivo)
                 hechas.append(m.archivo)
-            permisos = _permisos_de_vistas(conn) if repetir else []
             for r in repetir:
                 _ejecutar(conn, r.archivo, r.sql)
                 conn.execute(text("""

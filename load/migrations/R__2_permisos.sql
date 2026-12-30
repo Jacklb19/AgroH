@@ -6,6 +6,9 @@
 -- También retira el acceso que Supabase da a los roles de su API pública (anon, authenticated): la web se
 -- conecta por PostgreSQL y no usa esa API, así que las tablas no tienen por qué quedar expuestas en ella.
 --
+-- Una tabla con seguridad por filas (RLS) activa devuelve cero filas, sin error, a un rol sin política. Por eso cada
+-- rol recibe una política abierta en esas tablas: lo que puede hacer lo limitan los GRANT.
+--
 -- Se crean sin contraseña y sin permiso de inicio de sesión. Se habilitan con
 --   python -m load.migrate --clave-rol alpa_web     (lee ALPA_WEB_PASSWORD)
 --   python -m load.migrate --clave-rol alpa_carga   (lee ALPA_CARGA_PASSWORD)
@@ -28,7 +31,7 @@ BEGIN
     END LOOP;
 
     FOR obj IN
-        SELECT c.oid, c.relname AS nombre, c.relkind
+        SELECT c.relname AS nombre, c.relkind, c.relrowsecurity AS con_rls
         FROM pg_class c
         WHERE c.relnamespace = current_schema()::regnamespace
           AND c.relkind IN ('r', 'v')
@@ -40,6 +43,10 @@ BEGIN
             IF obj.nombre = ANY (chats) THEN
                 EXECUTE format('GRANT INSERT, UPDATE, DELETE ON %I TO alpa_web', obj.nombre);
             END IF;
+            IF obj.con_rls THEN
+                EXECUTE format('DROP POLICY IF EXISTS alpa_web ON %I', obj.nombre);
+                EXECUTE format('CREATE POLICY alpa_web ON %I TO alpa_web USING (true) WITH CHECK (true)', obj.nombre);
+            END IF;
         END IF;
 
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_carga') THEN
@@ -50,9 +57,18 @@ BEGIN
                 IF obj.relkind = 'r' THEN
                     EXECUTE format('GRANT INSERT, UPDATE, DELETE ON %I TO alpa_carga', obj.nombre);
                 END IF;
+                IF obj.con_rls THEN
+                    EXECUTE format('DROP POLICY IF EXISTS alpa_carga ON %I', obj.nombre);
+                    EXECUTE format('CREATE POLICY alpa_carga ON %I TO alpa_carga USING (true) WITH CHECK (true)', obj.nombre);
+                END IF;
             END IF;
         END IF;
     END LOOP;
+
+    -- El ETL comprueba que la base esté al día antes de cargar.
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_carga') THEN
+        GRANT SELECT ON schema_migrations, schema_repetibles TO alpa_carga;
+    END IF;
 
     -- Secuencias de las columnas SERIAL sobre las que cada rol inserta.
     FOR obj IN
@@ -82,6 +98,9 @@ BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rol) THEN
             EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', current_schema(), rol);
             EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %I FROM %I', current_schema(), rol);
+            -- Tampoco sobre las tablas que este usuario cree después.
+            EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I REVOKE ALL ON TABLES FROM %I', current_schema(), rol);
+            EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I REVOKE ALL ON SEQUENCES FROM %I', current_schema(), rol);
         END IF;
     END LOOP;
 END

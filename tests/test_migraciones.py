@@ -114,7 +114,7 @@ def test_sobre_una_copia_de_la_base_desplegada(bd_vacia):
             WHERE table_schema = 'public' AND table_name LIKE 'v\\_%'""")
         assert set(columnas_antes) <= set(ahora)
         assert sql(bd_vacia, "SELECT has_table_privilege('prueba_powerbi', 'v_dashboard_agro', 'SELECT')") == [(True,)]
-        # El año sin clima ya no desaparece del tablero.
+        # Cada año muestra su propia temperatura; antes 2023 repetía la de 2024.
         assert sql(bd_vacia, "SELECT anio, temperatura_media_c FROM v_dashboard_agro WHERE codigo_divipola = '73268' ORDER BY 1") \
             == [(2023, None), (2024, 27.0)]
     finally:
@@ -145,6 +145,17 @@ def test_los_tres_caminos_llegan_al_mismo_esquema(bd_vacia):
         assert resultados["antigua"][parte] == resultados["vacia"][parte], parte
 
 
+@pytest.mark.parametrize("migrar_antes", [True, False])
+def test_la_reversion_de_la_002_funciona_antes_y_despues_de_migrar(bd_vacia, migrar_antes):
+    base_desplegada(bd_vacia)
+    if migrar_antes:
+        migrate.aplicar(bd_vacia)
+    ejecutar_archivo(bd_vacia, MIGRACIONES / "002_revertir.sql")
+    assert sql(bd_vacia, "SELECT rendimiento_t_ha FROM fact_produccion_agricola ORDER BY id") == [(9.9,), (9.4,), (7,)]
+    # Las migraciones siguientes no se bloquean ni repiten la 002.
+    assert migrate.aplicar(bd_vacia) == ([] if migrar_antes else NUEVAS)
+
+
 # ── Garantías del programa ──────────────────────────────────────────────
 @pytest.fixture
 def carpeta(tmp_path):
@@ -157,6 +168,21 @@ def test_editar_una_migracion_aplicada_se_rechaza(bd, carpeta):
     (carpeta / "004_evidencia_modelo.sql").write_text("SELECT 1;", encoding="utf-8")
     with pytest.raises(migrate.ErrorMigracion, match="004_evidencia_modelo.sql ya estaba aplicada"):
         migrate.aplicar(bd, carpeta)
+
+
+def test_editar_una_que_se_aplico_a_mano_tambien_se_rechaza(bd_vacia, carpeta):
+    base_desplegada(bd_vacia)
+    migrate.aplicar(bd_vacia, carpeta)
+    (carpeta / "001_add_columns.sql").write_text("SELECT 1;", encoding="utf-8")
+    with pytest.raises(migrate.ErrorMigracion, match="001_add_columns.sql ya estaba aplicada"):
+        migrate.aplicar(bd_vacia, carpeta)
+
+
+def test_una_copia_atrasada_del_codigo_se_detiene(bd):
+    crudo(bd, "INSERT INTO schema_migrations (version, description) VALUES (998, 'del futuro')")
+    for accion in (migrate.aplicar, migrate.estado):
+        with pytest.raises(migrate.ErrorMigracion, match=r"no conoce \(998\)"):
+            accion(bd)
 
 
 def test_los_saltos_de_linea_de_windows_no_cambian_la_huella(bd, carpeta):
@@ -191,6 +217,22 @@ def test_cambiar_una_vista_reaplica_tambien_los_permisos(bd, carpeta):
     vistas.write_text(vistas.read_text(encoding="utf-8") + "\n-- cambio\n", encoding="utf-8")
     assert migrate.aplicar(bd, carpeta) == ["R__1_vistas.sql", "R__2_permisos.sql"]
     assert sql(bd, "SELECT has_table_privilege('alpa_web', 'v_dashboard_agro', 'SELECT')") == [(True,)]
+
+
+def test_recrear_una_vista_conserva_los_permisos_ajenos(bd_vacia):
+    """La 005 borra v_monitor_climatico: lo que otros podían leer debe seguir igual, también PUBLIC y por columna."""
+    base_desplegada(bd_vacia)
+    crudo(bd_vacia, """
+        DROP ROLE IF EXISTS prueba_tablero; CREATE ROLE prueba_tablero;
+        GRANT SELECT ON v_monitor_climatico TO PUBLIC;
+        GRANT SELECT (codigo_divipola, anio) ON v_dashboard_agro TO prueba_tablero""")
+    try:
+        migrate.aplicar(bd_vacia)
+        assert sql(bd_vacia, """SELECT has_table_privilege('prueba_tablero', 'v_monitor_climatico', 'SELECT'),
+            has_column_privilege('prueba_tablero', 'v_dashboard_agro', 'anio', 'SELECT'),
+            has_table_privilege('prueba_tablero', 'v_dashboard_agro', 'SELECT')""") == [(True, True, False)]
+    finally:
+        crudo(bd_vacia, "DROP OWNED BY prueba_tablero; DROP ROLE prueba_tablero")
 
 
 @pytest.mark.parametrize("nombre", ["8_corta.sql", "008-guion.sql", "R_una.sql"])
@@ -245,6 +287,8 @@ PERMISOS = [
     ("alpa_carga", "INSERT INTO dim_region_natural (nombre_region) VALUES ('x')", True),
     ("alpa_carga", "INSERT INTO model_version (nombre_modelo) VALUES ('x')", True),
     ("alpa_carga", "DELETE FROM fuente_dato", True),
+    ("alpa_carga", "SELECT * FROM schema_migrations, schema_repetibles", True),
+    ("alpa_carga", "DELETE FROM schema_migrations", False),
     ("alpa_carga", "SELECT * FROM chat_message", False),
     ("alpa_carga", "TRUNCATE fact_produccion_agricola", False),
     ("alpa_carga", "DROP TABLE pred_pronostico", False),
@@ -270,6 +314,35 @@ def test_permisos_de_los_roles(bd):
         assert puede(bd, rol, sentencia) is permitido, (rol, sentencia)
 
 
+REPETIBLES = [n for n in NUEVAS if n.startswith("R__")]
+
+
+def test_con_seguridad_por_filas_los_roles_siguen_viendo_los_datos(bd):
+    """RLS sin política devuelve cero filas sin avisar: la web parecería vacía."""
+    crudo(bd, "INSERT INTO dim_region_natural (nombre_region) VALUES ('Andina')")
+    for (tabla,) in sql(bd, "SELECT relname FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace"):
+        crudo(bd, f'ALTER TABLE "{tabla}" ENABLE ROW LEVEL SECURITY')
+    assert migrate.estado(bd)["pendientes"] == REPETIBLES
+    assert migrate.aplicar(bd) == REPETIBLES
+    assert migrate.aplicar(bd) == []
+    for rol in ("alpa_web", "alpa_carga"):
+        with bd.connect() as conn:
+            conn.exec_driver_sql(f"SET ROLE {rol}")
+            assert conn.exec_driver_sql("SELECT count(*) FROM dim_region_natural").scalar() == 1, rol
+    test_permisos_de_los_roles(bd)
+
+
+def test_una_copia_restaurada_recupera_roles_y_permisos(bd, monkeypatch):
+    crudo(bd, "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM alpa_web")       # como tras pg_restore --no-acl
+    assert migrate.estado(bd)["pendientes"] == REPETIBLES
+    migrate.aplicar(bd)
+    assert puede(bd, "alpa_web", "SELECT * FROM v_dashboard_agro")
+    assert migrate.estado(bd)["pendientes"] == []
+    # Los roles son de todo el servidor y otras pruebas los usan: aquí se simula que falta uno en vez de borrarlo.
+    monkeypatch.setattr(migrate, "CLAVES_ROL", {**migrate.CLAVES_ROL, "alpa_ausente": "X"})
+    assert migrate.estado(bd)["pendientes"] == REPETIBLES
+
+
 def test_la_api_publica_de_supabase_queda_sin_acceso(bd_vacia):
     existia = sql(bd_vacia, "SELECT 1 FROM pg_roles WHERE rolname = 'anon'")
     if not existia:
@@ -277,6 +350,7 @@ def test_la_api_publica_de_supabase_queda_sin_acceso(bd_vacia):
     try:
         crudo(bd_vacia, "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon")
         migrate.aplicar(bd_vacia)
+        crudo(bd_vacia, "CREATE TABLE fact_posterior (id SERIAL)")
         abiertas = sql(bd_vacia, """SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
             AND relkind IN ('r', 'v') AND has_table_privilege('anon', oid, 'SELECT, INSERT, UPDATE, DELETE')""")
         assert abiertas == []

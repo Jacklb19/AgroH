@@ -63,11 +63,17 @@ def get_engine():
 
 
 def init_schema(engine):
-    """Crea la base si está vacía y aplica las migraciones pendientes."""
-    from load.migrate import aplicar
+    """
+    Deja la base lista para cargar. Si está vacía crea el esquema; si ya tiene datos no la migra: eso lo decide una
+    persona, con copia de seguridad.
+    """
+    from load.migrate import ErrorMigracion, aplicar, estado
 
-    hechas = aplicar(engine)
-    logger.info("Esquema al día (%s)", ", ".join(hechas) if hechas else "sin cambios")
+    situacion = estado(engine)
+    if situacion["vacia"]:
+        aplicar(engine)
+    elif faltan := [a for a in situacion["pendientes"] if not a.startswith("R__")]:
+        raise ErrorMigracion(f"A la base le faltan migraciones ({', '.join(faltan)}). Ejecuta antes: python -m load.migrate")
 
 
 def _valor(v):

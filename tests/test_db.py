@@ -4,9 +4,10 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 
 from load import db
+from load.migrate import ErrorMigracion
 
 VARIABLES = ["SUPABASE_DB_HOST", "SUPABASE_DB_PORT", "SUPABASE_DB_NAME", "SUPABASE_DB_USER", "SUPABASE_DB_PASSWORD",
              "SUPABASE_DB_PASS", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_SSL", "DB_SSL_CA"]
@@ -128,7 +129,20 @@ def test_si_un_lote_falla_no_queda_ninguno(bd):
 
 
 @pytest.mark.db
-def test_init_schema_se_puede_repetir(bd_vacia):
+def test_init_schema_crea_la_base_y_se_puede_repetir(bd_vacia, url_prueba):
     db.init_schema(bd_vacia)
     db.init_schema(bd_vacia)
     assert leer(bd_vacia, "SELECT max(version) >= 7 FROM schema_migrations") == [(True,)]
+    # El rol de carga no es dueño de nada y también debe poder comprobarlo.
+    carga = create_engine(url_prueba, connect_args={"options": "-c role=alpa_carga"})
+    db.init_schema(carga)
+    carga.dispose()
+
+
+@pytest.mark.db
+def test_init_schema_no_migra_una_base_con_datos(bd):
+    with bd.begin() as conn:
+        conn.execute(text("DELETE FROM schema_migrations WHERE version = 8"))
+    with pytest.raises(ErrorMigracion, match=r"008_\w+\.sql\)\. Ejecuta antes: python -m load\.migrate"):
+        db.init_schema(bd)
+    assert leer(bd, "SELECT count(*) FROM schema_migrations WHERE version = 8") == [(0,)]

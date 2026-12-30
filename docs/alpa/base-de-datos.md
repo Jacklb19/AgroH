@@ -17,7 +17,9 @@ python -m load.migrate            # aplica lo pendiente
 | `load/migrations/R__nombre.sql` | Vistas y permisos: cada vez que alguna cambia o hay una migración nueva |
 | `load/migrations/NNN_revertir.sql` | Nunca de forma automática; es la reversión manual |
 
-Todo lo pendiente va en una transacción con un candado: si algo falla, la base queda como estaba, y dos ejecuciones a la vez no se estorban. Una migración aplicada no se edita —el comando lo detecta y se detiene—; se crea la siguiente.
+Todo lo pendiente va en una transacción con un candado: si algo falla, la base queda como estaba, y dos ejecuciones a la vez no se estorban. Una migración aplicada no se edita: el comando lo detecta y se detiene; se crea la siguiente. También se detiene si la base tiene migraciones que tu copia del código no conoce.
+
+El ETL crea el esquema en una base vacía, pero **nunca migra una que ya tiene datos**: si le falta algo, se detiene y lo dice.
 
 ## Actualizar la base desplegada
 
@@ -32,9 +34,9 @@ La base de la demo tiene aplicadas 000, 001 y 002 y le faltan 003 a 008. Con un 
 
 Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos comportamientos:
 
-- `v_dashboard_agro` incluye los años sin datos de clima (antes esas filas desaparecían) y muestra la temperatura de cada año (antes repetía la más reciente en todos).
+- `v_dashboard_agro` muestra la temperatura de cada año, o vacío si ese año no tiene clima. Antes repetía en todos los años la más reciente del municipio, así que **los valores de los tableros van a cambiar**. También aparecen los municipios sin ningún dato de clima, que antes faltaban.
 - `v_monitor_climatico` incluye los meses que solo tienen lluvia. Un mes sin índice ONI aparece como «Sin dato»; antes copiaba la fase del mes anterior.
-- Los tableros de Power BI conservan sus columnas y sus permisos.
+- Los tableros de Power BI conservan sus columnas y sus permisos, incluidos los de `PUBLIC` y los otorgados por columna.
 - Solo puede haber una versión activa por modelo.
 - Los roles de la API pública de Supabase (`anon`, `authenticated`) pierden el acceso a las tablas. La web se conecta por PostgreSQL y no los usa. Si algún tablero o script leyera por esa API, habría que darle un rol propio antes.
 
@@ -45,6 +47,8 @@ Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos co
 | Administrador | Migrar | — |
 | `alpa_carga` | Leer y escribir `dim_*`, `fact_*`, `pred_*`, `model_version` y `fuente_dato` | Crear o borrar tablas, leer conversaciones |
 | `alpa_web` | Leer todo; escribir solo en `chat_*` | Modificar datos, ver el control de migraciones |
+
+Los roles son del servidor y no viajan en una copia de la base: después de restaurarla en otro servidor, `python -m load.migrate` los crea y les devuelve los permisos. También cubre las tablas con seguridad por filas (RLS), que a un rol sin política le devuelven cero filas sin avisar.
 
 Los roles nacen sin contraseña ni acceso. Se habilitan una vez, con la contraseña en una variable de entorno para que no quede en el historial de la terminal:
 

@@ -1,12 +1,14 @@
 -- Reversión de la migración 002: restaura el rendimiento original y la vista anterior.
--- Ejecutar en el SQL Editor de Supabase solo si hiciera falta volver atrás.
+-- Ejecutar a mano solo si hiciera falta volver atrás. La 002 sigue registrada, así que load.migrate no la repite.
+-- La vista se crea de nuevo: si otro rol la lee (Power BI), hay que devolverle el permiso con GRANT SELECT.
 
 BEGIN;
 
 UPDATE fact_produccion_agricola f SET rendimiento_t_ha = b.rendimiento_t_ha
 FROM backup_002_fact_produccion_agricola b WHERE b.id = f.id;
 
-CREATE OR REPLACE VIEW v_predicciones_modelo AS
+DROP VIEW IF EXISTS v_predicciones_modelo;
+CREATE VIEW v_predicciones_modelo AS
 WITH pred_anual AS (
          SELECT ranked.id,
             ranked.id_municipio,
@@ -54,7 +56,5 @@ WITH pred_anual AS (
      JOIN model_version mv ON mv.id_version = pr.id_version AND mv.activo = true
      LEFT JOIN dim_region_natural rn ON rn.id_region = m.id_region
      LEFT JOIN fact_produccion_agricola fp ON fp.id_municipio = pr.id_municipio AND fp.id_cultivo = pr.id_cultivo AND fp.id_tiempo = pr.id_tiempo;
-
-DELETE FROM schema_migrations WHERE version = 2;
 
 COMMIT;
