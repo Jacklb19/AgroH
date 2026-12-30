@@ -29,7 +29,11 @@ trap limpiar EXIT
 comprobar() {  # descripción, orden...
   if "${@:2}" >"$dir/salida.txt" 2>&1; then echo "  ✓ $1"; else echo "  ✗ $1"; tail -15 "$dir/salida.txt"; fallos=$((fallos + 1)); fi
 }
-falla() { ! "$@"; }
+rechaza() {  # motivo esperado, orden...: debe fallar, y por ese motivo
+  local salida
+  if salida=$("${@:2}" 2>&1); then echo "$salida"; echo "No falló."; return 1; fi
+  echo "$salida"; grep -E "$1" <<< "$salida" >/dev/null
+}
 sirve() { curl -fsSk --max-time 25 --resolve "alpa.localhost:$puerto:127.0.0.1" "https://alpa.localhost:$puerto$1"; }
 version_es() { sirve /api/health | grep "\"version\":\"$1\""; }
 activa_es() { grep -x "activa=$1" "$dir/ecs/.version"; }
@@ -89,11 +93,12 @@ comprobar "publica la segunda" desplegar $v2
 comprobar "responde $v2" version_es $v2
 comprobar "nadie vio un error durante el cambio" nadie_vio_un_error
 visitar
-comprobar "rechaza la imagen que no arranca" falla desplegar rota
+comprobar "rechaza la imagen que no arranca" rechaza "rota rechazada en la prueba; sigue $v2" desplegar rota
 comprobar "sigue $v2" version_es $v2
 comprobar "nadie vio un error con la imagen rota" nadie_vio_un_error
-comprobar "la imagen aislada pasa la prueba interna y falla al publicarse" falla desplegar aislada
+comprobar "la aislada pasa la prueba interna y falla al publicarse" rechaza "aislada falló al publicarse" desplegar aislada
 comprobar "volvió sola a $v2" version_es $v2
+comprobar "y lo anotó en el registro" grep "$v2 restaurada automáticamente" "$dir/ecs/despliegues.log"
 comprobar "y quedó registrada como activa" activa_es $v2
 comprobar "regreso manual" desplegar --volver
 comprobar "responde $v1" version_es $v1
@@ -113,10 +118,11 @@ cat "$dir/salida.txt"
 echo "5. Aislamiento"
 comprobar "la web se conecta como alpa_web y cifrada" test "$(sql "SELECT string_agg(DISTINCT usename || ' ' || ssl, ',') FROM pg_stat_activity JOIN pg_stat_ssl USING (pid) WHERE application_name = 'alpa-web'")" = "alpa_web true"
 comprobar "alpa_web lee" como_web "SELECT count(*) FROM dim_municipio"
-comprobar "alpa_web no modifica datos" falla como_web "UPDATE fact_produccion_agricola SET rendimiento_t_ha = 0"
-comprobar "alpa_web no crea tablas" falla como_web "CREATE TABLE intrusa (id int)"
-comprobar "el contenedor no puede escribir en su código" falla en_web touch /app/server.js
-preguntar() { curl -sk --resolve "alpa.localhost:$puerto:127.0.0.1" "https://alpa.localhost:$puerto/api/chat" -H "x-real-ip: $1" -H "x-forwarded-for: $1" -H 'content-type: application/json' -d '{"messages":[{"role":"user","content":"¿Cuánto maíz produce El Espinal?"}]}' -o /dev/null; }
+comprobar "alpa_web no modifica datos" rechaza "permission denied" como_web "UPDATE fact_produccion_agricola SET rendimiento_t_ha = 0"
+comprobar "alpa_web no crea tablas" rechaza "permission denied" como_web "CREATE TABLE intrusa (id int)"
+comprobar "nadie entra a la base sin contraseña correcta" rechaza "password authentication failed" env clave=otra bash -c "$(declare -f como_web); ensayo=$ensayo; como_web 'SELECT 1'"
+comprobar "el contenedor no puede escribir en su código" rechaza "Read-only file system" en_web touch /app/server.js
+preguntar() { curl -sSk --resolve "alpa.localhost:$puerto:127.0.0.1" "https://alpa.localhost:$puerto/api/chat" -H "x-real-ip: $1" -H "x-forwarded-for: $1" -H 'content-type: application/json' -d '{"messages":[{"role":"user","content":"¿Cuánto maíz produce El Espinal?"}]}' >/dev/null; }
 sql "DELETE FROM chat_rate" >/dev/null
 for ip in 198.51.100.1 198.51.100.2 198.51.100.3; do preguntar $ip; done
 comprobar "tres direcciones inventadas cuentan como un solo visitante" test "$(sql "SELECT count(*) || ' visitante, ' || max(n) || ' mensajes' FROM chat_rate WHERE clave LIKE 'ip:%'")" = "1 visitante, 3 mensajes"
