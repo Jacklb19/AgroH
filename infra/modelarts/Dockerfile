@@ -3,7 +3,9 @@
 FROM python:3.11-slim
 # Solo lo que usa el entrenamiento, con las versiones del CI. ModelArts no descarga paquetes al entrenar.
 COPY requirements.lock /tmp/
+# XGBoost trae 400 MB para tarjetas gráficas, que aquí no se usan.
 RUN pip install --no-cache-dir -c /tmp/requirements.lock numpy pandas pyarrow scikit-learn xgboost sqlalchemy psycopg2-binary python-dotenv \
+ && pip uninstall --yes nvidia-nccl-cu12 \
  && useradd --create-home --uid 1000 --gid 100 ma-user        # el usuario que exige ModelArts
 WORKDIR /home/ma-user
 COPY config config

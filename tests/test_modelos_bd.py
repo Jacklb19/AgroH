@@ -66,10 +66,10 @@ def test_publicar_reemplaza_la_version_activa_y_se_puede_volver(con_datos):
 
 
 def test_publicar_guarda_el_trabajo_que_entreno_la_version(con_datos, tmp_path, monkeypatch, capsys):
-    """El identificador lo da ModelArts al crear el trabajo: se conoce al publicar, no al entrenar."""
-    versiones.guardar_paquete(_version(4.8), tmp_path)
+    """Lo escribe el propio entrenamiento. No se puede poner a mano al publicar: una versión local pasaría por una de ModelArts."""
+    versiones.guardar_paquete({**_version(4.8), "ejecucion": "trabajo-123"}, tmp_path)
     monkeypatch.setattr(versiones, "get_engine", lambda: con_datos)
-    monkeypatch.setattr("sys.argv", ["versiones", "publicar", str(tmp_path), "--ejecucion", "trabajo-123"])
+    monkeypatch.setattr("sys.argv", ["versiones", "publicar", str(tmp_path)])
     assert versiones.main() == 0
     assert sql(con_datos, "SELECT ejecucion, commit_codigo FROM model_version WHERE activo") == [("trabajo-123", "a" * 40)]
     assert "trabajo-123" in capsys.readouterr().out

@@ -4,8 +4,7 @@ Versiones del pronóstico: revisarlas, publicarlas, ver cuál está activa y vol
   python -m models.versiones listar
   python -m models.versiones activar ID           vuelve a una versión anterior; no borra ninguna
   python -m models.versiones exportar CARPETA     datos de entrenamiento como archivos, para subirlos a OBS
-  python -m models.versiones publicar CARPETA     carga y activa la versión que dejó train_pronostico --salida;
-                                                  con --ejecucion ID guarda el trabajo que la entrenó
+  python -m models.versiones publicar CARPETA     carga y activa la versión que dejó train_pronostico --salida
 
 La web lee solo la versión activa. Publicar es una transacción: si algo falla, sigue activa la que estaba.
 """
@@ -143,9 +142,7 @@ def main() -> int:
     orden.add_parser("listar")
     orden.add_parser("activar").add_argument("id_version", type=int)
     orden.add_parser("exportar").add_argument("carpeta")
-    nueva = orden.add_parser("publicar")
-    nueva.add_argument("carpeta")
-    nueva.add_argument("--ejecucion", help="identificador del trabajo que la entrenó, por ejemplo el de ModelArts")
+    orden.add_parser("publicar").add_argument("carpeta")
     args = ap.parse_args()
     engine = get_engine()
     try:
@@ -154,8 +151,7 @@ def main() -> int:
             print(f"Datos de entrenamiento en {args.carpeta}")
             return 0
         if args.orden == "publicar":
-            version = leer_paquete(args.carpeta)
-            publicar(engine, {**version, "ejecucion": args.ejecucion or version["ejecucion"]})
+            publicar(engine, leer_paquete(args.carpeta))
         elif args.orden == "activar":
             activar(engine, args.id_version)
     except ErrorCarga as exc:

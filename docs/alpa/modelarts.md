@@ -20,24 +20,29 @@ El trabajo no se conecta a la base: recibe archivos y devuelve archivos. Así no
 
 ```bash
 python -m models.versiones exportar datos_modelo
-bash infra/pruebas/modelarts.sh datos_modelo version_modelo
+bash infra/pruebas/modelarts.sh datos_modelo ensayo_local
 ```
 
-Entrena dos veces, una por cada forma de recibir las rutas, y comprueba que la versión diga con qué commit se hizo. Son unos cinco minutos.
+Entrena dos veces, una por cada forma de recibir las rutas, y comprueba que la versión diga con qué commit y dónde se hizo. Son unos cinco minutos. Si hay cambios sin guardar en el código de la imagen, se detiene: la versión diría un commit que no es.
 
-Los números cambian un poco de un equipo a otro, porque dependen de las versiones de las librerías y del procesador: en el ensayo, El Espinal dio 5,10 t/ha para 2026 y la versión publicada dice 5,09. Vale la versión que se publica, con sus propias métricas.
+Los números cambian un poco de un equipo a otro, porque dependen de las versiones de las librerías y del procesador: en el ensayo, el maíz de El Espinal dio @@ENSAYO@@ t/ha para 2026 y la versión publicada dice 5,09. Vale la versión que se publica, con sus propias métricas.
 
 ## 2. Subir la imagen y los datos
 
-Desde un commit ya subido y con el CI en verde. Antes, inicia sesión en SWR con el comando de *SWR > Generate Login Command*. `<organizacion>` y `<bucket>` son los de Terraform (`terraform output`).
+Desde un commit ya subido y con el CI en verde. Antes, inicia sesión en SWR con el comando de *SWR > Generate Login Command*. `<organizacion>` y `<bucket>` son los que usaste en Terraform (`organizacion_swr` y `bucket`).
 
 ```bash
+git status --short                                # no debe salir nada
 commit=$(git rev-parse HEAD) fecha=$(date +%F)
 docker buildx build -f infra/modelarts/Dockerfile --provenance=false --platform linux/amd64 --build-arg COMMIT_CODIGO=$commit \
   -t swr.sa-brazil-1.myhuaweicloud.com/<organizacion>/alpa-modelo:$commit --output=type=image,push=true,oci-mediatypes=false .
 obsutil cp datos_modelo obs://<bucket>/datos/$fecha/ -r -f -flat
 obsutil ls obs://<bucket>/datos/$fecha/          # los .parquet y procedencia.json, sin subcarpetas
+obsutil mkdir obs://<bucket>/versiones/$fecha-$commit
+obsutil mkdir obs://<bucket>/registros/$fecha-$commit
 ```
+
+Cada trabajo escribe en carpetas nuevas y vacías: repetirlo en las mismas mezclaría las evidencias.
 
 El bucket no debe estar cifrado y tiene que estar en la misma región: [ModelArts no admite otra cosa](https://support.huaweicloud.com/intl/en-us/productdesc-modelarts/modelarts_01_0062.html).
 
@@ -45,7 +50,9 @@ El bucket no debe estar cifrado y tiene que estar en la misma región: [ModelArt
 
 La primera vez, ModelArts pide autorización para leer OBS y SWR. La concede una persona con permisos en la cuenta.
 
-**En la consola:** *Model Training > Training Jobs > Create Training Job*.
+**Con la API**, que es el camino recomendado porque no depende de la versión de la consola: completa los valores entre `< >` de `infra/modelarts/trabajo.json` y envíalo a [`POST /v2/{project_id}/training-jobs`](https://support.huaweicloud.com/intl/en-us/api-modelarts/CreateTrainingJob.html). Los tipos de máquina disponibles salen de `GET /v2/{project_id}/training-job-flavors?flavor_type=CPU`: elige uno de CPU con 4 vCPU o más. El trabajo se detiene solo a la hora.
+
+**En la consola**, Huawei está cambiando la pantalla por regiones. En la nueva se entra por *Model Build > Training*. Estos campos son los de la anterior (*Model Training > Training Jobs*, o el botón *Old Version*):
 
 | Campo | Valor |
 |---|---|
@@ -53,24 +60,27 @@ La primera vez, ModelArts pide autorización para leer OBS y SWR. La concede una
 | User ID | `1000` |
 | Boot Command | `python /home/ma-user/entrenar.py` |
 | Input | nombre `data_url`, ruta `/<bucket>/datos/<fecha>/` |
-| Output | nombre `train_url`, ruta `/<bucket>/versiones/<commit>/` |
+| Output | nombre `train_url`, ruta `/<bucket>/versiones/<fecha>-<commit>/` |
 | Specifications | CPU, desde 4 vCPU. Usa cuatro hilos y ninguna GPU |
-| Job Log Path | `/<bucket>/registros/` |
+| Job Log Path | `/<bucket>/registros/<fecha>-<commit>/` |
 | Auto Stop | 1 hora |
-
-**Con la API:** completa los valores entre `< >` de `infra/modelarts/trabajo.json` y envíalo a [`POST /v2/{project_id}/training-jobs`](https://support.huaweicloud.com/intl/en-us/api-modelarts/CreateTrainingJob.html). Los tipos de máquina disponibles salen de `GET /v2/{project_id}/training-job-flavors?flavor_type=CPU`.
 
 Anota el identificador del trabajo (`metadata.id`).
 
 ## 4. Revisar y publicar
 
 ```bash
-obsutil cp obs://<bucket>/versiones/<commit>/ version_modelo -r -f -flat
-python -m models.versiones publicar version_modelo --ejecucion <identificador del trabajo>
+obsutil cp obs://<bucket>/versiones/<fecha>-<commit>/ version_modelarts -r -f -flat
+python -m models.versiones publicar version_modelarts
 python -m models.versiones listar
 ```
 
-Antes de publicar, abre `version_modelo/version.json`: en `metricas`, el `rmse` de `modelo` debe ser menor que el de `referencias.anio_anterior`. Publicar valida unidades, claves, vacíos y rangos; si algo está mal no escribe nada y sigue activa la versión anterior. Para volver atrás: `python -m models.versiones activar <id>`.
+Antes de publicar, abre `version_modelarts/version.json`:
+
+- `ejecucion` tiene el nombre de la instancia de ModelArts. Lo escribe el propio entrenamiento y no se puede poner a mano. Si dice `ensayo-local`, es la carpeta equivocada; si está vacío, ModelArts no entregó `MA_CURRENT_INSTANCE_NAME` y hay que revisar `infra/modelarts/entrenar.py`.
+- En `metricas`, el `rmse` de `modelo` debe ser menor que el de `referencias.anio_anterior`.
+
+Publicar valida unidades, claves, vacíos y rangos; si algo está mal no escribe nada y sigue activa la versión anterior. Para volver atrás: `python -m models.versiones activar <id>`.
 
 La página muestra la versión nueva de inmediato, con su fecha de corte.
 
@@ -78,7 +88,7 @@ La página muestra la versión nueva de inmediato, con su fecha de corte.
 
 - Identificador del trabajo, región, máquina y duración.
 - Captura del trabajo terminado y de las últimas líneas de su registro, donde salen las métricas.
-- `python -m models.versiones listar`, con el mismo identificador en `ejecucion` y el mismo commit que la imagen.
+- `python -m models.versiones listar`, con la instancia de ModelArts en `ejecucion` y el mismo commit que la imagen.
 
 Tapa en las capturas el identificador de la cuenta y el del proyecto. Un entrenamiento hecho en un equipo propio se declara como local.
 

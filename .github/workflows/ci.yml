@@ -85,3 +85,11 @@ jobs:
         working-directory: web
       - name: TLS rechaza un certificado ajeno
         run: bash infra/pruebas/tls.sh
+
+  modelarts:
+    name: Imagen de entrenamiento
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash infra/pruebas/modelarts.sh

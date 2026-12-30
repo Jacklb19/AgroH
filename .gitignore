@@ -195,3 +195,8 @@ web/copia/
 !.env.example
 AgroIA_Informe_Diseno_Web.docx
 .vercel
+
+# Carpetas del entrenamiento en ModelArts (docs/alpa/modelarts.md)
+/datos_modelo/
+/ensayo_local/
+/version_modelarts/

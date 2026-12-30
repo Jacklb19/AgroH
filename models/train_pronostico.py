@@ -358,7 +358,7 @@ def entrenar(ctx: dict) -> dict:
     ], ignore_index=True).rename(columns={"yhat": "rendimiento_predicho", "lim_inf": "limite_inferior", "lim_sup": "limite_superior"})
     return {
         "metricas": metricas, "fecha_corte": ctx["fecha_corte"], "fuentes": ctx["fuentes"],
-        "commit_codigo": commit_actual(), "ejecucion": os.getenv("EJECUCION"),
+        "commit_codigo": commit_actual(), "ejecucion": os.getenv("EJECUCION") or None,
         "filas": filas[["nombre_normalizado", "id_municipio", "anio", "tipo", "escenario", "rendimiento_predicho", "limite_inferior",
                         "limite_superior", "rendimiento_real", "shap_top", "referencia_t_ha", "referencia_anio"]],
     }
