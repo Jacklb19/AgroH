@@ -1,12 +1,8 @@
 requests
-sodapy
 pandas
 numpy
-geopandas
-fiona
-shapely
+scipy
 pyarrow
-pdfplumber
 psycopg2-binary
 sqlalchemy
 python-dotenv
@@ -17,6 +13,4 @@ optuna
 shap
 statsmodels
 rich
-joblib
 xlrd
-openpyxl
