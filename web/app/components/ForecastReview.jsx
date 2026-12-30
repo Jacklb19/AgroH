@@ -1,80 +1,73 @@
+import { Icon } from "./icons";
+import { fechaDe } from "./lecturas";
+import { antiguedad, revisionDe } from "./revision";
 import { fmtNum } from "@/lib/format";
 
-const REVIEW_LABELS = new Map([
-  ["revisar", "Priorizar revisión"],
-  ["monitorear", "Monitorear"],
-]);
-
-const dateFormatter = new Intl.DateTimeFormat("es-CO", {
-  dateStyle: "medium",
-  timeZone: "UTC",
-});
-
-function hasText(value) {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-function formatEvidenceDate(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
-
-  return dateFormatter.format(date);
-}
+/* Cada estado se distingue por texto, icono y borde, no solo por color. */
+const STATES = {
+  revisar:       { label: "Priorizar revisión",       icon: Icon.alert },
+  monitorear:    { label: "Monitorear",               icon: Icon.checkCircle },
+  sin_evidencia: { label: "Sin evidencia suficiente", icon: Icon.info },
+};
 
 export default function ForecastReview({ evidence, priority }) {
-  const label = REVIEW_LABELS.get(priority?.nivel);
-  const cutoff = formatEvidenceDate(evidence?.fecha_corte);
-  const modelVersion = evidence?.version_modelo;
-  const sources = Array.isArray(evidence?.fuentes) ? evidence.fuentes : [];
-  const hasSources = sources.length > 0 && sources.every((source) => (
-    hasText(source?.nombre) && hasText(source.referencia) && formatEvidenceDate(source.fecha_disponible)
-  ));
-  const hasEvidence = Boolean(label && cutoff && hasSources && evidence.unidad === "t/ha"
-    && (Number.isFinite(modelVersion) || hasText(modelVersion))
-    && Number.isFinite(priority.referencia_t_ha) && hasText(priority.motivo));
-  const insufficientReason = priority?.nivel === "sin_evidencia" && hasText(priority.motivo)
-    ? priority.motivo
-    : "Esta consulta no incluye todos los datos necesarios para asignar una prioridad de revisión.";
+  const { nivel, motivo } = revisionDe(evidence, priority);
+  const state = STATES[nivel];
 
   return (
-    <section className="result-chart forecast-review" aria-labelledby="forecast-review-title">
-      <h5 id="forecast-review-title" className="mini-title">Revisión municipal</h5>
-      <p className="forecast-review-status"><strong>{hasEvidence ? label : "Sin evidencia suficiente"}</strong></p>
-      <p>{hasEvidence ? priority.motivo : insufficientReason}</p>
+    <section className={`result-chart forecast-review ${nivel}`} aria-labelledby="forecast-review-title">
+      <h3 id="forecast-review-title" className="mini-title">Revisión municipal</h3>
+      <p className="forecast-review-status"><state.icon size={16} /> {state.label}</p>
+      <p>{motivo}</p>
 
-      {hasEvidence && (
-        <>
-          <dl className="forecast-review-details">
-            <div>
-              <dt>Rendimiento de referencia</dt>
-              <dd>{fmtNum(priority.referencia_t_ha, 2)} {evidence.unidad}</dd>
-            </div>
-            <div>
-              <dt>Fecha de corte</dt>
-              <dd><time dateTime={evidence.fecha_corte}>{cutoff}</time></dd>
-            </div>
-            <div>
-              <dt>Versión del modelo</dt>
-              <dd>{modelVersion}</dd>
-            </div>
-          </dl>
-
-          <h6>Fuentes de evidencia</h6>
-          <ul className="forecast-review-sources">
-            {sources.map((source, index) => (
-              <li key={`${source.referencia}-${index}`}>
-                <strong>{source.nombre}</strong>
-                {" · "}
-                <time dateTime={source.fecha_disponible}>{formatEvidenceDate(source.fecha_disponible)}</time>
-                {" · "}
-                {source.referencia}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {nivel === "sin_evidencia"
+        ? <p className="forecast-review-note">El pronóstico se puede consultar, pero sin esos datos no le asignamos una prioridad.</p>
+        : <Evidence evidence={evidence} priority={priority} />}
     </section>
+  );
+}
+
+function Evidence({ evidence, priority }) {
+  const years = antiguedad(evidence, priority);
+  return (
+    <>
+      <dl className="forecast-review-details">
+        <div>
+          <dt>Rendimiento de referencia</dt>
+          <dd>{fmtNum(priority.referencia_t_ha, 2)} {evidence.unidad} en {priority.referencia_anio}</dd>
+        </div>
+        <div>
+          <dt>Fecha de corte</dt>
+          <dd><time dateTime={evidence.fecha_corte}>{fechaDe(evidence.fecha_corte)}</time></dd>
+        </div>
+        <div>
+          <dt>Versión del modelo</dt>
+          <dd>{evidence.version_modelo}</dd>
+        </div>
+      </dl>
+      <p className="forecast-review-note">
+        La referencia es el último rendimiento observado que el modelo aceptó, y {priority.referencia_anio} es el año de esa cosecha.
+        {years > 2 && ` Es ${years} años anterior al corte de los datos: compárala con cuidado, porque no hay cifras más recientes que el modelo haya podido usar.`}
+      </p>
+
+      <h4>Fuentes de evidencia</h4>
+      <ul className="forecast-review-sources">
+        {evidence.fuentes.map((source, index) => (
+          <li key={`${source.referencia}-${index}`}>
+            <strong>{source.nombre}</strong>
+            {" · disponible desde el "}
+            <time dateTime={source.fecha_disponible}>{fechaDe(source.fecha_disponible)}</time>
+            {" · "}
+            {/^https?:\/\//.test(source.referencia)
+              ? <a href={source.referencia} target="_blank" rel="noopener noreferrer">{source.referencia}</a>
+              : source.referencia}
+          </li>
+        ))}
+      </ul>
+      <p className="forecast-review-note">
+        La prioridad ordena qué revisar primero. No es una alerta agronómica ni una recomendación, y la regla está
+        pendiente de validar con un técnico.
+      </p>
+    </>
   );
 }
