@@ -1,10 +1,11 @@
 """
-Busca huecos en la base: cuenta los nulos de cada columna de cada tabla y vista.
+Busca huecos en la base antes de armar tableros: valores vacíos, tablas sin datos, meses que faltan o llegaron a medias y
+filas repetidas en las vistas.
 
   python -m validate.auditar_nulos
 
-Un nulo solo se acepta si está en ESPERADOS, con su razón y la condición que debe cumplir la fila. Cualquier otro hace
-que el comando termine con código 1.
+Un hueco solo se acepta si está en las listas de abajo, con su razón. Cualquier otro hace que el comando termine con
+código 1. Los aceptados se muestran igual, para que quien arme un tablero sepa que existen.
 """
 import sys
 
@@ -32,6 +33,37 @@ ESPERADOS = {       # (tabla o vista, columna): (razón, condición de la fila)
 }
 # Conversaciones y control de migraciones: no son datos del proyecto.
 FUERA = ("chat_", "schema_")
+# Tablas de los modelos anteriores al pronóstico: nada las lee.
+SIN_USO = {"pred_alerta_climatica", "pred_rendimiento", "pred_clima_forecast"}
+
+# Vistas con datos por mes, y por qué la fuente deja meses sin dato o a medias. Sin razón no debería faltar ninguno.
+MENSUALES = {
+    "v_clima_municipal": "",
+    "v_alertas_climaticas": "",
+    "v_precios_insumos": "",
+    "v_monitor_climatico": "el IDEAM perdió lecturas y pocas estaciones llegan al 90 % del mes",
+    "v_abastecimiento": "el DANE no publicó el mes o lo entregó a medias",
+    "v_precios_mayoristas": "el DANE no publicó la consulta mensual: solo hay los productos de la diaria",
+}
+POCAS_FILAS = 0.7       # de las que tienen los meses vecinos
+
+LLAVES = {              # columnas que identifican una fila de cada vista
+    "v_municipio": "codigo_divipola",
+    "v_dashboard_agro": "codigo_divipola, nombre_cultivo, anio",
+    "v_monitor_climatico": "nombre_estacion, codigo_divipola, anio, mes",
+    "v_predicciones_modelo": "codigo_divipola, nombre_cultivo, anio",
+    "v_metricas_modelo": "anios_adelante, casos_evaluados, metodo",
+    "v_cobertura_modelo": "anios_adelante, anio",
+    "v_alertas_climaticas": "codigo_divipola, anio, mes",
+    "v_clima_municipal": "codigo_divipola, anio, mes",
+    "v_enso_mensual": "anio, mes",
+    "v_pronosticos": "codigo_divipola, nombre_cultivo, anio, escenario",
+    "v_precios_mayoristas": "nombre_central, nombre_producto, anio, mes",
+    "v_abastecimiento": "nombre_central, nombre_producto, anio, mes",
+    "v_precios_insumos": "nombre_insumo, anio, mes",
+    "v_aptitud_suelo": "codigo_divipola, nombre_cultivo",
+    "v_censo_agropecuario": "codigo_divipola",
+}
 
 
 def _relaciones(conn) -> pd.DataFrame:
@@ -60,24 +92,63 @@ def auditar(engine) -> pd.DataFrame:
     return pd.DataFrame(salida, columns=["relacion", "columna", "filas", "nulos", "inesperados", "razon"])
 
 
+def meses_con_huecos(engine) -> pd.DataFrame:
+    """Meses sin filas o con muchas menos que sus vecinos: vista, mes, filas, problema y razon (vacía: es un error)."""
+    salida = []
+    with engine.connect() as conn:
+        for vista, razon in MENSUALES.items():
+            filas = pd.read_sql(text(f"SELECT anio, mes, COUNT(*) AS n FROM {vista} GROUP BY 1, 2"), conn)
+            if filas.empty:
+                continue
+            n = filas.set_index(pd.PeriodIndex.from_fields(year=filas["anio"], month=filas["mes"], freq="M"))["n"].sort_index()
+            n = n.reindex(pd.period_range(n.index[0], n.index[-1], freq="M"), fill_value=0)
+            vecinos = n.where(n > 0).rolling(13, center=True, min_periods=1).median()
+            for mes in n.index[(n == 0) | (n < POCAS_FILAS * vecinos)]:
+                salida.append((vista, str(mes), int(n[mes]), "sin datos" if n[mes] == 0 else "a medias", razon))
+    return pd.DataFrame(salida, columns=["vista", "mes", "filas", "problema", "razon"])
+
+
+def repetidas(engine) -> dict[str, int]:
+    """Vistas con más de una fila para la misma llave: un tablero las sumaría dos veces."""
+    with engine.connect() as conn:
+        sobran = {v: conn.execute(text(f"SELECT COUNT(*) - COUNT(DISTINCT ({llave})) FROM {v}")).scalar()
+                  for v, llave in LLAVES.items()}
+    return {v: n for v, n in sobran.items() if n}
+
+
+def _miles(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
 def main() -> int:
-    df = auditar(get_engine())
+    engine = get_engine()
+    df, meses, dobles, errores = auditar(engine), meses_con_huecos(engine), repetidas(engine), []
+
     por_relacion = df.groupby("relacion", sort=False).agg(filas=("filas", "first"), nulos=("nulos", "sum"))
     for relacion, r in por_relacion.iterrows():
-        estado = "vacía" if not r["filas"] else "completa" if not r["nulos"] else f"{r['nulos']:,} nulos"
-        print(f"{relacion:32}{r['filas']:>10,} filas   {estado}".replace(",", "."))
-    con_nulos = df[df["nulos"] > 0]
-    if len(con_nulos):
-        print("\nNulos aceptados:")
-        for f in con_nulos[con_nulos["inesperados"] == 0].itertuples():
-            print(f"  {f.relacion}.{f.columna}: {f.nulos:,} · {f.razon}".replace(",", "."))
-    malos = df[df["inesperados"] > 0]
-    if len(malos):
-        print("\nNulos que no deberían estar:")
-        for f in malos.itertuples():
-            print(f"  {f.relacion}.{f.columna}: {f.inesperados:,} de {f.filas:,}".replace(",", "."))
+        estado = "vacía" if not r["filas"] else "completa" if not r["nulos"] else f"{_miles(r['nulos'])} nulos"
+        print(f"{relacion:32}{_miles(r['filas']):>10} filas   {estado}")
+        if not r["filas"] and relacion not in SIN_USO:
+            errores.append(f"{relacion}: no tiene datos")
+
+    print("\nNulos aceptados:")
+    for f in df[(df["nulos"] > 0) & (df["inesperados"] == 0)].itertuples():
+        print(f"  {f.relacion}.{f.columna}: {_miles(f.nulos)} · {f.razon}")
+    errores += [f"{f.relacion}.{f.columna}: {_miles(f.inesperados)} nulos en {_miles(f.filas)} filas"
+                for f in df[df["inesperados"] > 0].itertuples()]
+
+    print("\nMeses que la fuente no publicó completos:")
+    for (vista, problema, razon), g in meses.groupby(["vista", "problema", "razon"]):
+        if razon:
+            print(f"  {vista}, {problema}: {', '.join(g['mes'])} · {razon}")
+        else:
+            errores.append(f"{vista}: {problema} en {', '.join(g['mes'])}")
+    errores += [f"{vista}: {_miles(n)} filas repetidas" for vista, n in dobles.items()]
+
+    if errores:
+        print("\nHuecos que no deberían estar:", *errores, sep="\n  ")
         return 1
-    print("\nNo hay nulos inesperados.")
+    print("\nNo hay huecos inesperados.")
     return 0
 
 

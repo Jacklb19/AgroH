@@ -252,7 +252,7 @@ Uso del suelo según el Censo Nacional Agropecuario de 2014, en hectáreas.
 | `id` | SERIAL (PK) | No | Identificador de fila |
 | `id_tiempo` | INT (FK) | No | Período mensual |
 | `id_region` | INT (FK) | No | Región natural afectada |
-| `fase_enso` | VARCHAR(20) | Sí | `El Niño`, `La Niña` o `Neutro`, con la regla de la NOAA: al menos cinco trimestres móviles seguidos fuera de ±0,5 °C |
+| `fase_enso` | VARCHAR(20) | Sí | `El Niño` (ONI desde +0,5), `La Niña` (hasta −0,5) o `Neutro`, trimestre a trimestre. La NOAA solo declara un episodio tras cinco trimestres seguidos; aquí no se exige |
 | `indice_oni` | DOUBLE PRECISION | Sí | Oceanic Niño Index de NOAA, en °C (≥ 0,5 El Niño; ≤ −0,5 La Niña) |
 | `fuente_origen` | VARCHAR(100) | Sí | Fuente: `NOAA`, `IDEAM`, `sintetico` |
 | `es_sintetico` | BOOLEAN | No | `TRUE` si el dato fue generado sintéticamente para completar brechas |
@@ -284,7 +284,7 @@ Uso del suelo según el Censo Nacional Agropecuario de 2014, en hectáreas.
 | Columna | Tipo | Nulo | Descripción |
 |---------|------|:----:|-------------|
 | `id_version` | SERIAL (PK) | No | Identificador de versión del modelo |
-| `nombre_modelo` | VARCHAR(100) | No | Nombre: `xgboost_rendimiento`, `alerta_climatica` |
+| `nombre_modelo` | VARCHAR(100) | No | `xgboost_pronostico`, el único que usa la web. Una base antigua puede tener versiones de modelos retirados |
 | `fecha_entrenamiento` | TIMESTAMPTZ | Sí | Fecha y hora de entrenamiento |
 | `metricas_json` | JSONB | Sí | Errores del modelo y de los métodos sencillos en los mismos casos, cobertura del rango, parámetros y peso de las variables |
 | `activo` | BOOLEAN | No | `TRUE` si es la versión que lee la web. Solo puede haber una por modelo |
@@ -429,7 +429,7 @@ Una fila por fuente, con lo que se sabe de su última carga. De aquí salen `/ap
 | `nivel` | TEXT | Sí | Detalle geográfico: municipio, estación, central de abastos, país |
 | `periodo` | TEXT | Sí | Periodo que cubren los datos, por ejemplo `2019-2025` |
 | `unidad` | TEXT | Sí | Unidad de la variable principal |
-| `fecha_version` | DATE | Sí | Última actualización que declara la fuente |
+| `fecha_version` | DATE | Sí | Última actualización que declara la fuente. Si no declara ninguna, la fecha de descarga |
 | `fecha_disponible` | DATE | Sí | Desde cuándo estaba disponible esa versión; respalda la fecha de corte del modelo |
 | `fecha_descarga` | DATE | No | Cuándo se descargó |
 | `filas_origen` | BIGINT | Sí | Filas descargadas |
@@ -460,6 +460,8 @@ Ninguna columna sale vacía, salvo el valor real de un año que todavía no ocur
 | `v_alertas_climaticas` | municipio y mes | Nivel de riesgo (`BAJO`, `MEDIO`, `ALTO`) por sequía o exceso de lluvia, según el SPI |
 | `v_pronosticos` | municipio, cultivo, año y escenario | Pronóstico, rango, referencia y prioridad de revisión |
 | `v_predicciones_modelo` | municipio, cultivo y año | Real y pronosticado de la versión activa |
+| `v_metricas_modelo` | horizonte, grupo de casos y método | Error del modelo y de dos métodos sencillos en los mismos casos |
+| `v_cobertura_modelo` | horizonte y año | Parte de los valores reales que cayó dentro del rango |
 | `v_precios_mayoristas` | mercado, producto y mes | Precio en COP/kg |
 | `v_abastecimiento` | mercado, producto y mes | Toneladas que ingresaron |
 | `v_precios_insumos` | insumo y mes | Índice de precios (enero de 2021 = 100) |

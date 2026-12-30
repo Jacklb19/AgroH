@@ -3,6 +3,7 @@
 --   alpa_web    solo lectura; escribe únicamente en el contador del asistente (chat_rate). No ve las conversaciones que
 --               guardaba la web anterior (chat_session, chat_message). Sus consultas se cancelan a los veinte segundos.
 --   alpa_carga  lee y escribe datos (dim_*, fact_*, pred_*, model_version, fuente_dato); no crea ni borra tablas.
+--   alpa_tableros  para Power BI: solo lee las vistas (v_*). Importa tablas enteras, así que tiene diez minutos por consulta.
 --
 -- También retira el acceso que Supabase da a los roles de su API pública (anon, authenticated): la web se
 -- conecta por PostgreSQL y no usa esa API, así que las tablas no tienen por qué quedar expuestas en ella.
@@ -13,15 +14,17 @@
 -- Se crean sin contraseña y sin permiso de inicio de sesión. Se habilitan con
 --   python -m load.migrate --clave-rol alpa_web     (lee ALPA_WEB_PASSWORD)
 --   python -m load.migrate --clave-rol alpa_carga   (lee ALPA_CARGA_PASSWORD)
+--   python -m load.migrate --clave-rol alpa_tableros   (lee ALPA_TABLEROS_PASSWORD)
 -- Las migraciones se ejecutan con el usuario administrador, nunca con estos roles.
 
 DO $permisos$
 DECLARE
     rol   TEXT;
+    tope  TEXT;
     obj   RECORD;
     chats CONSTANT TEXT[] := ARRAY['chat_session', 'chat_message', 'chat_rate'];
 BEGIN
-    FOREACH rol IN ARRAY ARRAY['alpa_web', 'alpa_carga'] LOOP
+    FOREACH rol IN ARRAY ARRAY['alpa_web', 'alpa_carga', 'alpa_tableros'] LOOP
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rol) THEN
             BEGIN
                 EXECUTE format('CREATE ROLE %I NOLOGIN', rol);
@@ -30,13 +33,14 @@ BEGIN
             END;
         END IF;
     END LOOP;
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_web') THEN
+    FOR rol, tope IN SELECT r.rolname, x.tope FROM pg_roles r
+                     JOIN (VALUES ('alpa_web', '20s'), ('alpa_tableros', '10min')) AS x(nombre, tope) ON x.nombre = r.rolname LOOP
         BEGIN
-            ALTER ROLE alpa_web SET statement_timeout = '20s';
+            EXECUTE format('ALTER ROLE %I SET statement_timeout = %L', rol, tope);
         EXCEPTION WHEN insufficient_privilege THEN
-            RAISE WARNING 'Sin permiso para limitar la duración de las consultas de alpa_web.';
+            RAISE WARNING 'Sin permiso para limitar la duración de las consultas de %.', rol;
         END;
-    END IF;
+    END LOOP;
 
     FOR obj IN
         SELECT c.relname AS nombre, c.relkind
@@ -62,6 +66,13 @@ BEGIN
                 IF obj.relkind = 'r' THEN
                     EXECUTE format('GRANT INSERT, UPDATE, DELETE ON %I TO alpa_carga', obj.nombre);
                 END IF;
+            END IF;
+        END IF;
+
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_tableros') THEN
+            EXECUTE format('REVOKE ALL ON %I FROM alpa_tableros', obj.nombre);
+            IF obj.relkind = 'v' THEN
+                EXECUTE format('GRANT SELECT ON %I TO alpa_tableros', obj.nombre);
             END IF;
         END IF;
     END LOOP;
@@ -105,7 +116,7 @@ BEGIN
     -- Antes de PostgreSQL 15 cualquier rol podía crear tablas en el esquema public.
     EXECUTE format('REVOKE CREATE ON SCHEMA %I FROM PUBLIC', current_schema());
 
-    FOREACH rol IN ARRAY ARRAY['alpa_web', 'alpa_carga'] LOOP
+    FOREACH rol IN ARRAY ARRAY['alpa_web', 'alpa_carga', 'alpa_tableros'] LOOP
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rol) THEN
             EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', current_schema(), rol);
         END IF;

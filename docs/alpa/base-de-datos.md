@@ -48,6 +48,7 @@ Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos co
 |---|---|---|
 | Administrador | Migrar | — |
 | `alpa_carga` | Leer y escribir `dim_*`, `fact_*`, `pred_*`, `model_version` y `fuente_dato` | Crear o borrar tablas, leer conversaciones |
+| `alpa_tableros` | Leer las vistas `v_*`, para Power BI. Tiene diez minutos por consulta, porque importa vistas enteras | Leer las tablas, modificar datos |
 | `alpa_web` | Leer los datos; escribir solo en `chat_rate`. Una consulta se cancela a los 20 s | Modificar datos, leer conversaciones antiguas, ver el control de migraciones |
 
 Los roles son del servidor y no viajan en una copia de la base: después de restaurarla en otro servidor, `python -m load.migrate` los crea y les devuelve los permisos. También cubre las tablas con seguridad por filas (RLS), que a un rol sin política le devuelven cero filas sin avisar. En ese caso la copia incluye políticas que nombran a los roles, así que hay que crearlos antes de restaurar:
@@ -55,13 +56,15 @@ Los roles son del servidor y no viajan en una copia de la base: después de rest
 ```sql
 CREATE ROLE alpa_web NOLOGIN;
 CREATE ROLE alpa_carga NOLOGIN;
+CREATE ROLE alpa_tableros NOLOGIN;
 ```
 
 Los roles nacen sin contraseña ni acceso. Se habilitan una vez, con la contraseña en una variable de entorno para que no quede en el historial de la terminal:
 
 ```bash
-python -m load.migrate --clave-rol alpa_web     # lee ALPA_WEB_PASSWORD
-python -m load.migrate --clave-rol alpa_carga   # lee ALPA_CARGA_PASSWORD
+python -m load.migrate --clave-rol alpa_web        # lee ALPA_WEB_PASSWORD
+python -m load.migrate --clave-rol alpa_carga      # lee ALPA_CARGA_PASSWORD
+python -m load.migrate --clave-rol alpa_tableros   # lee ALPA_TABLEROS_PASSWORD
 ```
 
 ## Conexión cifrada

@@ -17,7 +17,7 @@ if (!destino || process.stdin.isTTY) {
 const carpeta = mkdtempSync(join(tmpdir(), "alpa-copia-"));
 try {
   const base = new PGlite(carpeta);
-  await base.exec("CREATE ROLE alpa_web NOLOGIN; CREATE ROLE alpa_carga NOLOGIN");
+  await base.exec("CREATE ROLE alpa_web NOLOGIN; CREATE ROLE alpa_carga NOLOGIN; CREATE ROLE alpa_tableros NOLOGIN");
   /* Por partes, para no tener todo el SQL en memoria. Se omiten las órdenes propias de psql y pg_attver, un dato interno
      que otra versión de PostgreSQL rechaza. */
   let sql = "";
