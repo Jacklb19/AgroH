@@ -23,11 +23,19 @@ const CABECERAS = [
   { key: "Permissions-Policy",        value: "camera=(), geolocation=(), microphone=(self)" },   // dictado del asistente
 ];
 
+/* La base embebida solo viaja cuando se publica con una copia (docs/alpa/vercel.md); si no, pesaría para nada. */
+const PGLITE = "./node_modules/@electric-sql/pglite/dist/**";
+const EMBEBIDA = process.env.DB_COPIA
+  ? { outputFileTracingIncludes: { "/api/**": [process.env.DB_COPIA, PGLITE] } }
+  : { outputFileTracingExcludes: { "/**": [PGLITE] } };
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
   /* web/Dockerfile usa la salida autónoma; Vercel y "next start" no la necesitan. */
   output: process.env.SALIDA_AUTONOMA ? "standalone" : undefined,
+  serverExternalPackages: ["@electric-sql/pglite"],
+  ...EMBEBIDA,
   async headers() {
     return [{ source: "/(.*)", headers: CABECERAS }];
   },

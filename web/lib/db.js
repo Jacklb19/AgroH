@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Pool } from "pg";
+import { abrirCopia } from "./copia.js";
 import { ErrorBD } from "./errores.js";
 import { log } from "./log.js";
 
@@ -59,8 +60,8 @@ const esDeConsulta = (err) => Boolean(err?.severity) && !DISPONIBILIDAD.test(err
 export async function consultar(sql, valores = [], { reintentar = true } = {}) {
   /* El pool vive en globalThis para que las recargas de "next dev" no abran uno nuevo cada vez. */
   try {
-    globalThis._alpaPool ??= crearPool();
-    return (await globalThis._alpaPool.query(sql, valores)).rows;
+    globalThis._alpaPool ??= process.env.DB_COPIA ? abrirCopia(process.env.DB_COPIA) : crearPool();
+    return (await (await globalThis._alpaPool).query(sql, valores)).rows;
   } catch (err) {
     if (esDeConsulta(err)) throw err;
     if (!reintentar || !esCorte(err)) throw new ErrorBD(err);
