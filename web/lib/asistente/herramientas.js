@@ -1,7 +1,7 @@
 import { ANIO_MAX } from "../api.js";
 import { consultar } from "../db.js";
 import { log } from "../log.js";
-import { RENDIMIENTO_REAL, TECHO_CREIBLE, VERSION_ACTIVA, titulo } from "../modelo.js";
+import { ANIO_PROXIMO, RENDIMIENTO_REAL, TECHO_CREIBLE, VERSION_ACTIVA, titulo } from "../modelo.js";
 
 /* Consultas que el modelo de lenguaje puede pedir. Cada una es de solo lectura, recibe texto escrito por una persona
    (por eso compara nombres sin tildes, mayúsculas ni artículo inicial) y devuelve pocas filas. */
@@ -67,12 +67,13 @@ const CULTIVO = (n) => `
      ORDER BY ${CLAVE("nombre_cultivo")} = $${n} DESC, LENGTH(nombre_cultivo), id_cultivo LIMIT 1)
   )`;
 
-/* Año con pronóstico más cercano a $n; uno ya pasado solo se usa si no hay otro. */
-const ANIO = (n, escenario = "Neutral") => `
+/* Año de los pronósticos: el próximo sin cifra oficial, como en las páginas, o el más cercano al pedido. Un pedido de un año
+   ya publicado no cuenta: el modelo de lenguaje a veces lo inventa. */
+const ANIO = (pedido = "NULL", escenario = "Neutral") => `
   elegido AS (
     SELECT anio FROM pred_pronostico
     WHERE id_version = ${VERSION_ACTIVA} AND tipo = 'pronostico' AND escenario = '${escenario}'
-    GROUP BY anio ORDER BY anio < $${n}, ABS(anio - $${n}) LIMIT 1
+    GROUP BY anio ORDER BY ABS(anio - GREATEST(${pedido}::int, ${ANIO_PROXIMO})) LIMIT 1
   )`;
 
 const PRONOSTICO = `
@@ -82,7 +83,6 @@ const PRONOSTICO = `
   ROUND(p.limite_superior::numeric, 2)::float8      AS rango_alto`;
 const DE_LA_VERSION = `p.id_version = ${VERSION_ACTIVA} AND p.tipo = 'pronostico'`;
 
-const anioActual = () => new Date().getFullYear();
 const limite = (valor, defecto, maximo) => Math.min(Math.max(Number.parseInt(valor, 10) || defecto, 1), maximo);
 const sinDatos = (mensaje) => ({ sin_datos: true, mensaje });
 
@@ -124,13 +124,13 @@ export const HERRAMIENTAS = [
       if (!args.municipio) return sinDatos("Falta el municipio. Para un cultivo en todo el país usa top_rendimiento.");
       return conMunicipio(args.municipio, async (m) => {
         const filas = await consultar(`
-          WITH ${CULTIVO(2)}, ${ANIO(3)}
+          WITH ${CULTIVO(2)}, ${ANIO()}
           SELECT ${PRONOSTICO}, COUNT(*) OVER ()::int AS total
           FROM pred_pronostico p JOIN cult c USING (id_cultivo) JOIN elegido USING (anio)
           WHERE ${DE_LA_VERSION} AND p.escenario = 'Neutral' AND p.id_municipio = $1
           ORDER BY (SELECT SUM(f.area_cosechada_ha) FROM fact_produccion_agricola f
                     WHERE f.id_municipio = p.id_municipio AND f.id_cultivo = p.id_cultivo) DESC NULLS LAST LIMIT 8`,
-          [m.id_municipio, clave(args.cultivo) || null, anioActual()]);
+          [m.id_municipio, clave(args.cultivo) || null]);
         if (!filas.length) return sinDatos("No hay pronóstico para esa combinación de municipio y cultivo.");
         const faltan = filas[0].total - filas.length;
         return {
@@ -169,7 +169,7 @@ export const HERRAMIENTAS = [
       const nombre = clave(args.cultivo);
       if (!nombre) return sinDatos("Falta el cultivo: los rendimientos solo se comparan dentro de un mismo cultivo.");
       const filas = await consultar(`
-        WITH ${CULTIVO(1)}, ${ANIO(2)},
+        WITH ${CULTIVO(1)}, ${ANIO()},
         tope AS (
           SELECT ${TECHO_CREIBLE(RENDIMIENTO_REAL)} AS techo
           FROM fact_produccion_agricola f JOIN cult USING (id_cultivo)
@@ -177,8 +177,8 @@ export const HERRAMIENTAS = [
         SELECT m.nombre_municipio AS municipio, m.nombre_departamento AS departamento, ${PRONOSTICO}
         FROM pred_pronostico p JOIN dim_municipio m USING (id_municipio) JOIN cult c USING (id_cultivo) JOIN elegido USING (anio), tope
         WHERE ${DE_LA_VERSION} AND p.escenario = 'Neutral' AND p.rendimiento_predicho <= tope.techo
-        ORDER BY p.rendimiento_predicho ${args.orden === "ASC" ? "ASC" : "DESC"} LIMIT $3`,
-        [nombre, anioActual(), limite(args.limite, 5, 15)]);
+        ORDER BY p.rendimiento_predicho ${args.orden === "ASC" ? "ASC" : "DESC"} LIMIT $2`,
+        [nombre, limite(args.limite, 5, 15)]);
       return filas.length
         ? { ranking: filas, nota: "Se excluyen valores muy por encima de lo registrado para el cultivo: suelen venir de errores de reporte." }
         : sinDatos("No hay pronósticos para ese cultivo.");
@@ -198,7 +198,7 @@ export const HERRAMIENTAS = [
         CROSS JOIN (SELECT MIN(t.anio) || '-' || MAX(t.anio) AS periodo
                     FROM fact_produccion_agricola f JOIN dim_tiempo t USING (id_tiempo)) f
         LEFT JOIN model_version v ON v.id_version = ${VERSION_ACTIVA}`);
-      return { ...r, nota: "La precisión se midió en años que el modelo no había visto. mae es el error medio en t/ha." };
+      return { ...r, nota: "Para medir la precisión, el modelo se entrenó solo con los años anteriores al que pronostica. No es una prueba completamente ciega: los resultados del último año de prueba estaban a la vista mientras se comparaban diseños. mae es el error medio en t/ha." };
     },
   },
   {
@@ -260,7 +260,7 @@ export const HERRAMIENTAS = [
 
       /* Solo sirven los cultivos que tienen al menos dos de los municipios pedidos. */
       const filas = await consultar(`
-        WITH ${CULTIVO(2)}, ${ANIO(3)}, comunes AS (
+        WITH ${CULTIVO(2)}, ${ANIO()}, comunes AS (
           SELECT m.nombre_municipio AS municipio, m.nombre_departamento AS departamento, ${PRONOSTICO},
                  COUNT(*) OVER (PARTITION BY p.id_cultivo) AS cuantos
           FROM pred_pronostico p JOIN dim_municipio m USING (id_municipio) JOIN cult c USING (id_cultivo) JOIN elegido USING (anio)
@@ -268,7 +268,7 @@ export const HERRAMIENTAS = [
         )
         SELECT municipio, departamento, cultivo, anio, rendimiento_esperado_t_ha, rango_bajo, rango_alto
         FROM comunes WHERE cuantos > 1 ORDER BY cuantos DESC, cultivo, rendimiento_esperado_t_ha DESC`,
-        [encontrados.map((e) => e.id), clave(args.cultivo) || null, anioActual()]);
+        [encontrados.map((e) => e.id), clave(args.cultivo) || null]);
       if (!filas.length) return sinDatos("Esos municipios no tienen pronósticos de un mismo cultivo para comparar.");
 
       /* Cultivos completos, hasta unas veinte filas. */
@@ -291,18 +291,17 @@ export const HERRAMIENTAS = [
     async ejecutar(args) {
       const nombre = clave(args.cultivo);
       if (!args.municipio || !nombre) return sinDatos("Faltan el municipio y el cultivo.");
-      /* El modelo a veces inventa un año pasado: el pedido solo cuenta si es el actual o uno futuro. */
-      const anio = Math.min(Math.max(Number.parseInt(args.anio, 10) || 0, anioActual()), ANIO_MAX);
+      const anio = Math.min(Number.parseInt(args.anio, 10) || 0, ANIO_MAX) || null;
       return conMunicipio(args.municipio, async (m) => {
         const filas = await consultar(`
-          WITH ${CULTIVO(2)}, ${ANIO(3, "El Niño")}
+          WITH ${CULTIVO(2)}, ${ANIO("$3", "El Niño")}
           SELECT p.escenario, ${PRONOSTICO}
           FROM pred_pronostico p JOIN cult c USING (id_cultivo) JOIN elegido USING (anio)
           WHERE ${DE_LA_VERSION} AND p.id_municipio = $1 ORDER BY p.escenario`,
           [m.id_municipio, nombre, anio]);
         if (!filas.length) return sinDatos("No hay pronóstico para esa combinación de municipio y cultivo.");
         const usado = filas[0].anio;
-        const otroAnio = args.anio && usado !== anio ? `No hay pronóstico para el año pedido; el más cercano es ${usado}. Dilo antes de dar las cifras. ` : "";
+        const otroAnio = anio > usado ? `No hay pronóstico para el año pedido; el más cercano es ${usado}. Dilo antes de dar las cifras. ` : "";
         return {
           municipio: m.nombre_municipio, departamento: m.nombre_departamento, escenarios: filas,
           nota: `${otroAnio}Pronóstico para la cosecha de ${usado}. Menciona ese año en la respuesta.`,
@@ -316,7 +315,7 @@ export const HERRAMIENTAS = [
     input_schema: esquema({ municipio, limite: { type: "integer", description: "Cuántos cultivos (por defecto 5, máximo 8)" } }, ["municipio"]),
     ejecutar: (args) => conMunicipio(args.municipio, async (m) => {
       const filas = await consultar(`
-        WITH ${ANIO(2)}, hist AS (
+        WITH ${ANIO()}, hist AS (
           SELECT f.id_cultivo, SUM(f.area_cosechada_ha) / COUNT(DISTINCT t.anio) AS area, MIN(t.anio) || '-' || MAX(t.anio) AS periodo,
                  AVG(${RENDIMIENTO_REAL}) AS promedio, STDDEV(${RENDIMIENTO_REAL}) AS desviacion
           FROM fact_produccion_agricola f JOIN dim_tiempo t USING (id_tiempo)
@@ -333,8 +332,8 @@ export const HERRAMIENTAS = [
         LEFT JOIN pred_pronostico p ON ${DE_LA_VERSION} AND p.escenario = 'Neutral' AND p.anio = (SELECT anio FROM elegido)
              AND p.id_municipio = $1 AND p.id_cultivo = h.id_cultivo
         LEFT JOIN fact_aptitud_suelo a ON a.id_municipio = $1 AND a.id_cultivo = h.id_cultivo
-        ORDER BY h.area DESC NULLS LAST LIMIT $3`,
-        [m.id_municipio, anioActual(), limite(args.limite, 5, 8)]);
+        ORDER BY h.area DESC NULLS LAST LIMIT $2`,
+        [m.id_municipio, limite(args.limite, 5, 8)]);
       if (!filas.length) return sinDatos("No hay registros de producción para ese municipio.");
       return {
         municipio: m.nombre_municipio, departamento: m.nombre_departamento, cultivos_principales: filas,

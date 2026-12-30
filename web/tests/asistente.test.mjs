@@ -7,7 +7,7 @@ import { consultar } from "../lib/db.js";
 import { proveedorFalso } from "./apoyo.mjs";
 
 const PREGUNTA = [{ role: "user", content: "¿Qué rendimiento se espera para maíz en El Espinal?" }];
-const ANIO = Math.min(Math.max(new Date().getFullYear(), 2026), 2028);   // la semilla pronostica de 2026 a 2028
+const ANIO = 2026;   // la semilla tiene cosechas hasta 2025 y pronostica de 2026 a 2028
 const herramienta = async (nombre, args) => JSON.parse(await ejecutar(nombre, args));
 
 before(async () => {
