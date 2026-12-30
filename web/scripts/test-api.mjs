@@ -69,8 +69,7 @@ async function conBaseDisponible() {
   await probar("GET /api/modelo", async () => {
     const d = await pedir("/api/modelo");
     afirmar(d.version?.id, "no hay una versión activa del modelo");
-    anio = d.anios.filter((a) => a.escenarios.length === 3).map((a) => a.anio).find((a) => a >= new Date().getFullYear())
-      ?? d.anios.at(-1)?.anio;
+    anio = d.anio_proximo;
     afirmar(anio, "la versión activa no tiene pronósticos");
     afirmar(d.metricas?.modelo?.mae > 0 && d.metricas.referencias?.anio_anterior?.mae > 0, "faltan el error del modelo o el de la referencia");
     return `versión ${d.version.id}, corte ${d.version.fecha_corte ?? "sin registrar"}, año ${anio}`;

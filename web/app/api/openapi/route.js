@@ -63,6 +63,8 @@ const SPEC = {
       "200": con("Cifras de cobertura", objeto({
         fromDB: DE_BD, municipios: entero, cultivos: entero, combinaciones: entero,
         anio_desde: nulo(entero), anio_hasta: nulo(entero), registros: entero,
+        municipios_sin_pronostico: { ...entero, description: "Municipios del país que no tienen ningún pronóstico" },
+        departamentos_sin_pronostico: { ...lista(texto), description: "Departamentos sin ningún municipio con pronóstico" },
       })),
       ...errores(),
     } } },
@@ -88,35 +90,39 @@ const SPEC = {
       responses: {
         "200": con("Los seis de mayor rendimiento y siempre el municipio consultado", objeto({
           fromDB: DE_BD, departamento: nulo(texto), total: entero, posicion: nulo(entero),
-          filas: lista(objeto({ id: DIVIPOLA, municipio: texto, rendimiento: numero, cambio_pct: nulo(numero), actual: booleano })),
+          filas: lista(objeto({
+            id: DIVIPOLA, municipio: texto, rendimiento: numero, actual: booleano,
+            cambio_pct: { ...nulo(numero), description: "Frente a la referencia de ese municipio, en %" },
+            referencia_t_ha: nulo(numero), referencia_anio: nulo(entero), ultimo_real: ref("UltimoReal"),
+          })),
         })),
         ...errores("400"),
       },
     } },
     "/cultivo": { get: {
-      tags: ["Pronóstico"], summary: "Sin id, los cultivos principales; con id, la serie nacional, los mejores municipios y los cambios",
-      parameters: [q("id", "id_cultivo", entero), q("anio", "Año del pronóstico", ANIO)],
+      tags: ["Pronóstico"], summary: "Sin id, los cultivos con pronóstico; con id, la serie nacional, los mejores municipios y los cambios",
+      parameters: [q("id", "id_cultivo", entero), q("anio", "Año del pronóstico; si falta, el próximo sin cifra oficial", ANIO)],
       responses: {
         "200": con("Lista de cultivos o detalle de uno", uno(
           lista(objeto({ id: entero, nombre: texto, municipios: entero })),
           objeto({
-            fromDB: DE_BD, anio: ANIO,
+            fromDB: DE_BD, anio: nulo(entero),
             serie: lista(objeto({
               anio: entero, real: nulo(numero), municipios: entero, backtest: nulo(numero), pronostico: nulo(numero), low: nulo(numero), high: nulo(numero),
             }, ["real", "municipios", "backtest", "pronostico", "low", "high"])),
             top: lista(objeto({ municipio: texto, rendimiento: numero })),
-            cambios: objeto({ sube: entero, baja: entero, estable: { ...entero, description: "Cambio de hasta 3 %" }, total: entero }),
+            cambios: objeto({ sube: entero, baja: entero, estable: { ...entero, description: "Cambio de hasta 3 %" }, total: { ...entero, description: "Municipios con pronóstico y referencia" } }),
           }),
         )),
         ...errores("400"),
       },
     } },
     "/mapa": { get: {
-      tags: ["Pronóstico"], summary: "Cambio esperado por municipio frente a su último año registrado",
-      parameters: [q("anio", "Año del pronóstico", ANIO)],
+      tags: ["Pronóstico"], summary: "Cambio esperado por municipio frente al último rendimiento que aceptó el modelo",
+      parameters: [q("anio", "Año del pronóstico; si falta, el próximo sin cifra oficial", ANIO)],
       responses: {
         "200": con("Un punto por municipio", objeto({
-          fromDB: DE_BD, anio: ANIO,
+          fromDB: DE_BD, anio: nulo(entero),
           puntos: lista(objeto({
             municipio: texto, departamento: texto, lat: numero, lon: numero, cambio: { ...numero, description: "Mediana de sus cultivos, en %" },
             cultivos: entero, tendencia: { ...texto, enum: ["sube", "estable", "baja"], description: "estable: cambio de hasta 3 %" },
@@ -217,6 +223,8 @@ const SPEC = {
       version: objeto({ id: entero, fecha: { ...texto, format: "date-time" }, fecha_corte: nulo(FECHA), fuentes: lista(ref("Fuente")) }),
       metricas: { type: ["object", "null"], description: "Lo que midió el entrenamiento: errores del modelo y de los métodos simples, cobertura del rango e importancia de las variables", additionalProperties: true },
       anios: lista(objeto({ anio: entero, escenarios: lista(texto) })),
+      anio_oficial: { ...nulo(entero), description: "Último año con cifras de la EVA" },
+      anio_proximo: { ...nulo(entero), description: "Primer año con pronóstico y sin cifra oficial: el que se muestra si no se pide otro" },
       enso: oNulo(objeto({ anio: entero, mes: entero, nombre_mes: texto, fase: nulo(texto), oni: nulo(numero) })),
       modelo_alertas: oNulo(objeto({ exactitud: nulo(numero), recall_alto: nulo(numero) })),
     }),
@@ -234,6 +242,10 @@ const SPEC = {
       referencia_t_ha: { ...nulo(numero), description: "Último rendimiento observado que el modelo aceptó y que ya se conocía en la fecha de corte" },
       referencia_anio: { ...nulo(entero), description: "Año de esa referencia; puede ser de varios años atrás" },
     }),
+    UltimoReal: {
+      ...oNulo(objeto({ anio: entero, valor: numero })),
+      description: "Último rendimiento publicado en la EVA, aunque el modelo lo haya descartado; si es posterior a la referencia, se descartó",
+    },
     Prediccion: objeto({
       fromDB: DE_BD,
       municipio: ref("Municipio"),
@@ -245,14 +257,14 @@ const SPEC = {
       escenarios: lista(ref("Escenario")),
       shap: { ...lista(objeto({ feature: texto, shap: numero })), description: "Variables que más pesaron en este pronóstico, en t/ha" },
       historia: lista(objeto({ anio: entero, real: nulo(numero), backtest: nulo(numero) })),
-      ultimo_real: { ...oNulo(objeto({ anio: entero, valor: numero })), description: "Último rendimiento publicado en la EVA, aunque el modelo lo haya descartado" },
+      ultimo_real: ref("UltimoReal"),
       variabilidad: {
         ...oNulo(objeto({ nivel: { ...texto, enum: ["BAJO", "MEDIO", "ALTO"] }, cv: numero, anios: entero })),
-        description: "Coeficiente de variación del rendimiento, en %; null con menos de tres años",
+        description: "Coeficiente de variación del rendimiento hasta el año de la referencia, en %; null con menos de tres años",
       },
       precision_cultivo: {
         ...oNulo(objeto({ error_relativo: nulo(numero), cobertura: nulo(numero), n: entero })),
-        description: "Error mediano y cobertura del rango en los años de prueba del cultivo, en %; null con menos de veinte casos",
+        description: "Error mediano y cobertura del rango, en %, solo en los casos de prueba del cultivo en que la cifra cambió frente al año anterior; null con menos de veinte",
       },
       evidencia: ref("Evidencia"),
       prioridad_revision: ref("PrioridadRevision"),

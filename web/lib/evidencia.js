@@ -53,7 +53,7 @@ export function prioridadDe({ evidencia, high, referencia }) {
   const revisar = high < referencia.valor;
   return {
     nivel: revisar ? "revisar" : "monitorear",
-    motivo: `${limite} ${revisar ? "queda" : "no queda"} por debajo del ${observado}.`,
+    motivo: `${limite} ${revisar ? "queda por debajo del" : "alcanza el"} ${observado}.`,
     referencia_t_ha: referencia.valor,
     referencia_anio: referencia.anio,
   };

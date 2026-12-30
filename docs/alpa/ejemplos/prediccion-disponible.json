@@ -99,7 +99,7 @@
       "anios": 7
     },
     "precision_cultivo": {
-      "error_relativo": 5,
+      "error_relativo": 4.8,
       "cobertura": 75,
       "n": 20
     },
@@ -117,7 +117,7 @@
     },
     "prioridad_revision": {
       "nivel": "monitorear",
-      "motivo": "El límite superior del pronóstico (6,20 t/ha) no queda por debajo del último rendimiento observado (5,50 t/ha en 2025).",
+      "motivo": "El límite superior del pronóstico (6,20 t/ha) alcanza el último rendimiento observado (5,50 t/ha en 2025).",
       "referencia_t_ha": 5.5,
       "referencia_anio": 2025
     }

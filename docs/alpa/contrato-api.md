@@ -31,7 +31,9 @@ Nunca se rellena un valor que falte. El detalle de un fallo queda en el registro
 | `yhat`, `low`, `high` | rendimiento esperado y rango probable del 90 %, en t/ha |
 | `escenarios[]` | `escenario` (`Neutral`, `El Niño`, `La Niña`), `yhat`, `low`, `high` |
 | `historia[]` | `anio`, `real` (producción ÷ área cosechada; `null` si no hubo cosecha) y `backtest` |
-| `ultimo_real` | último rendimiento publicado en la EVA: `{ anio, valor }` o `null` |
+| `ultimo_real` | último rendimiento publicado en la EVA: `{ anio, valor }` o `null`. Si su año es posterior a `referencia_anio`, el modelo lo descartó |
+| `variabilidad` | cuánto ha variado el rendimiento, sin contar lo publicado después de la referencia; `null` con menos de tres años |
+| `precision_cultivo` | error mediano (un decimal) y cobertura del rango, en %, solo en los casos de prueba en que la cifra cambió frente al año anterior; `null` con menos de veinte |
 
 ### `evidencia`
 
@@ -61,6 +63,10 @@ Lo que la versión no registró llega como `null` o lista vacía.
 La prioridad ordena qué revisar primero. No es una alerta agronómica ni una recomendación, y **la regla está pendiente de validar con un técnico** antes de presentarla como definitiva.
 
 ## Otras rutas
+
+**`GET /api/modelo`** trae `anio_oficial`, el último año con cifras de la EVA, y `anio_proximo`, el primero con pronóstico después de ese. Es el año que muestran todas las páginas y el que usan `/api/mapa` y `/api/cultivo` si no se pide otro.
+
+**`POST /api/recomendacion`** con `{ id_municipio, id_cultivo }` → aptitud del suelo y cuánto ha llovido en la región del municipio con la fase actual de El Niño o La Niña. La región se asigna por departamento completo. Donde la diferencia no es concluyente, lo dice. Ya no trae calendario de siembra: no tenía una fuente comprobable.
 
 **`GET /api/catalogo`** → `[{ id, titulo, entidad, uri, filas, periodo, fecha_disponible }]`. Primero van las fuentes que el ETL registró en `fuente_dato`, donde `filas` son las descargadas de la fuente. Las que aún no estén allí salen de una lista fija, con las filas de su tabla y `periodo` y `fecha_disponible` en `null`. Los datos marcados como sintéticos no cuentan: una tabla que solo tenga de esos aparece con `filas: 0`. Con PostgreSQL caído responde 200 con la lista fija y `filas: null`, que significa «no se sabe», no cero.
 

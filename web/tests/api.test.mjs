@@ -112,6 +112,16 @@ test("la entrada inválida es 400 y explica el motivo", async () => {
   }
 });
 
+test("el año que se muestra por defecto es el próximo sin cifras oficiales, igual en todas las rutas", async () => {
+  const [{ cuerpo: activo }, mapa, cultivo] = await Promise.all([pedir("/api/modelo"), pedir("/api/mapa"), pedir("/api/cultivo?id=1")]);
+  assert.deepEqual([activo.anio_oficial, activo.anio_proximo, mapa.cuerpo.anio, cultivo.cuerpo.anio], [2025, 2026, 2026, 2026]);
+});
+
+test("el resumen dice qué departamentos no tienen ningún pronóstico", async () => {
+  const { municipios_sin_pronostico, departamentos_sin_pronostico } = (await pedir("/api/resumen")).cuerpo;
+  assert.deepEqual([municipios_sin_pronostico, departamentos_sin_pronostico], [5, ["Valle del Cauca"]]);
+});
+
 test("la respuesta sale de la base en el momento de pedirla", async () => {
   /* Arroz en Saldaña: ninguna otra prueba usa esta cifra. */
   const valor = async () => (await pedir("/api/prediccion", { id_municipio: "73671", id_cultivo: 2, anio: 2027 })).cuerpo.yhat;

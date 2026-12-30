@@ -1,3 +1,5 @@
+import { redondear } from "./api.js";
+
 /* Fragmentos de SQL y utilidades que comparten las rutas que leen el pronóstico
    (models/train_pronostico.py → tablas model_version y pred_pronostico).
 
@@ -24,6 +26,26 @@ export const VERSION_JSON = `(
    corrección está inflada, así que siempre se calcula. */
 export const RENDIMIENTO_REAL = `CASE WHEN f.area_cosechada_ha > 0 AND f.produccion_total_ton > 0
   THEN f.produccion_total_ton / f.area_cosechada_ha END`;
+
+/* Con qué se compara el pronóstico `p`: el último rendimiento que el modelo aceptó y su año. No es siempre el último de la
+   EVA, porque el entrenador descarta los que parecen errores de reporte. Con to_jsonb(), una base sin la migración 009
+   da null en lugar de fallar. */
+export const REFERENCIA      = "(to_jsonb(p)->>'referencia_t_ha')::float8";
+export const REFERENCIA_ANIO = "(to_jsonb(p)->>'referencia_anio')::int";
+
+/* Último rendimiento publicado en la EVA para el pronóstico `p`, aunque el modelo lo haya descartado. */
+export const ULTIMO_REAL = `(
+  SELECT json_build_object('anio', t.anio, 'valor', ${RENDIMIENTO_REAL})
+  FROM fact_produccion_agricola f JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo
+  WHERE f.id_municipio = p.id_municipio AND f.id_cultivo = p.id_cultivo AND ${RENDIMIENTO_REAL} IS NOT NULL
+  ORDER BY t.anio DESC LIMIT 1)`;
+export const ultimoReal = (u) => u && { anio: u.anio, valor: redondear(u.valor) };
+
+/* Último año con cifras oficiales y año que se muestra si no se pide otro: el primero con pronóstico después de ese. */
+export const ANIO_OFICIAL = "(SELECT MAX(t.anio) FROM fact_produccion_agricola f JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo)";
+export const ANIO_PROXIMO = `(
+  SELECT COALESCE(MIN(p.anio) FILTER (WHERE p.anio > ${ANIO_OFICIAL}), MAX(p.anio))
+  FROM pred_pronostico p WHERE p.id_version = ${VERSION_ACTIVA} AND p.tipo = 'pronostico')`;
 
 /* Rendimiento máximo creíble de un cultivo: el doble del percentil 90 de lo registrado. Lo que lo supera suele venir de
    errores de reporte y se deja fuera de los rankings. */

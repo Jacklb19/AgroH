@@ -1,6 +1,6 @@
 import { CACHE_5_MIN, anioDe, divipola, entero, parametros, redondear, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
-import { RENDIMIENTO_REAL, VERSION_ACTIVA, titulo } from "@/lib/modelo";
+import { REFERENCIA, REFERENCIA_ANIO, ULTIMO_REAL, VERSION_ACTIVA, titulo, ultimoReal } from "@/lib/modelo";
 
 const MAX_FILAS = 6;
 
@@ -13,22 +13,12 @@ export const GET = ruta("comparativo", async (request) => {
   const anio = anioDe(q.get("anio"));
 
   const filas = await consultar(`
-    WITH dep AS (SELECT id_departamento, nombre_departamento FROM dim_municipio WHERE id_municipio = $1),
-    ultimo AS (
-      SELECT DISTINCT ON (f.id_municipio) f.id_municipio, ${RENDIMIENTO_REAL} AS real
-      FROM fact_produccion_agricola f
-      JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo
-      JOIN dim_municipio m ON m.id_municipio = f.id_municipio
-      JOIN dep ON dep.id_departamento = m.id_departamento
-      WHERE f.id_cultivo = $2 AND t.anio < $3 AND ${RENDIMIENTO_REAL} IS NOT NULL
-      ORDER BY f.id_municipio, t.anio DESC
-    )
-    SELECT m.id_municipio, m.nombre_municipio, dep.nombre_departamento,
-           p.rendimiento_predicho AS yhat, u.real AS ultimo_real
+    WITH dep AS (SELECT id_departamento, nombre_departamento FROM dim_municipio WHERE id_municipio = $1)
+    SELECT m.id_municipio, m.nombre_municipio, dep.nombre_departamento, p.rendimiento_predicho AS yhat,
+           ${REFERENCIA} AS referencia, ${REFERENCIA_ANIO} AS referencia_anio, ${ULTIMO_REAL} AS ultimo_real
     FROM pred_pronostico p
     JOIN dim_municipio m ON m.id_municipio = p.id_municipio
     JOIN dep ON dep.id_departamento = m.id_departamento
-    LEFT JOIN ultimo u ON u.id_municipio = p.id_municipio
     WHERE p.id_version = ${VERSION_ACTIVA} AND p.tipo = 'pronostico' AND p.escenario = 'Neutral'
       AND p.id_cultivo = $2 AND p.anio = $3
     ORDER BY p.rendimiento_predicho DESC, m.id_municipio
@@ -38,7 +28,10 @@ export const GET = ruta("comparativo", async (request) => {
     id: r.id_municipio.trim(),
     municipio: titulo(r.nombre_municipio),
     rendimiento: redondear(r.yhat),
-    cambio_pct: r.ultimo_real ? redondear((r.yhat / r.ultimo_real - 1) * 100, 1) : null,
+    cambio_pct: r.referencia ? redondear((r.yhat / r.referencia - 1) * 100, 1) : null,
+    referencia_t_ha: redondear(r.referencia),
+    referencia_anio: r.referencia_anio,
+    ultimo_real: ultimoReal(r.ultimo_real),
     actual: r.id_municipio.trim() === muni,
   }));
   const posicion = todas.findIndex((f) => f.actual) + 1;
