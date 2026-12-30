@@ -1,6 +1,6 @@
 # Video de Alpa
 
-Explica en 2 min 58 s qué problema atiende Alpa, qué hace la página, cuánto se equivoca el modelo y cómo está hecho.
+Explica en 3 minutos qué problema atiende Alpa, qué hace la página, cuánto se equivoca el modelo y cómo está hecho.
 La entrega queda en `web/public/video/`: `alpa.mp4` (1080p, H.264), `alpa.jpg` (portada) y `alpa.vtt` (subtítulos).
 
 ## Ponerlo en la página
@@ -17,20 +17,24 @@ El archivo `.vtt` queda para lectores de pantalla, buscadores y quien quiera agr
 
 ## Rehacerlo cuando cambie la página
 
-Las escenas leen la posición y las cifras de cada elemento en la captura, así que no hay que moverlas a mano.
-Desde `video/`, con Python, Playwright (Chromium), ffmpeg y Node:
-
 ```bash
-python herramientas/capturas.py                      # todas las páginas, unos 30 s
-python herramientas/ver.py salida/ver 50 57 85       # mirar algunos segundos antes de renderizar
-python herramientas/render.py prioridades pronostico porque datos asistente
+python herramientas/actualizar.py                    # desde video/; unos 6 minutos
 ```
 
-`capturas.py` acepta otra dirección y páginas sueltas: `python herramientas/capturas.py http://localhost:3000 datos-1`.
-Si falta un elemento, avisa y no guarda una captura a medias.
+Ese comando captura la página publicada, trae la lista de «Qué revisar primero», redibuja el mapa si la lista cambió,
+renderiza solo las escenas que cambian y deja lista la entrega. Las escenas leen la posición y las cifras de
+cada elemento en la captura, así que no hay que moverlas a mano. Después conviene mirar
+esas escenas (de 40 a 101 s) y el cierre, que apunta al municipio de la lista más cercano al valle del Magdalena.
 
-La lista de «Qué revisar primero» también aparece en el mapa del segundo 46. Si cambia, hay que actualizar
-`datos/prioridades.json` y repetir los pasos del mapa.
+Hace falta Python con Playwright (Chromium), numpy, scipy y Pillow, además de ffmpeg y Node. También se puede ir por partes:
+
+```bash
+python herramientas/capturas.py http://localhost:3000 datos-1   # una sola página, de otra dirección
+python herramientas/ver.py salida/ver 50 57 85                  # mirar algunos segundos antes de renderizar
+python herramientas/render.py datos                             # rehacer una escena
+```
+
+Si a una captura le falta un elemento, el programa avisa y no guarda una versión a medias.
 
 ## Qué hay en cada carpeta
 
@@ -53,7 +57,7 @@ python herramientas/mundo/relieve.py cache                             # alturas
 python herramientas/mundo/capas.py cache datos                         # capas de datos
 python herramientas/mundo/mundo.py cache three.module.js tomas anclas  # posición de los rótulos
 python herramientas/mundo/mundo.py cache three.module.js tomas video mundo 0 47.8
-python herramientas/mundo/mundo.py cache three.module.js tomas video cierre 163.8 177.9
+python herramientas/mundo/mundo.py cache three.module.js tomas video cierre
 python herramientas/capturas.py
 python herramientas/armar.py
 npx --yes hyperframes@0.10.82 check
