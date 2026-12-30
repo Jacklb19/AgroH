@@ -1,368 +1,371 @@
 """
-train_pronostico.py — Modelo de PRONÓSTICO de rendimiento (municipio × cultivo × año).
+Pronóstico del rendimiento (t/ha) de cada cultivo en cada municipio para los dos años siguientes a la última EVA.
 
-A diferencia de train_rendimiento.py (que ajusta años ya observados), este modelo
-solo usa información disponible ANTES de la cosecha que se quiere predecir:
+Solo usa lo que se conocía al emitir el pronóstico. Cada horizonte (1 y 2 años) tiene su propio modelo, y ningún
+pronóstico alimenta a otro. El modelo aprende el cambio, en logaritmo, frente al último rendimiento observado.
 
-  - rendimiento de años anteriores (lags, promedio histórico, tendencia),
-  - contexto del cultivo y del territorio (departamento, región, coordenadas),
-  - clima típico del municipio (climatología, no el clima del año objetivo),
-  - aptitud del suelo (UPRA),
-  - fase ENSO del año objetivo, tratada como ESCENARIO (Neutral / El Niño / La Niña).
+Cerca de la mitad de los rendimientos de la EVA son idénticos al anterior. Por eso:
+  - el valor central se ajusta con todas las cifras (pérdida absoluta: estima la mediana), y
+  - el rango del 90 % se ajusta y calibra solo con las que cambiaron. Con todas, la repetición se confunde con certeza y
+    el rango sale demasiado estrecho donde la cifra sí se actualiza.
 
-El rendimiento objetivo se calcula como producción ÷ área cosechada, porque la
-columna rendimiento_t_ha de fact_produccion_agricola quedó inflada al sumar
-semestres en load_facts.py (corregido en el cargue).
+La validación entrena con lo anterior a cada año y pronostica ese año. Los parámetros se eligieron con 2022-2024; las
+métricas que se publican son del último año. Detalle en docs/modelo_pronostico.md.
 
-Formulación: el punto de partida es el rendimiento del año anterior (o el
-promedio histórico si falta) y el modelo aprende el CAMBIO esperado en escala
-logarítmica, con pérdida absoluta (mediana). El cambio se atenúa con ALPHA, lo
-que reduce los errores grandes sin empeorar el error típico frente a la
-referencia "igual que el año pasado" (muchos municipios repiten cifras).
-
-Validación: backtest de origen móvil (para cada año Y se entrena con años < Y y
-se predice Y). Las métricas y el rango probable por cultivo salen de ese backtest.
-
-Salida (solo inserciones, no modifica datos existentes):
-  - model_version: nueva fila 'xgboost_pronostico'.
-  - pred_pronostico: backtest (con valor real) y pronósticos por escenario.
-
-Uso:
-  python -m models.train_pronostico            # entrena y evalúa, NO escribe
-  python -m models.train_pronostico --write    # además guarda en la BD
+  python -m models.train_pronostico                                    entrena y evalúa, no escribe
+  python -m models.train_pronostico --write                            además publica la versión en la base
+  python -m models.train_pronostico --datos CARPETA --salida CARPETA   sin base de datos, por ejemplo en ModelArts
 """
 import argparse
 import json
 import logging
-from datetime import datetime, timezone
+import os
+import subprocess
+from datetime import date
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import text
 
 from load.db import get_engine
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME   = "xgboost_pronostico"
-RANDOM_SEED  = 42
-BACKTEST_YEARS = [2022, 2023, 2024]
-FORECAST_YEARS = [2025, 2026, 2027]
-ESCENARIOS = {"Neutral": 0.0, "El Niño": 1.0, "La Niña": -1.0}   # ONI anual típico de un evento moderado
-APTITUD = {"alta": 3, "moderada": 2, "marginal": 1, "no_apta": 0}
+RANDOM_SEED = 42
+HORIZONTES = (1, 2)
+ESCENARIOS = {"Neutral": 0.0, "El Niño": 1.0, "La Niña": -1.0}      # ONI promedio del año pronosticado
+FUENTES = ["uejq-wxrr", "gdxc-w37w", "GLO-90", "SIPRA", "CHIRPS", "NASA-POWER", "nsz2-kzcq", "ONI"]
+LLAVE = ["id_municipio", "id_cultivo"]
+# Solo se pronostica lo que se cosechó en alguno de los dos últimos años de la EVA.
+MAX_ANTIGUEDAD = 1
 
-FEATURES = [
-    "y_lag1", "y_lag2", "y_hist_mean", "y_hist_std", "n_prev", "y_trend",
-    "area_lag1_log", "crop_nat_lag1", "crop_dept_prior", "crop_nat_prior",
-    "id_cultivo", "dept_code", "id_region", "lat", "lon", "permanente",
-    "aptitud", "clim_lluvia", "clim_temp", "oni", "oni_lag1",
-]
+# Las variables se explican por grupos: sus aportes se suman. Las que empiezan por vs_ comparan con el último rendimiento.
+GRUPOS = {
+    "historia":     ["vs_promedio", "vs_mediana", "vs_hace_1", "vs_hace_2", "variacion", "anios_con_dato", "antiguedad"],
+    "pais":         ["vs_pais", "vs_pais_ultimo", "permanente", "id_cultivo"],
+    "departamento": ["vs_departamento", "vs_departamento_ultimo", "dept_code"],
+    "ubicacion":    ["lat", "lon", "altitud"],
+    "area":         ["area_log"],
+    "clima":        ["lluvia_normal", "temperatura_normal"],
+    "suelo":        ["pct_alta", "pct_no_apta"],
+    "oni":          ["oni"],
+}
+FEATURES = [v for variables in GRUPOS.values() for v in variables]
+SIN_ONI = [v for v in FEATURES if v != "oni"]
 
-# Elegidos comparando 4 configuraciones en el backtest (ver docs/modelo_pronostico.md)
-PARAMS = dict(n_estimators=1200, max_depth=7, learning_rate=0.02, subsample=0.8, colsample_bytree=0.7, min_child_weight=8)
-ALPHA  = 0.5
+PARAMS = dict(n_estimators=600, max_depth=6, learning_rate=0.03, subsample=0.8, colsample_bytree=0.7, min_child_weight=20)
+ALPHA = 0.7                     # parte del cambio estimado que se aplica
+COBERTURA = 0.90
+IGUAL = 1e-3                    # diferencia en logaritmo por debajo de la cual una cifra se considera repetida
 
 
 # ── Datos ───────────────────────────────────────────────────────────────
+CONSULTAS = {
+    # Varias filas del mismo año se juntan como producción total entre área total.
+    "prod": """
+        SELECT f.id_municipio, f.id_cultivo, t.anio, SUM(f.area_cosechada_ha) AS area_cosechada_ha,
+               SUM(f.produccion_total_ton) / NULLIF(SUM(f.area_cosechada_ha), 0) AS rendimiento
+        FROM fact_produccion_agricola f JOIN dim_tiempo t USING (id_tiempo) GROUP BY 1, 2, 3""",
+    "muni": """
+        SELECT id_municipio, id_departamento::int AS dept_code, latitud_centroide AS lat, longitud_centroide AS lon,
+               altitud_msnm AS altitud FROM dim_municipio""",
+    "cult": "SELECT id_cultivo, nombre_normalizado, (tipo_ciclo = 'permanente')::int AS permanente FROM dim_cultivo",
+    "suelo": "SELECT id_municipio, id_cultivo, pct_alta, pct_no_apta FROM fact_aptitud_suelo",
+    # Lo habitual del municipio en 1991-2020: la temperatura de cada mes menos su anomalía.
+    "clima": """
+        SELECT id_municipio, AVG(precipitacion_normal_mm) * 12 AS lluvia_normal,
+               AVG(temperatura_media_c - anomalia_temperatura_c) AS temperatura_normal
+        FROM fact_clima_municipio GROUP BY 1""",
+    "oni": """
+        SELECT t.anio, AVG(e.indice_oni) AS oni FROM fact_alerta_enso e JOIN dim_tiempo t USING (id_tiempo)
+        WHERE NOT e.es_sintetico GROUP BY 1""",
+}
+
+
 def cargar_datos(engine) -> dict:
-    prod = pd.read_sql("""
-        SELECT f.id_municipio, f.id_cultivo, t.anio,
-               f.area_cosechada_ha,
-               CASE WHEN f.area_cosechada_ha > 0 AND f.produccion_total_ton > 0
-                    THEN f.produccion_total_ton / f.area_cosechada_ha END AS rendimiento
-        FROM fact_produccion_agricola f
-        JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo
-    """, engine)
-    muni = pd.read_sql("""
-        SELECT id_municipio, id_departamento, id_region,
-               latitud_centroide AS lat, longitud_centroide AS lon
-        FROM dim_municipio
-    """, engine)
-    cult = pd.read_sql("SELECT id_cultivo, tipo_ciclo FROM dim_cultivo", engine)
-    apt  = pd.read_sql("SELECT DISTINCT ON (id_municipio, id_cultivo) id_municipio, id_cultivo, clase_aptitud FROM fact_aptitud_suelo", engine)
-    oni  = pd.read_sql("""
-        SELECT t.anio, AVG(e.indice_oni) AS oni
-        FROM fact_alerta_enso e JOIN dim_tiempo t ON t.id_tiempo = e.id_tiempo
-        GROUP BY t.anio
-    """, engine)
-    clim = pd.read_sql("""
-        SELECT id_municipio, AVG(lluvia) AS clim_lluvia, AVG(temp) AS clim_temp FROM (
-            SELECT fc.id_municipio, t.anio,
-                   SUM(fc.precipitacion_mm) * 12.0 / COUNT(DISTINCT t.mes) AS lluvia,
-                   AVG(fc.temperatura_media_c) AS temp
-            FROM fact_clima_mensual fc JOIN dim_tiempo t ON t.id_tiempo = fc.id_tiempo
-            GROUP BY fc.id_municipio, t.anio
-        ) a GROUP BY id_municipio
-    """, engine)
-    return dict(prod=prod, muni=muni, cult=cult, apt=apt, oni=oni, clim=clim)
+    """Tablas que usa el modelo, sus fuentes y la fecha de corte."""
+    from load.fuentes import procedencia
+
+    datos = {nombre: pd.read_sql(consulta, engine) for nombre, consulta in CONSULTAS.items()}
+    return {**datos, "fuentes": procedencia(engine, FUENTES), "fecha_corte": date.today().isoformat()}
 
 
-def limpiar_objetivo(prod: pd.DataFrame) -> pd.DataFrame:
-    """Descarta rendimientos imposibles: > 3.5 desviaciones robustas (MAD) en log dentro del cultivo."""
+def limpiar_objetivo(prod: pd.DataFrame, hasta: int) -> pd.DataFrame:
+    """
+    Descarta los rendimientos que parecen errores de reporte. Los umbrales salen solo de los años <= `hasta`, para que una
+    validación no conozca el futuro.
+    """
     p = prod.copy()
-    p["log_y"] = np.log(p["rendimiento"])
-    med = p.groupby("id_cultivo")["log_y"].transform("median")
-    mad = p.groupby("id_cultivo")["log_y"].transform(lambda s: (s - s.median()).abs().median())
-    z = (p["log_y"] - med) / (1.4826 * mad.replace(0, np.nan))
-    p.loc[z.abs() > 3.5, "rendimiento"] = np.nan
-    p.loc[p["rendimiento"] > 500, "rendimiento"] = np.nan
+    p["rendimiento"] = p["rendimiento"].where(p["rendimiento"] > 0)
+    log_y = np.log(p["rendimiento"])
+    conocido = p["anio"] <= hasta
 
-    # Error típico de reporte: el área cosechada se desploma mientras la producción se
-    # mantiene, y el rendimiento se dispara. Referencia: años "normales" de la misma
-    # combinación (área ≥ 50 % de su máximo).
-    g = p.groupby(["id_municipio", "id_cultivo"])
-    area_max = g["area_cosechada_ha"].transform("max")
-    normal = p["area_cosechada_ha"] >= 0.5 * area_max
-    ref = p["rendimiento"].where(normal).groupby([p["id_municipio"], p["id_cultivo"]]).transform("median")
-    salto = (p["area_cosechada_ha"] < 0.4 * area_max) & (p["rendimiento"] > 2.5 * ref)
-    p.loc[salto, "rendimiento"] = np.nan
-    return p.drop(columns="log_y")
+    # Imposible para el cultivo: a más de 3,5 desviaciones robustas (MAD) de su mediana.
+    mediana = log_y[conocido].groupby(p["id_cultivo"]).median()
+    distancia = (log_y - p["id_cultivo"].map(mediana)).abs()
+    mad = 1.4826 * distancia[conocido].groupby(p["id_cultivo"]).median()
+    p.loc[(distancia > 3.5 * p["id_cultivo"].map(mad.clip(lower=0.05))) | (p["rendimiento"] > 500), "rendimiento"] = np.nan
+
+    # El área cosechada se desploma, la producción se mantiene y el rendimiento se dispara (arroz en Puerto Concordia).
+    area_max = p["area_cosechada_ha"].where(conocido).groupby([p[c] for c in LLAVE]).transform("max")
+    normal = conocido & (p["area_cosechada_ha"] >= 0.5 * area_max)
+    referencia = p["rendimiento"].where(normal).groupby([p[c] for c in LLAVE]).transform("median")
+    p.loc[(p["area_cosechada_ha"] < 0.4 * area_max) & (p["rendimiento"] > 2.5 * referencia), "rendimiento"] = np.nan
+    return p
 
 
-# ── Features ────────────────────────────────────────────────────────────
-def construir_features(panel: pd.DataFrame, ctx: dict, anios_objetivo) -> pd.DataFrame:
-    """
-    panel: filas (id_municipio, id_cultivo, anio, rendimiento, area_cosechada_ha) con la
-    historia conocida. Devuelve una fila por combinación × año objetivo, usando SOLO
-    información de años anteriores al objetivo.
-    """
-    hist = panel.dropna(subset=["rendimiento"])
-    combos = panel[["id_municipio", "id_cultivo"]].drop_duplicates()
-    filas = []
-    for Y in anios_objetivo:
-        prev = hist[hist["anio"] < Y]
-        if prev.empty:
-            continue
-        g = prev.groupby(["id_municipio", "id_cultivo"])
-        agg = g["rendimiento"].agg(y_hist_mean="mean", y_hist_std="std", n_prev="count").reset_index()
-        last = prev[prev["anio"] == Y - 1][["id_municipio", "id_cultivo", "rendimiento", "area_cosechada_ha"]] \
-            .rename(columns={"rendimiento": "y_lag1", "area_cosechada_ha": "area_lag1"})
-        last2 = prev[prev["anio"] == Y - 2][["id_municipio", "id_cultivo", "rendimiento"]].rename(columns={"rendimiento": "y_lag2"})
-        f = combos.merge(agg, how="left").merge(last, how="left").merge(last2, how="left")
-        f["anio"] = Y
-        f["y_trend"] = f["y_lag1"] / f["y_hist_mean"]
-        f["area_lag1_log"] = np.log1p(f["area_lag1"])
+# ── Variables ───────────────────────────────────────────────────────────
+def construir_features(panel: pd.DataFrame, ctx: dict, anio: int, horizonte: int) -> pd.DataFrame:
+    """Una fila por combinación para pronosticar `anio`, con lo que se conocía `horizonte` años antes."""
+    corte = anio - horizonte
+    previo = panel[(panel["anio"] <= corte) & panel["rendimiento"].notna()].sort_values("anio")
+    por_serie = previo.groupby(LLAVE)
+    f = por_serie["rendimiento"].agg(promedio="mean", mediana="median", desviacion="std", anios_con_dato="count").reset_index()
+    ultimo = por_serie.tail(1).rename(columns={"anio": "anio_ultimo", "rendimiento": "ultimo", "area_cosechada_ha": "area"})
+    f = f.merge(ultimo[[*LLAVE, "anio_ultimo", "ultimo", "area"]], on=LLAVE)
+    f["antiguedad"] = corte - f["anio_ultimo"]
+    f = f[f["antiguedad"] <= MAX_ANTIGUEDAD]
+    f = f.merge(ctx["muni"], on="id_municipio").merge(ctx["cult"], on="id_cultivo")
 
-        nat_lag = prev[prev["anio"] == Y - 1].groupby("id_cultivo")["rendimiento"].median().rename("crop_nat_lag1")
-        nat_prior = prev.groupby("id_cultivo")["rendimiento"].median().rename("crop_nat_prior")
-        f = f.merge(nat_lag, on="id_cultivo", how="left").merge(nat_prior, on="id_cultivo", how="left")
-        dept = prev.merge(ctx["muni"][["id_municipio", "id_departamento"]], on="id_municipio") \
-            .groupby(["id_departamento", "id_cultivo"])["rendimiento"].median().rename("crop_dept_prior").reset_index()
-        f = f.merge(ctx["muni"], on="id_municipio", how="left").merge(dept, on=["id_departamento", "id_cultivo"], how="left")
-        filas.append(f)
+    def comparar(nombre, serie, por):
+        nonlocal f
+        f = f.merge(serie.rename("_otro").reset_index(), on=por, how="left")
+        f[nombre] = np.log(f.pop("_otro") / f["ultimo"])
 
-    if not filas:
-        return pd.DataFrame(columns=["id_municipio", "id_cultivo", "anio"] + FEATURES)
-    df = pd.concat(filas, ignore_index=True)
-    df = df.merge(ctx["cult"], on="id_cultivo", how="left")
-    df["permanente"] = (df["tipo_ciclo"] == "permanente").astype(int)
-    df = df.merge(ctx["apt"], on=["id_municipio", "id_cultivo"], how="left")
-    df["aptitud"] = df["clase_aptitud"].map(APTITUD)
-    df = df.merge(ctx["clim"], on="id_municipio", how="left")
-    oni = ctx["oni"].set_index("anio")["oni"]
-    df["oni"] = df["anio"].map(oni)
-    df["oni_lag1"] = (df["anio"] - 1).map(oni)
-    df["dept_code"] = pd.to_numeric(df["id_departamento"], errors="coerce")
-    # Solo tiene sentido pronosticar combinaciones con al menos un año de historia
-    return df[df["n_prev"].fillna(0) > 0].reset_index(drop=True)
+    f["vs_promedio"], f["vs_mediana"] = np.log(f["promedio"] / f["ultimo"]), np.log(f["mediana"] / f["ultimo"])
+    f["variacion"] = f["desviacion"] / f["promedio"]
+    f["area_log"] = np.log1p(f["area"])
+    con_depto = previo.merge(ctx["muni"][["id_municipio", "dept_code"]], on="id_municipio")
+    del_corte = con_depto[con_depto["anio"] == corte]
+    for k in (1, 2):
+        comparar(f"vs_hace_{k}", previo[previo["anio"] == corte - k].set_index(LLAVE)["rendimiento"], LLAVE)
+    for nombre, por in (("pais", ["id_cultivo"]), ("departamento", ["dept_code", "id_cultivo"])):
+        comparar(f"vs_{nombre}", con_depto.groupby(por)["rendimiento"].median(), por)
+        comparar(f"vs_{nombre}_ultimo", del_corte.groupby(por)["rendimiento"].median(), por)
+
+    f = f.merge(ctx["suelo"], on=LLAVE, how="left").merge(ctx["clima"], on="id_municipio", how="left")
+    f["anio"], f["horizonte"] = anio, horizonte
+    f["oni"] = ctx["oni"].set_index("anio")["oni"].get(anio, np.nan)
+    return f.reset_index(drop=True)
+
+
+def con_real(f: pd.DataFrame, panel: pd.DataFrame) -> pd.DataFrame:
+    """Agrega el rendimiento observado ese año (`rendimiento`) y el cambio frente al último conocido (`cambio`)."""
+    f = f.merge(panel[[*LLAVE, "anio", "rendimiento"]], on=[*LLAVE, "anio"]).dropna(subset=["rendimiento"]).reset_index(drop=True)
+    f["cambio"] = np.log(f["rendimiento"] / f["ultimo"])
+    f["repetida"] = f["cambio"].abs() <= IGUAL
+    return f
+
+
+def ejemplos(panel: pd.DataFrame, ctx: dict, horizonte: int, hasta: int) -> pd.DataFrame:
+    """Filas de entrenamiento: todos los años con respuesta conocida en `hasta`."""
+    desde = int(panel["anio"].min()) + horizonte
+    return pd.concat([con_real(construir_features(panel, ctx, a, horizonte), panel) for a in range(desde, hasta + 1)], ignore_index=True)
 
 
 # ── Modelo ──────────────────────────────────────────────────────────────
-def _modelo(params):
-    from xgboost import XGBRegressor
-    return XGBRegressor(objective="reg:absoluteerror", base_score=0.0, tree_method="hist",
-                        random_state=RANDOM_SEED, n_jobs=-1, **params)
+def _x(df: pd.DataFrame, columnas: list[str]) -> pd.DataFrame:
+    return df[columnas].apply(pd.to_numeric, errors="coerce").astype(float)
 
 
-def _base(df):
-    """Punto de partida: rendimiento del año anterior o, si falta, el promedio histórico."""
-    return df["y_lag1"].fillna(df["y_hist_mean"])
+class Modelo:
+    """Valor central y rango para un horizonte."""
+
+    def __init__(self, tr: pd.DataFrame):
+        cambiaron = tr[~tr["repetida"]]
+        self.central = self._ajustar(tr, FEATURES, objective="reg:absoluteerror")
+        # El rango no usa el ONI: con tan pocos años solo aprendería qué año fue más variable.
+        cola = (1 - COBERTURA) / 2
+        self.rango = self._ajustar(cambiaron, SIN_ONI, objective="reg:quantileerror", quantile_alpha=np.array([cola, 1 - cola]))
+
+    @staticmethod
+    def _ajustar(tr, columnas, **objetivo):
+        from xgboost import XGBRegressor
+        return XGBRegressor(base_score=0.0, tree_method="hist", random_state=RANDOM_SEED, **objetivo, **PARAMS).fit(_x(tr, columnas), tr["cambio"])
+
+    def predecir(self, df: pd.DataFrame, oni: float = 0.0) -> pd.DataFrame:
+        """Copia de `df` con el cambio esperado (`c`) y los límites sin calibrar (`c_inf`, `c_sup`)."""
+        df = df.assign(oni=oni)
+        df["c"] = ALPHA * self.central.predict(_x(df, FEATURES))
+        limites = self.rango.predict(_x(df, SIN_ONI))
+        df["c_inf"], df["c_sup"] = limites.min(axis=1), limites.max(axis=1)
+        return df
+
+    def aportes(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Aporte de cada grupo de variables al cambio (SHAP), en logaritmo."""
+        from xgboost import DMatrix
+        shap = self.central.get_booster().predict(DMatrix(_x(df, FEATURES)), pred_contribs=True)[:, :-1]
+        return (ALPHA * pd.DataFrame(shap, columns=FEATURES, index=df.index)).T.groupby(
+            {v: g for g, variables in GRUPOS.items() for v in variables}).sum().T[list(GRUPOS)]
 
 
-def _fit(params, df):
-    return _modelo(params).fit(_X(df), np.log(df["rendimiento"] / _base(df)))
+def ajuste_del_rango(calibracion: pd.DataFrame) -> float:
+    """Cuánto ensanchar cada lado para que el rango cubra el 90 % de las cifras que cambiaron (predicción conforme)."""
+    d = calibracion[~calibracion["repetida"]]
+    fuera = np.maximum(d["c_inf"] - d["cambio"], d["cambio"] - d["c_sup"])
+    return float(np.quantile(fuera, min(1.0, np.ceil((len(d) + 1) * COBERTURA) / len(d))))
 
 
-def _predict(model, df):
-    return _base(df).to_numpy() * np.exp(ALPHA * model.predict(_X(df)))
+def a_toneladas(df: pd.DataFrame, ajuste: float) -> pd.DataFrame:
+    """Pasa el cambio y sus límites a t/ha. El rango siempre contiene al valor central."""
+    return df.assign(yhat=df["ultimo"] * np.exp(df["c"]),
+                     lim_inf=df["ultimo"] * np.exp(np.minimum(df["c_inf"] - ajuste, df["c"])),
+                     lim_sup=df["ultimo"] * np.exp(np.maximum(df["c_sup"] + ajuste, df["c"])))
 
 
-def _X(df):
-    return df[FEATURES].apply(pd.to_numeric, errors="coerce").astype(float)
+# ── Validación y pronóstico ─────────────────────────────────────────────
+def validar(prod: pd.DataFrame, ctx: dict, horizonte: int) -> pd.DataFrame:
+    """
+    Pronostica hasta cuatro años pasados sin conocerlos, con ONI neutral como en la versión publicada. El primero solo
+    sirve para calibrar el rango de los siguientes, así que sale sin límites.
+    """
+    fin, inicio = int(prod["anio"].max()), int(prod["anio"].min())
+    partes = []
+    for anio in range(max(fin - 3, inicio + 2 * horizonte), fin + 1):
+        panel = limpiar_objetivo(prod, anio - horizonte)
+        modelo = Modelo(ejemplos(panel, ctx, horizonte, anio - horizonte))
+        prueba = modelo.predecir(con_real(construir_features(panel, ctx, anio, horizonte), panel))
+        if partes:
+            prueba = a_toneladas(prueba, ajuste_del_rango(pd.concat(partes)))
+        else:
+            prueba["yhat"] = prueba["ultimo"] * np.exp(prueba["c"])
+        partes.append(prueba)
+        logger.info("Validación %s, a %s año(s): %s casos", anio, horizonte, len(prueba))
+    return pd.concat(partes, ignore_index=True)
 
 
-def _metricas(y, yhat) -> dict:
-    y, yhat = np.asarray(y, float), np.asarray(yhat, float)
-    err = np.abs(y - yhat)
-    ss_res = ((y - yhat) ** 2).sum()
-    ss_tot = ((y - y.mean()) ** 2).sum()
+def pronosticar(prod: pd.DataFrame, ctx: dict, horizonte: int, validacion: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
+    """Entrena con toda la historia. Devuelve los pronósticos por escenario y el peso medio de cada grupo de variables."""
+    fin = int(prod["anio"].max())
+    panel = limpiar_objetivo(prod, fin)
+    modelo = Modelo(ejemplos(panel, ctx, horizonte, fin))
+    base = construir_features(panel, ctx, fin + horizonte, horizonte)
+    ajuste = ajuste_del_rango(validacion)
+    salida, peso = [], None
+    for escenario, oni in ESCENARIOS.items():
+        f = a_toneladas(modelo.predecir(base, oni), ajuste).assign(escenario=escenario)
+        aportes = modelo.aportes(f)
+        peso = aportes.abs().mean() if peso is None else peso       # el del escenario neutral
+        f["shap_top"] = _explicar(aportes, f["yhat"])
+        salida.append(f)
+    return pd.concat(salida, ignore_index=True), peso / peso.sum()
+
+
+def _explicar(aportes: pd.DataFrame, yhat: pd.Series) -> list[str]:
+    """Los tres grupos que más mueven cada pronóstico frente al último rendimiento, en t/ha aproximadas."""
+    toneladas = (yhat.to_numpy()[:, None] * (1 - np.exp(-aportes.to_numpy()))).round(4)
+    orden = np.argsort(-np.abs(toneladas), axis=1)[:, :3]
+    return [json.dumps([{"feature": aportes.columns[j], "shap": float(t[j])} for j in o]) for t, o in zip(toneladas, orden)]
+
+
+# ── Métricas ────────────────────────────────────────────────────────────
+def _error(y: pd.Series, yhat: pd.Series) -> dict:
+    e = (y - yhat).abs()
     return {
-        "r2":   float(1 - ss_res / ss_tot),
-        "mae":  float(err.mean()),
-        "rmse": float(np.sqrt(((y - yhat) ** 2).mean())),
-        "error_relativo_mediano": float(np.median(err / np.maximum(y, 1e-6))),
-        "n":    int(len(y)),
+        "n": len(y),
+        "mae": float(e.mean()),
+        "rmse": float(np.sqrt((e ** 2).mean())),
+        "r2": float(1 - (e ** 2).sum() / ((y - y.mean()) ** 2).sum()),
+        "error_relativo_mediano": float((e / y).median()),
     }
 
 
-def backtest(panel, ctx, params):
-    """Origen móvil: para cada año Y entrena con objetivos < Y y predice Y."""
-    anios = sorted(panel["anio"].unique())
-    feats = construir_features(panel, ctx, anios)
-    feats = feats.merge(panel[["id_municipio", "id_cultivo", "anio", "rendimiento"]],
-                        on=["id_municipio", "id_cultivo", "anio"], how="left")
-    salida = []
-    for Y in BACKTEST_YEARS:
-        tr = feats[(feats["anio"] < Y) & feats["rendimiento"].notna()]
-        te = feats[(feats["anio"] == Y) & feats["rendimiento"].notna()].copy()
-        te["yhat"] = _predict(_fit(params, tr), te)
-        salida.append(te)
-    return feats, pd.concat(salida, ignore_index=True)
+def _comparar(v: pd.DataFrame) -> dict:
+    """El modelo frente a dos reglas sencillas, en los mismos casos."""
+    r = {"modelo": _error(v["rendimiento"], v["yhat"]), "anio_anterior": _error(v["rendimiento"], v["ultimo"]),
+         "mediana_historica": _error(v["rendimiento"], v["mediana"])}
+    if v["lim_sup"].notna().all():
+        r["cobertura_rango_90"] = float(v["rendimiento"].between(v["lim_inf"], v["lim_sup"]).mean())
+    return r
 
 
-def rangos_por_cultivo(bt: pd.DataFrame) -> pd.DataFrame:
-    """Cuantiles 5 % y 95 % del error logarítmico por cultivo (rango probable del 90 %)."""
-    bt = bt.assign(lr=np.log(bt["rendimiento"] / bt["yhat"]))
-    g_lo, g_hi = bt["lr"].quantile(0.05), bt["lr"].quantile(0.95)
-    q = bt.groupby("id_cultivo")["lr"].agg(n="count", q05=lambda s: s.quantile(0.05), q95=lambda s: s.quantile(0.95)).reset_index()
-    q.loc[q["n"] < 40, ["q05", "q95"]] = [g_lo, g_hi]
-    return q[["id_cultivo", "q05", "q95"]], (float(g_lo), float(g_hi))
-
-
-def _shap_top(model, X: pd.DataFrame, yhat: np.ndarray):
-    """Top-3 factores que mueven el pronóstico respecto al punto de partida
-    (xgboost pred_contribs en escala log, convertidos a t/ha aproximadas)."""
-    from xgboost import DMatrix
-    contrib = ALPHA * model.get_booster().predict(DMatrix(X), pred_contribs=True)[:, :-1]
-    top = []
-    for i in range(contrib.shape[0]):
-        idx = np.argsort(np.abs(contrib[i]))[::-1][:3]
-        top.append([{"feature": FEATURES[j], "shap": round(float(yhat[i] * (1 - np.exp(-contrib[i, j]))), 4)}
-                    for j in idx if abs(contrib[i, j]) > 1e-4])
-    return top
-
-
-def pronosticar(panel, ctx, params, rangos, rango_global):
-    """Entrena con toda la historia y pronostica FORECAST_YEARS de forma recursiva."""
-    anios = sorted(panel["anio"].unique())
-    feats = construir_features(panel, ctx, anios)
-    feats = feats.merge(panel[["id_municipio", "id_cultivo", "anio", "rendimiento"]],
-                        on=["id_municipio", "id_cultivo", "anio"], how="left")
-    tr = feats[feats["rendimiento"].notna()]
-    model = _fit(params, tr)
-
-    importancia = sorted(zip(FEATURES, model.feature_importances_.tolist()), key=lambda kv: -kv[1])
-    trabajo = panel.copy()
-    salida = []
-    for Y in FORECAST_YEARS:
-        base = construir_features(trabajo, ctx, [Y])
-        # Si el ONI del año ya se conoce completo (año cerrado), no hay escenarios: se usa el real.
-        oni_real = ctx["oni"].set_index("anio")["oni"].get(Y)
-        escenarios = {"Neutral": oni_real} if Y < datetime.now().year and oni_real is not None else ESCENARIOS
-        for esc, oni in escenarios.items():
-            f = base.copy()
-            f["oni"] = oni
-            X = _X(f)
-            yhat = _predict(model, f)
-            f["yhat"] = yhat
-            f["base"] = _base(f)
-            f["escenario"] = esc
-            f["shap_top"] = _shap_top(model, X, yhat)
-            salida.append(f)
-            if esc == "Neutral":
-                # Recursivo: el pronóstico neutral alimenta los lags del año siguiente
-                nuevo = f[["id_municipio", "id_cultivo", "anio"]].assign(rendimiento=yhat, area_cosechada_ha=f["area_lag1"])
-                trabajo = pd.concat([trabajo, nuevo], ignore_index=True)
-
-    out = pd.concat(salida, ignore_index=True).merge(rangos, on="id_cultivo", how="left")
-    out["q05"] = out["q05"].fillna(rango_global[0])
-    out["q95"] = out["q95"].fillna(rango_global[1])
-    out["lim_inf"] = out["yhat"] * np.exp(out["q05"])
-    out["lim_sup"] = out["yhat"] * np.exp(out["q95"])
-    return out, importancia
-
-
-# ── Persistencia (solo inserciones) ─────────────────────────────────────
-def guardar(engine, metricas, bt, fc):
-    from psycopg2.extras import execute_values
-
-    with engine.begin() as conn:
-        conn.execute(text("UPDATE model_version SET activo = FALSE WHERE nombre_modelo = :n"), {"n": MODEL_NAME})
-        id_version = conn.execute(text("""
-            INSERT INTO model_version (nombre_modelo, fecha_entrenamiento, metricas_json, activo)
-            VALUES (:n, :f, CAST(:m AS JSONB), TRUE) RETURNING id_version
-        """), {"n": MODEL_NAME, "f": datetime.now(timezone.utc), "m": json.dumps(metricas, ensure_ascii=False)}).scalar()
-
-    filas = [
-        (id_version, r.id_municipio, int(r.id_cultivo), int(r.anio), "backtest", "Real",
-         float(r.yhat), float(r.lim_inf), float(r.lim_sup), float(r.rendimiento), None)
-        for r in bt.itertuples()
-    ] + [
-        (id_version, r.id_municipio, int(r.id_cultivo), int(r.anio), "pronostico", r.escenario,
-         float(r.yhat), float(r.lim_inf), float(r.lim_sup), None, json.dumps(r.shap_top, ensure_ascii=False))
-        for r in fc.itertuples()
-    ]
-    raw = engine.raw_connection()
-    try:
-        with raw.cursor() as cur:
-            execute_values(cur, """
-                INSERT INTO pred_pronostico (id_version, id_municipio, id_cultivo, anio, tipo, escenario,
-                    rendimiento_predicho, limite_inferior, limite_superior, rendimiento_real, shap_top)
-                VALUES %s
-            """, filas, page_size=5000)
-        raw.commit()
-    finally:
-        raw.close()
-    logger.info("pred_pronostico: %s filas insertadas (versión %s)", len(filas), id_version)
-    return id_version
-
-
-# ── Orquestación ────────────────────────────────────────────────────────
-def train_and_forecast(engine=None, write: bool = False) -> dict:
-    engine = engine or get_engine()
-    ctx = cargar_datos(engine)
-    panel = limpiar_objetivo(ctx["prod"])
-    logger.info("Panel: %s filas, %s con rendimiento válido", len(panel), panel["rendimiento"].notna().sum())
-
-    params = PARAMS
-    _, bt = backtest(panel, ctx, params)
-    rangos, rango_global = rangos_por_cultivo(bt)
-    bt = bt.merge(rangos, on="id_cultivo", how="left")
-    bt["lim_inf"] = bt["yhat"] * np.exp(bt["q05"].fillna(rango_global[0]))
-    bt["lim_sup"] = bt["yhat"] * np.exp(bt["q95"].fillna(rango_global[1]))
-
-    naive = bt.dropna(subset=["y_lag1"])
-    metricas = {
-        "tipo": "pronostico_un_anio_adelante",
-        "validacion": f"backtest de origen móvil, años {BACKTEST_YEARS}",
-        "modelo": _metricas(bt["rendimiento"], bt["yhat"]),
+def resumir(validaciones: dict[int, pd.DataFrame], anios_datos: tuple[int, int]) -> dict:
+    """Métricas del último año. `actualizadas` deja solo las cifras que no repiten la anterior."""
+    fin = anios_datos[1]
+    v = validaciones[1]
+    final, previas = v[v["anio"] == fin], v[v["anio"] < fin]
+    general = _comparar(final)
+    return {
+        "tipo": "pronostico_directo",
+        "validacion": f"Año {fin}, pronosticado sin conocerlo",
+        "modelo": general["modelo"],
         "referencias": {
-            "anio_anterior": _metricas(naive["rendimiento"], naive["y_lag1"]),
-            "modelo_mismas_filas": _metricas(naive["rendimiento"], naive["yhat"]),
-            "promedio_historico": _metricas(bt["rendimiento"], bt["y_hist_mean"]),
+            "modelo_mismas_filas": general["modelo"], "anio_anterior": general["anio_anterior"],
+            "promedio_historico": _error(final["rendimiento"], final["promedio"]),
+            "mediana_historica": general["mediana_historica"],
         },
-        "cobertura_rango_90": float(((bt["rendimiento"] >= bt["lim_inf"]) & (bt["rendimiento"] <= bt["lim_sup"])).mean()),
-        "params": params,
-        "alpha": ALPHA,
-        "features": FEATURES,
-        "escenarios_oni": ESCENARIOS,
-        "anios_datos": [int(panel["anio"].min()), int(panel["anio"].max())],
-        "anios_pronostico": FORECAST_YEARS,
+        "cobertura_rango_90": general["cobertura_rango_90"],
+        "cifras_repetidas": float(final["repetida"].mean()),
+        "actualizadas": _comparar(final[~final["repetida"]]),
+        "ajuste": {"anios": sorted(int(a) for a in previas["anio"].unique()), **_comparar(previas)},
+        "a_dos_anios": _comparar(validaciones[2][validaciones[2]["anio"] == fin]),
+        "params": PARAMS, "alpha": ALPHA, "features": FEATURES, "escenarios_oni": ESCENARIOS, "anios_datos": list(anios_datos),
     }
-    fc, importancia = pronosticar(panel, ctx, params, rangos, rango_global)
-    metricas["importancia"] = [{"feature": f, "peso": round(v, 4)} for f, v in importancia[:10]]
-    metricas["combinaciones_pronosticadas"] = int(fc[["id_municipio", "id_cultivo"]].drop_duplicates().shape[0])
 
-    logger.info("Métricas: %s", json.dumps(metricas["modelo"]))
-    id_version = guardar(engine, metricas, bt, fc) if write else None
-    return {"metricas": metricas, "id_version": id_version, "backtest": bt, "pronostico": fc}
+
+# ── Entrenamiento completo ──────────────────────────────────────────────
+def commit_actual() -> str | None:
+    """Commit con el que se entrena. Si hay cambios sin guardar no se declara ninguno: no sería reproducible."""
+    if os.getenv("COMMIT_CODIGO"):
+        return os.environ["COMMIT_CODIGO"]
+    try:
+        def git(*args):
+            return subprocess.run(["git", *args], capture_output=True, text=True, check=True, cwd=os.path.dirname(__file__)).stdout.strip()
+        return None if git("status", "--porcelain", "--untracked-files=no") else git("rev-parse", "HEAD")
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def entrenar(ctx: dict) -> dict:
+    """Valida, pronostica y arma una versión lista para publicar con models.versiones."""
+    prod = ctx["prod"]
+    validaciones = {h: validar(prod, ctx, h) for h in HORIZONTES}
+    metricas = resumir(validaciones, (int(prod["anio"].min()), int(prod["anio"].max())))
+    partes = [pronosticar(prod, ctx, h, validaciones[h]) for h in HORIZONTES]
+    pronostico = pd.concat([p for p, _ in partes], ignore_index=True)
+    metricas["anios_pronostico"] = sorted(int(a) for a in pronostico["anio"].unique())
+    metricas["importancia"] = [{"feature": g, "peso": round(float(p), 4)} for g, p in partes[0][1].sort_values(ascending=False).items()]
+    metricas["combinaciones_pronosticadas"] = len(pronostico[LLAVE].drop_duplicates())
+
+    historia = validaciones[1].dropna(subset=["lim_sup"])
+    filas = pd.concat([
+        historia.assign(tipo="backtest", escenario="Real", rendimiento_real=historia["rendimiento"]),
+        pronostico.assign(tipo="pronostico", referencia_t_ha=pronostico["ultimo"], referencia_anio=pronostico["anio_ultimo"]),
+    ], ignore_index=True).rename(columns={"yhat": "rendimiento_predicho", "lim_inf": "limite_inferior", "lim_sup": "limite_superior"})
+    return {
+        "metricas": metricas, "fecha_corte": ctx["fecha_corte"], "fuentes": ctx["fuentes"],
+        "commit_codigo": commit_actual(), "ejecucion": os.getenv("EJECUCION"),
+        "filas": filas[["nombre_normalizado", "id_municipio", "anio", "tipo", "escenario", "rendimiento_predicho", "limite_inferior",
+                        "limite_superior", "rendimiento_real", "shap_top", "referencia_t_ha", "referencia_anio"]],
+    }
+
+
+def train_and_forecast(engine=None, write: bool = False) -> dict:
+    from models.versiones import publicar
+
+    engine = engine or get_engine()
+    version = entrenar(cargar_datos(engine))
+    version["id_version"] = publicar(engine, version) if write else None
+    return version
+
+
+def main():
+    from models.versiones import guardar_paquete, leer_datos
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    ap = argparse.ArgumentParser(description="Entrena el pronóstico de rendimiento")
+    ap.add_argument("--write", action="store_true", help="publica la versión en la base de datos")
+    ap.add_argument("--datos", help="carpeta creada con `python -m models.versiones exportar`, para entrenar sin base de datos")
+    ap.add_argument("--salida", help="carpeta donde dejar la versión como archivos")
+    args = ap.parse_args()
+    if args.datos and args.write:
+        ap.error("--datos entrena sin base de datos. Publica después con `python -m models.versiones publicar CARPETA`.")
+    version = entrenar(leer_datos(args.datos)) if args.datos else train_and_forecast(write=args.write)
+    if args.salida:
+        guardar_paquete(version, args.salida)
+    print(json.dumps({k: v for k, v in version["metricas"].items() if k not in ("features", "params")}, ensure_ascii=False, indent=2))
+    if version.get("id_version"):
+        print("Versión publicada:", version["id_version"])
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--write", action="store_true", help="Guardar versión y pronósticos en la BD")
-    args = ap.parse_args()
-    r = train_and_forecast(write=args.write)
-    print(json.dumps({k: v for k, v in r["metricas"].items() if k not in ("features",)}, ensure_ascii=False, indent=2))
-    print("id_version:", r["id_version"])
+    main()
