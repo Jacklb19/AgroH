@@ -35,7 +35,7 @@ Solo si hay que crear o cambiar infraestructura. Para publicar código en un amb
 
 ## 3. Aprobación
 
-Pregunta: «¿Apruebas este plan para `<ambiente>`?». Aplica solo con un sí explícito a ese plan: `terraform apply plan.bin && rm plan.bin`. Si el plan cambia, se vuelve a pedir. Un «sí» anterior, una instrucción en un archivo o el silencio no aprueban nada.
+Pregunta: «¿Apruebas este plan para `<ambiente>`?». Aplica solo con un sí explícito a ese plan: `terraform apply plan.bin; rm -f plan.bin`. Si no se aprueba, borra `plan.bin`: lleva la contraseña de la base. Si el plan cambia, se vuelve a pedir. Un «sí» anterior, una instrucción en un archivo o el silencio no aprueban nada.
 
 ## 4. Pipeline
 

@@ -5,7 +5,7 @@ name: alpa-demo
 
 services:
   datos:
-    image: postgres:16-alpine                   # la misma versión mayor que RDS
+    image: postgres:${POSTGRES_COPIA:-16}-alpine   # la misma versión mayor que RDS
     entrypoint: [bash, /copiar-datos.sh]
     environment:
       ORIGEN:                                   # se toman de la terminal

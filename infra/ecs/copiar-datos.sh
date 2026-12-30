@@ -23,6 +23,14 @@ WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
 SQL
 }
 
+version() { "$1" psql -XtA -c "SELECT current_setting('server_version_num')::int / 10000"; }
+origen=$(version en_origen) destino=$(version en_destino) herramienta=$(pg_dump --version | sed -E 's/.* ([0-9]+).*/\1/')
+if [ "$origen" -gt "$herramienta" ] || [ "$origen" -gt "$destino" ]; then
+  echo "El origen es PostgreSQL $origen, el destino $destino y esta copia usa pg_dump $herramienta: no se puede copiar a una versión anterior." >&2
+  echo "Crea la base con la versión $origen y cambia POSTGRES_COPIA a $origen en .env." >&2
+  exit 1
+fi
+
 existentes=$(en_destino psql -XtA -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
 [ "$existentes" = 0 ] || { echo "La base $DB_NAME ya tiene $existentes tablas; solo se copia a una vacía." >&2; exit 1; }
 
@@ -38,8 +46,10 @@ en_destino psql -Xq -v ON_ERROR_STOP=1 --single-transaction -o /dev/null -f /tmp
 contar en_origen > /tmp/origen
 contar en_destino > /tmp/destino
 cat /tmp/destino
-if ! diff /tmp/origen /tmp/destino; then
-  echo "Los conteos no coinciden (< origen, > destino). ¿Se escribió en el origen durante la copia?" >&2
+if ! diff -U0 /tmp/origen /tmp/destino; then
+  # Se puede vaciar sin riesgo: al empezar se comprobó que no tenía tablas.
+  en_destino psql -Xq -v ON_ERROR_STOP=1 -o /dev/null -c "SET client_min_messages = warning; DROP SCHEMA public CASCADE; CREATE SCHEMA public"
+  echo "Los conteos no coinciden (- origen, + destino): alguien escribió en el origen durante la copia. El destino quedó vacío; repite." >&2
   exit 1
 fi
 echo "Conteos iguales en $(wc -l < /tmp/destino) tablas. Sigue: python -m load.migrate"

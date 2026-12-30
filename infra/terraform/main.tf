@@ -198,6 +198,13 @@ resource "huaweicloud_swr_repository" "web" {
   is_public    = false
 }
 
+# Imagen de entrenamiento: docs/alpa/modelarts.md
+resource "huaweicloud_swr_repository" "modelo" {
+  organization = huaweicloud_swr_organization.alpa.name
+  name         = "alpa-modelo"
+  is_public    = false
+}
+
 # Privado y sin cifrado del servidor: ModelArts no admite buckets cifrados. No guarda datos personales.
 # force_destroy no serviría: el proveedor no borra las versiones anteriores. Cómo vaciarlo: docs/alpa/despliegue.md
 resource "huaweicloud_obs_bucket" "modelos" {

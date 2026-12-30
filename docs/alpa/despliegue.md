@@ -17,7 +17,7 @@ CodeArts: Build ──▶ SWR (imagen por commit) ──▶ Deploy
 | `.codeartsdoer/skills/desplegar-alpa/` | Instrucciones para el agente de CodeArts |
 | `infra/pruebas/despliegue.sh` | Ensayo completo sin cuenta. El CI está configurado para ejecutarlo en cada push |
 
-Los comandos son para Bash; en Windows, Git Bash.
+Los comandos son para Bash; en Windows, Git Bash. Se ejecutan desde la raíz del repositorio, salvo que digan otra cosa. En tu equipo necesitas Docker, [Terraform](https://developer.hashicorp.com/terraform/install) 1.9 o posterior, Python con `pip install -r requirements.lock`, Node.js 24 y, para el bucket, [obsutil](https://support.huaweicloud.com/intl/en-us/utiltg-obs/obs_11_0003.html).
 
 ## Qué necesita de una persona
 
@@ -30,7 +30,9 @@ Nada de esto lo puede hacer un guion ni un agente:
 - [ ] Clave de Anthropic o Groq, si la demo lleva asistente.
 - [ ] Aprobar el plan de Terraform antes de aplicarlo.
 
-Permisos del usuario de IAM, con los nombres de la [lista oficial](https://support.huaweicloud.com/intl/en-us/usermanual-permissions/iam_01_0001.html): `VPC FullAccess`, `EIP FullAccess`, `ECS FullAccess`, `IMS ReadOnlyAccess`, `DEW KeypairFullAccess`, `RDS FullAccess`, `SWR Admin` y `OBS Administrator`. Es el punto de partida, sin probar: si a Terraform le falta uno, el error dice cuál. No hace falta un administrador de la cuenta.
+Permisos del usuario de IAM para Terraform ([permisos por servicio](https://support.huaweicloud.com/intl/en-us/usermanual-permissions/iam_01_0001.html)): `VPC FullAccess`, `EIP FullAccess`, `ECS FullAccess`, `IMS ReadOnlyAccess`, `DEW KeypairFullAccess`, `RDS FullAccess`, `SWR Admin` y `OBS Administrator`. Es el punto de partida, sin probar: si a Terraform le falta uno, el error dice cuál. No hace falta un administrador de la cuenta.
+
+El servidor usa **otro usuario de IAM**, solo para bajar la imagen, con lectura en la organización de SWR y nada más. Así, quien entre al servidor no puede cambiar ni borrar imágenes.
 
 Las claves van en variables de entorno o en el `.env` del servidor. Nunca en el repositorio, en un chat ni en una captura.
 
@@ -66,17 +68,20 @@ No sigas al paso 2 con esta segunda tabla vacía.
 
 ## 2. Crear la infraestructura
 
+Antes, mira qué versión de PostgreSQL tiene la base de la que vas a copiar los datos, con `SHOW server_version;` en su editor de SQL. La base nueva no puede ser anterior. Si es 17, agrega a `terraform.tfvars` `base = { version = "17", cpu = 2, memoria_gb = 4, disco_gb = 40 }`, y `POSTGRES_COPIA=17` al `.env` del servidor en el paso 3.
+
 La región por defecto es `sa-brazil-1` (São Paulo): en Santiago CodeArts no se conecta con GitHub.
 
 ```bash
 cd infra/terraform
-cp terraform.tfvars.example terraform.tfvars     # origenes_ssh: tu IP pública con /32; clave_publica_ssh: ~/.ssh/alpa_despliegue.pub
+cp terraform.tfvars.example terraform.tfvars     # origenes_ssh: tu IP pública con /32; clave_publica_ssh: el contenido de ~/.ssh/alpa_despliegue.pub
 read -rsp 'AK: ' HW_ACCESS_KEY; read -rsp 'SK: ' HW_SECRET_KEY; read -rsp 'Contraseña de la base: ' TF_VAR_clave_base
 export HW_ACCESS_KEY HW_SECRET_KEY TF_VAR_clave_base
 terraform init
 terraform plan -out plan.bin                     # revisar qué crea y compararlo con la cotización
-terraform apply plan.bin && rm plan.bin
+terraform apply plan.bin; rm -f plan.bin          # borra plan.bin también si no lo apruebas
 terraform output
+cd ../..
 ```
 
 El estado (`terraform.tfstate`) y `plan.bin` guardan la contraseña de la base sin cifrar. El estado se queda en el equipo de una sola persona; git ignora los dos.
@@ -97,7 +102,7 @@ ssh alpa cloud-init status --wait                # Docker se instala en el prime
 
 ## 3. Preparar el servidor (una vez)
 
-Descarga la CA en la consola de RDS (*Connectivity & Security*, junto a SSL) y guarda `ca.pem`.
+Descarga la CA en la consola de RDS (*Connectivity & Security*, junto a SSL) y guárdala como `ca.pem` en la raíz del repositorio. Git la ignora.
 
 ```bash
 scp infra/ecs/{compose.yaml,Caddyfile,desplegar.sh,datos.yaml,copiar-datos.sh,.env.example} alpa:/opt/alpa/
@@ -123,7 +128,7 @@ export ORIGEN='host=<servidor> port=5432 dbname=postgres user=<usuario> sslmode=
 docker compose -f datos.yaml run --rm datos
 ```
 
-[`copiar-datos.sh`](../../infra/ecs/copiar-datos.sh) usa `pg_dump` y `pg_restore` con `--no-owner --no-privileges`. Copia solo `dim_*`, `fact_*`, `pred_*`, `model_version`, `fuente_dato` y el control de migraciones. De las conversaciones (`chat_*`) pasa la estructura y ninguna fila. Solo escribe en una base vacía, va todo o nada, y al final compara los conteos de cada tabla: si no coinciden, termina con error. No cambia nada en el origen.
+[`copiar-datos.sh`](../../infra/ecs/copiar-datos.sh) usa `pg_dump` y `pg_restore` con `--no-owner --no-privileges`. Copia solo `dim_*`, `fact_*`, `pred_*`, `model_version`, `fuente_dato` y el control de migraciones. De las conversaciones (`chat_*`) pasa la estructura y ninguna fila. Solo escribe en una base vacía y al final compara los conteos de cada tabla. Si algo falla o no coincide, termina con error y deja el destino vacío, listo para repetir. No cambia nada en el origen.
 
 **Migrar.** Desde tu equipo, con un túnel por el servidor:
 
@@ -143,7 +148,15 @@ No cargues la semilla sintética: con el túnel la base parece local y, si está
 
 ## 5. Publicar una versión
 
-Con CodeArts la imagen se construye sola ([paso 7](#7-automatizar-con-codearts)). A mano, desde un commit ya subido y con el CI en verde. Antes hay que iniciar sesión en SWR en los dos lados, con el comando de *SWR > Generate Login Command*: **en tu equipo** para subir la imagen y **en el servidor** para bajarla. Ese acceso es temporal; el servidor necesita el [de larga duración](https://support.huaweicloud.com/intl/en-us/usermanual-swr/swr_01_1000.html) si va a desplegar CodeArts.
+Con CodeArts la imagen se construye sola ([paso 7](#7-automatizar-con-codearts)). A mano, desde un commit ya subido y con el CI en verde. Antes hay que iniciar sesión en SWR en los dos lados: **en tu equipo** para subir la imagen y **en el servidor**, con su usuario de solo lectura, para bajarla. *SWR > Generate Login Command* da el usuario y una clave temporal; el servidor necesita la [de larga duración](https://support.huaweicloud.com/intl/en-us/usermanual-swr/swr_01_1000.html) si va a desplegar CodeArts.
+
+El comando que copia la consola lleva la clave a la vista y quedaría en el historial. Usa solo sus datos:
+
+```bash
+read -rsp 'Clave de SWR: ' clave; echo "$clave" | docker login -u <usuario> --password-stdin swr.sa-brazil-1.myhuaweicloud.com; unset clave
+```
+
+Docker la guarda sin cifrar en `~/.docker/config.json` (en Windows y Mac, en el almacén del sistema). Se borra con `docker logout` al cerrar la demo.
 
 ```bash
 commit=$(git rev-parse HEAD)
@@ -224,7 +237,7 @@ Capturas que conviene guardar: pipeline en verde, imagen en SWR con el commit, `
 
 Guarda antes lo que quieras conservar de la base y del bucket: no se recupera.
 
-`terraform destroy` no borra un bucket con archivos, y el bucket guarda también las versiones anteriores de cada uno. `force_destroy` no lo resuelve: el proveedor solo borra las versiones actuales. Se vacía con [obsutil](https://support.huaweicloud.com/intl/en-us/utiltg-obs/obs_11_0021.html), donde `-v` incluye versiones y marcas de borrado:
+`terraform destroy` no borra un bucket con archivos, y el bucket guarda también las versiones anteriores de cada uno. `force_destroy` no lo resuelve: el proveedor solo borra las versiones actuales. Se vacía con [obsutil](https://support.huaweicloud.com/intl/en-us/utiltg-obs/obs_11_0021.html), donde `-v` incluye versiones y marcas de borrado. La primera vez, `obsutil config -interactive` pide las claves sin dejarlas en el historial.
 
 ```bash
 obsutil ls obs://<bucket> -v -limit=20           # comprobar que es el bucket correcto
@@ -232,7 +245,13 @@ obsutil rm obs://<bucket> -r -f -v               # irreversible
 cd infra/terraform && terraform destroy
 ```
 
-Después, comprueba en la consola que no queden IP, discos ni copias, y revisa el consumo al día siguiente. Borra la clave de acceso de IAM.
+Después, comprueba en la consola que no queden IP, discos ni copias, y revisa el consumo al día siguiente.
+
+Por último, borra los accesos:
+
+- las claves de IAM de los dos usuarios y la clave de Anthropic o Groq que usó la demo;
+- en tu equipo, `docker logout swr.sa-brazil-1.myhuaweicloud.com`, `~/.obsutilconfig`, `~/.ssh/alpa_despliegue` y, en `infra/terraform`, `terraform.tfstate`, `terraform.tfstate.backup` y `plan.bin`;
+- en CodeArts, la clave SSH del clúster de hosts.
 
 ## Qué está probado y qué falta
 
@@ -240,7 +259,7 @@ Después, comprueba en la consola que no queden IP, discos ni copias, y revisa e
 
 | | Probado en local | Falta en Huawei Cloud |
 |---|---|---|
-| Datos | Copia de PostgreSQL 15 a 16 con conteos iguales, desde la semilla y desde una réplica del esquema de la demo actual. No viajan conversaciones. Migra un `root` sin superusuario, como el de RDS | Con los datos reales y el RDS real |
+| Datos | Copia de PostgreSQL 15 a 16 con conteos iguales, desde la semilla y desde una réplica del esquema de la demo actual. No viajan conversaciones. Rechaza un origen más nuevo que el destino y, si el origen cambia durante la copia, deja el destino vacío. Migra un `root` sin superusuario, como el de RDS | Con los datos reales y el RDS real |
 | Imagen | Se construye, corre sin root y con el sistema de archivos de solo lectura, y no lleva configuración | Publicarla en SWR |
 | HTTPS | Caddy con una CA local; la prueba de humo verifica el certificado | Certificado público con el dominio real |
 | Base | TLS con `verify-ca` y `verify-full`; la web entra como `alpa_web`, no modifica datos y se recupera si la base se cae | El certificado y las direcciones de RDS |

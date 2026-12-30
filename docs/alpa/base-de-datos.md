@@ -50,7 +50,7 @@ Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos co
 | `alpa_carga` | Leer y escribir `dim_*`, `fact_*`, `pred_*`, `model_version` y `fuente_dato` | Crear o borrar tablas, leer conversaciones |
 | `alpa_web` | Leer todo; escribir solo en `chat_*` | Modificar datos, ver el control de migraciones |
 
-Los roles son del servidor y no viajan en una copia de la base: después de restaurarla en otro servidor, `python -m load.migrate` los crea y les devuelve los permisos. También cubre las tablas con seguridad por filas (RLS), que a un rol sin política le devuelven cero filas sin avisar. En ese caso la copia incluye políticas que nombran a los roles, así que hay que crearlos antes de restaurar:
+Los roles son del servidor y no viajan en una copia de la base: después de restaurarla en otro servidor, `python -m load.migrate` los crea y les devuelve los permisos. También cubre las tablas con seguridad por filas (RLS), que a un rol sin política le devuelven cero filas sin avisar. En ese caso la copia incluye políticas que nombran a los roles, así que hay que crearlos antes de restaurar (la [copia a la demo](despliegue.md#4-traer-los-datos) quita esas políticas y no lo necesita):
 
 ```sql
 CREATE ROLE alpa_web NOLOGIN;
