@@ -50,7 +50,7 @@ Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos co
 | `alpa_carga` | Leer y escribir `dim_*`, `fact_*`, `pred_*`, `model_version` y `fuente_dato` | Crear o borrar tablas, leer conversaciones |
 | `alpa_web` | Leer los datos; escribir solo en `chat_rate`. Una consulta se cancela a los 20 s | Modificar datos, leer conversaciones antiguas, ver el control de migraciones |
 
-Los roles son del servidor y no viajan en una copia de la base: después de restaurarla en otro servidor, `python -m load.migrate` los crea y les devuelve los permisos. También cubre las tablas con seguridad por filas (RLS), que a un rol sin política le devuelven cero filas sin avisar. En ese caso la copia incluye políticas que nombran a los roles, así que hay que crearlos antes de restaurar:
+Los roles son del servidor y no viajan en una copia de la base: después de restaurarla en otro servidor, `python -m load.migrate` los crea y les devuelve los permisos. También cubre las tablas con seguridad por filas (RLS), que a un rol sin política le devuelven cero filas sin avisar. En ese caso la copia incluye políticas que nombran a los roles, así que hay que crearlos antes de restaurar (la [copia a la demo](despliegue.md#4-traer-los-datos) quita esas políticas y no lo necesita):
 
 ```sql
 CREATE ROLE alpa_web NOLOGIN;
@@ -66,7 +66,7 @@ python -m load.migrate --clave-rol alpa_carga   # lee ALPA_CARGA_PASSWORD
 
 ## Conexión cifrada
 
-`DB_SSL` acepta `disable`, `require`, `verify-ca` y `verify-full`. Sin definir usa `disable` en `localhost` y `require` en cualquier otro servidor. `require` cifra, pero no comprueba con quién habla: en RDS se usa `verify-full` con la CA del proveedor en `DB_SSL_CA`, y un certificado de otra autoridad se rechaza.
+`DB_SSL` acepta `disable`, `require`, `verify-ca` y `verify-full`. Sin definir usa `disable` en `localhost` y `require` en cualquier otro servidor. `require` cifra, pero no comprueba con quién habla: en RDS se usa `verify-ca` si te conectas por la IP privada o por un túnel, o `verify-full` si es por el dominio privado, siempre con la CA del proveedor en `DB_SSL_CA`. Los dos rechazan un certificado de otra autoridad.
 
 `bash infra/pruebas/tls.sh` lo comprueba con un PostgreSQL real, desde la web y desde el ETL: conecta con la CA correcta y rechaza otra CA o un nombre distinto al del certificado.
 

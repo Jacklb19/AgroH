@@ -194,3 +194,20 @@ web/out/
 !.env.example
 AgroIA_Informe_Diseno_Web.docx
 .vercel
+
+# Terraform: el estado guarda la contraseña de la base sin cifrar
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+plan.bin
+
+# Clave SSH del despliegue: su sitio es ~/.ssh
+alpa_despliegue*
+
+# Estado del despliegue en el servidor
+infra/ecs/.version
+infra/ecs/.candado
+infra/ecs/despliegues.log
+infra/ecs/rds-ca.pem
+/ca.pem

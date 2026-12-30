@@ -4,33 +4,14 @@
 #
 #   bash infra/pruebas/tls.sh
 set -euo pipefail
-export MSYS_NO_PATHCONV=1                                   # Git Bash no debe tocar rutas del contenedor ni /CN=...
 cd "$(dirname "$0")/../.."
+. infra/pruebas/postgres_tls.sh
 dir=$(mktemp -d)
 contenedor="alpa-tls-$$"
 trap 'docker rm -f "$contenedor" >/dev/null 2>&1; rm -rf "$dir"' EXIT
 
-# Dos autoridades (la propia y una ajena) y un certificado para "localhost" firmado por la propia.
-( cd "$dir"
-  printf '[req]\ndistinguished_name=dn\nx509_extensions=ca\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\n[san]\nsubjectAltName=DNS:localhost\n' > openssl.cnf
-  export OPENSSL_CONF=openssl.cnf
-  for ca in propia ajena; do
-    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$ca" -keyout $ca.key -out $ca.pem 2>/dev/null
-  done
-  openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout servidor.key -out servidor.csr 2>/dev/null
-  openssl x509 -req -days 2 -in servidor.csr -CA propia.pem -CAkey propia.key -CAcreateserial \
-    -extfile openssl.cnf -extensions san -out servidor.pem 2>/dev/null )
-
-docker create --name "$contenedor" -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 --entrypoint sh postgres:16-alpine -c '
-  cp /servidor.* /tmp/ && chown postgres /tmp/servidor.* && chmod 600 /tmp/servidor.key &&
-  exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/servidor.pem -c ssl_key_file=/tmp/servidor.key' >/dev/null
-( cd "$dir" && docker cp -q servidor.pem "$contenedor:/" && docker cp -q servidor.key "$contenedor:/" )
-docker start "$contenedor" >/dev/null
-puerto=$(docker port "$contenedor" 5432 | head -1 | sed 's/.*://')
-for _ in $(seq 60); do
-  docker logs "$contenedor" 2>&1 | grep -q "PostgreSQL init process complete" && docker exec "$contenedor" pg_isready -q && break
-  sleep 0.5
-done
+crear_certificados "$dir" localhost
+puerto=$(arrancar_postgres "$dir" "$contenedor")
 
 export DB_PORT=$puerto DB_NAME=postgres DB_USER=postgres DB_PASSWORD=postgres
 export SUPABASE_DB_PORT=$puerto SUPABASE_DB_NAME=postgres SUPABASE_DB_USER=postgres SUPABASE_DB_PASSWORD=postgres
