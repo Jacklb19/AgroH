@@ -91,6 +91,11 @@ test("la prioridad usa la referencia que guardó el modelo, no el último valor 
   }
 });
 
+test("el simulador que contradecía al modelo ya no existe", async () => {
+  const res = await fetch(`${web.url}/api/simular`, { method: "POST", body: '{"baseline":0.5,"enso":"El Niño"}' });
+  assert.equal(res.status, 404);
+});
+
 test("la entrada inválida es 400 y explica el motivo", async () => {
   for (const cuerpo of ["{", "[]", "", {}, { ...PILOTO, id_municipio: 73268 }, { ...PILOTO, id_municipio: "87abc" }, { ...PILOTO, id_cultivo: "x" }, { ...PILOTO, anio: 40000 }]) {
     const r = await pedir("/api/prediccion", cuerpo);

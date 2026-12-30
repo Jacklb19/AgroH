@@ -80,18 +80,6 @@ const SPEC = {
       requestBody: cuerpo(objeto({ id_municipio: DIVIPOLA, id_cultivo: entero, semestre: { ...texto, enum: ["A", "B"] } }, ["id_municipio", "id_cultivo"])),
       responses: respuestas("{ recomendaciones[] }", { entrada: true }),
     } },
-    "/simular": { post: {
-      tags: ["Pronóstico"], summary: "Ajuste orientativo con reglas fijas sobre un pronóstico de partida; no es un resultado del modelo",
-      requestBody: cuerpo(objeto({
-        baseline: { ...numero, exclusiveMinimum: 0, description: "Pronóstico de partida en t/ha" },
-        lluvia_pct: numero, temp_delta_c: numero, fertilizante_pct: numero,
-        enso: { ...texto, enum: ["Neutral", "El Niño", "La Niña"] },
-      }, ["baseline"])),
-      responses: {
-        "200": { description: "{ baseline, proyectado, delta_t_ha, contribuciones[] }" },
-        "400": { description: "Entrada inválida", content: json(ref("Error")) },
-      },
-    } },
     "/economia": { get: { tags: ["Datos"], summary: "Índice de precios de insumos (IPIA) y precios mayoristas (SIPSA)", responses: respuestas("{ indice[], insumos[], mayoristas }") } },
     "/catalogo": { get: { tags: ["Datos"], summary: "Fuentes abiertas, registros cargados y fecha de la última carga", responses: respuestas("[{ id, titulo, entidad, uri, tabla, filas, periodo, licencia, fecha_disponible, fecha_descarga }]") } },
     "/calidad": { get: { tags: ["Datos"], summary: "Completitud y duplicados de la última extracción de cada fuente", responses: respuestas("{ reportes[] }") } },

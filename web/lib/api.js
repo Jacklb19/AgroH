@@ -92,13 +92,5 @@ export function entero(valor, nombre, { min = 1, max = 2_147_483_647 } = {}) {
 
 export const anioDe = (valor, nombre = "anio") => entero(valor, nombre, { min: ANIO_MIN, max: ANIO_MAX });
 
-/* Control numérico opcional dentro de un rango; ausente vale 0. */
-export function decimal(valor, nombre, min, max) {
-  if (valor === undefined || valor === null || valor === "") return 0;
-  const n = Number(valor);
-  if (typeof valor === "boolean" || !(n >= min && n <= max)) throw new ErrorEntrada(`${nombre} debe ser un número entre ${min} y ${max}.`);
-  return n;
-}
-
 /* Redondea sin convertir un dato ausente en cero. */
 export const redondear = (v, decimales = 2) => (v == null || !Number.isFinite(Number(v)) ? null : +Number(v).toFixed(decimales));

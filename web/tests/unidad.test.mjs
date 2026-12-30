@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { anioDe, decimal, divipola, entero, leerJson, redondear, ruta } from "../lib/api.js";
+import { anioDe, divipola, entero, leerJson, redondear, ruta } from "../lib/api.js";
 import { motivoDeLimite } from "../lib/asistente/limite.js";
 import { fueraDeTema } from "../lib/asistente/prompt.js";
 import { opcionesTls } from "../lib/db.js";
@@ -21,12 +21,6 @@ test("entero y anioDe acotan los valores que llegarían a PostgreSQL", () => {
   assert.equal(anioDe(2027), 2027);
   for (const malo of ["87abc", "1.5", 1.5, 0, -1, "", null, true, [1], 2147483648, "1e3"]) rechaza(() => entero(malo, "id"));
   for (const malo of [1999, 2101, 40000]) rechaza(() => anioDe(malo));
-});
-
-test("decimal: ausente vale 0 y fuera de rango se rechaza", () => {
-  assert.equal(decimal(undefined, "x", -50, 50), 0);
-  assert.equal(decimal("-20", "x", -50, 50), -20);
-  for (const malo of ["abc", 51, NaN, true, Infinity]) rechaza(() => decimal(malo, "x", -50, 50));
 });
 
 test("redondear no convierte un dato ausente en cero", () => {
