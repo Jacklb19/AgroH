@@ -127,14 +127,15 @@ const SPEC = {
       },
     } },
     "/recomendacion": { post: {
-      tags: ["Pronóstico"], summary: "Orientaciones: ventana de siembra, aptitud del suelo (UPRA) y fase de El Niño / La Niña (NOAA)",
-      requestBody: cuerpo(objeto({ id_municipio: DIVIPOLA, id_cultivo: entero, semestre: { ...texto, enum: ["A", "B"], default: "A" } }, ["semestre"])),
+      tags: ["Pronóstico"], summary: "Orientaciones: aptitud del suelo (UPRA) y lluvia de la región con la fase actual de El Niño / La Niña (NOAA y CHIRPS)",
+      requestBody: cuerpo(objeto({ id_municipio: DIVIPOLA, id_cultivo: entero })),
       responses: {
         "200": con("Orientaciones, o sin_datos: true si el cultivo no existe", uno(
           objeto({
             fromDB: DE_BD, cultivo: texto, aptitud: nulo(texto), enso: nulo(texto),
+            region: { ...nulo(texto), description: "Región natural; se asigna por departamento completo" },
             recomendaciones: lista(objeto({
-              tipo: { ...texto, enum: ["calendario", "suelo", "clima"] }, alerta: booleano, titulo: texto, detalle: texto, fuente: texto,
+              tipo: { ...texto, enum: ["suelo", "clima"] }, alerta: booleano, titulo: texto, detalle: texto, fuente: texto,
             }, ["alerta"])),
           }),
           objeto({ fromDB: DE_BD, sin_datos: cierto, recomendaciones: { ...lista({}), maxItems: 0 } }),

@@ -127,7 +127,7 @@ async function conBaseDisponible() {
   await forma(`/api/comparativo?muni=${MUNICIPIO}&cultivo=${idCultivo}&anio=${anio}`, (d) => d.filas.some((f) => f.actual));
   await forma(`/api/cultivo?id=${idCultivo}&anio=${anio}`, (d) => d.serie.some((s) => s.real != null) && d.serie.some((s) => s.pronostico != null));
   await forma(`/api/mapa?anio=${anio}`, (d) => d.puntos.length > 0 && d.resumen.total === d.puntos.length);
-  await forma("/api/recomendacion", (d) => d.recomendaciones.length > 0, { cuerpo: { id_municipio: MUNICIPIO, id_cultivo: idCultivo, semestre: "B" } });
+  await forma("/api/recomendacion", (d) => d.recomendaciones.length > 0, { cuerpo: { id_municipio: MUNICIPIO, id_cultivo: idCultivo } });
   await forma("/api/economia", (d) => d.indice.length > 0 && d.insumos.length > 0);
   await forma("/api/catalogo", (d) => d.some((f) => f.filas > 0));
   await forma("/api/calidad", (d) => Array.isArray(d.reportes));

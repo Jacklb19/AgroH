@@ -140,19 +140,11 @@ test("no se publican los datos marcados como sintéticos", async () => {
   assert.deepEqual(calidad.cuerpo.reportes.map((r) => r.fuente), ["uejq-wxrr"]);
 });
 
-test("el calendario de la papa no se aplica a la papaya", async () => {
-  const ciclo = (v) => consultar("UPDATE dim_cultivo SET tipo_ciclo = $1 WHERE nombre_cultivo = 'Papaya'", [v], { reintentar: false });
-  const detalle = async (id_cultivo) => (await pedir("/api/recomendacion", { ...PILOTO, id_cultivo })).cuerpo.recomendaciones[0].detalle;
-  const [{ papa, papaya }] = await consultar(`
-    SELECT MAX(id_cultivo) FILTER (WHERE nombre_cultivo = 'Papa') AS papa, MAX(id_cultivo) FILTER (WHERE nombre_cultivo = 'Papaya') AS papaya
-    FROM dim_cultivo`);
-  await ciclo("transitorio");
-  try {
-    assert.match(await detalle(papa), /marzo y abril/);
-    assert.match(await detalle(papaya), /No tenemos un calendario específico para papaya/);
-  } finally {
-    await ciclo("permanente");
-  }
+test("la recomendación de lluvia es la de la región del municipio y no inventa un calendario", async () => {
+  const { region, recomendaciones } = (await pedir("/api/recomendacion", PILOTO)).cuerpo;
+  assert.equal(region, "Andina");
+  assert.deepEqual(recomendaciones.map((r) => r.tipo), ["suelo", "clima"]);
+  assert.match(recomendaciones[1].detalle, /en la región Andina ha llovido [\d,]+\s% menos de lo normal/);
 });
 
 test("el catálogo usa lo que registró el ETL y no cuenta filas sintéticas", async () => {

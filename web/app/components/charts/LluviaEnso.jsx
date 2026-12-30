@@ -1,7 +1,8 @@
 "use client";
-import { SIN_CONCLUIR, lecturaLluvia } from "../lecturas";
+import { lecturaLluvia } from "../lecturas";
 import { Source, TablaDatos } from "../ui";
 import { fmtNum, signed } from "@/lib/format";
+import { SIN_CONCLUIR } from "@/lib/lluvia";
 import datos from "@/public/lluvia_enso.json";   // lo escribe validate/lluvia_enso.py
 
 const FASES = [["el_nino", "El Niño"], ["la_nina", "La Niña"]];

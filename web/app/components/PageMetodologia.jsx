@@ -2,11 +2,12 @@
 import LluviaEnso from "./charts/LluviaEnso";
 import { CITA, DOCS_URL, LIMITACIONES, REPO_URL, TRABAJO_FUTURO } from "./contenido";
 import { Icon } from "./icons";
-import { SIN_CONCLUIR, aniosDePrueba, balance, comparacion, enLista, fechaDe, lecturaLluvia, numero, plural, sobreRepetidas } from "./lecturas";
+import { aniosDePrueba, balance, comparacion, enLista, fechaDe, lecturaLluvia, numero, plural, sobreRepetidas } from "./lecturas";
 import { Estado, SectionHead } from "./ui";
 import useConsulta from "./useConsulta";
 import { fmtCompact, fmtNum } from "@/lib/format";
 import { labelFeature } from "@/lib/labels";
+import { SIN_CONCLUIR } from "@/lib/lluvia";
 import lluvia from "@/public/lluvia_enso.json";
 
 /* Los años salen de las métricas del modelo; si faltan, el texto se lee igual sin ellos. */
@@ -194,7 +195,8 @@ export default function PageMetodologia() {
               <h3 className="sub-title">Cómo lo medimos</h3>
               <p className="body-text">
                 Sumamos la lluvia de los municipios de cada región en los meses de cada fase, de {periodo}, y la comparamos con la
-                normal de esos mismos meses.
+                normal de esos mismos meses. Cada departamento se asigna completo a una región, aunque parte de su territorio
+                quede en otra.
               </p>
               <h3 className="sub-title spaced">Qué indica el valor p</h3>
               <p className="body-text">

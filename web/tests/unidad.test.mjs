@@ -6,6 +6,7 @@ import { fueraDeTema } from "../lib/asistente/prompt.js";
 import { opcionesTls } from "../lib/db.js";
 import { ErrorBD, ErrorEntrada } from "../lib/errores.js";
 import { evidenciaDe, prioridadDe } from "../lib/evidencia.js";
+import { lluviaRegional } from "../lib/lluvia.js";
 import { titulo, variabilidad } from "../lib/modelo.js";
 
 const rechaza = (fn) => assert.throws(fn, ErrorEntrada);
@@ -114,6 +115,21 @@ test("prioridad: si falta un insumo dice cuál y no da referencia", () => {
     assert.equal(r.referencia_t_ha, null);
     assert.match(r.motivo, motivo);
   }
+});
+
+test("la lluvia de una región alerta solo si la diferencia es concluyente", () => {
+  const regiones = [
+    { region: "Caribe", el_nino_pct: -18.8, la_nina_pct: 22.9, valor_p: 0.013 }, { region: "Amazonía", el_nino_pct: -3.1, la_nina_pct: 1.8, valor_p: 0.155 },
+  ];
+  const seca = lluviaRegional("El Niño", "Caribe", regiones);
+  assert.equal(seca.alerta, true);
+  assert.match(seca.texto, /en la región Caribe ha llovido 18,8\s% menos de lo normal\. .*riego.* departamento completo\.$/);
+  assert.match(lluviaRegional("La Niña", "Caribe", regiones).texto, /22,9\s% más .*drenaje/);
+  const dudosa = lluviaRegional("El Niño", "Amazonía", regiones);
+  assert.equal(dudosa.alerta, false);
+  assert.match(dudosa.texto, /no es concluyente/);
+  assert.equal(lluviaRegional("Neutro", "Caribe", regiones).alerta, false);
+  for (const [fase, region] of [["El Niño", null], ["El Niño", "Insular"], [null, "Caribe"]]) assert.equal(lluviaRegional(fase, region, regiones), null);
 });
 
 test("titulo y variabilidad", () => {

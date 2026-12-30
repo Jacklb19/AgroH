@@ -1,6 +1,7 @@
 /* Convierte lo que responde la API en textos y años para mostrar. Si falta el dato, estas funciones devuelven null o una
    lista vacía: ninguna página escribe a mano una cifra que la API entrega. */
 import { fmtNum } from "../../lib/format.js";
+import { SIN_CONCLUIR, frenteANormal } from "../../lib/lluvia.js";
 
 const lista = new Intl.ListFormat("es", { type: "conjunction" });
 const mesLargo = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -83,11 +84,6 @@ export function lecturaEnso(enso, hoy = new Date()) {
   const meses = (hoy.getFullYear() - enso.anio) * 12 + hoy.getMonth() + 1 - enso.mes;
   return { nombre: enso.fase, clase: "", ...fase, oni: enso.oni, periodo: mesDe(enso.anio, enso.mes), antiguo: meses > 4 };
 }
-
-/* Desde este valor p la diferencia entre El Niño y La Niña puede ser casualidad. */
-export const SIN_CONCLUIR = 0.05;
-
-const frenteANormal = (v) => `${numero(Math.abs(v))}\u00a0% ${v < 0 ? "menos" : "más"}`;
 
 /* Qué dice lluvia_enso.json: el periodo medido, la región donde más cambia la lluvia y las que no son concluyentes. */
 export function lecturaLluvia({ desde, hasta, regiones }) {
