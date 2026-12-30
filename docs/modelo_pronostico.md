@@ -115,8 +115,9 @@ python -m models.versiones activar 3         # vuelve a una versión anterior
 # Sin acceso a la base, por ejemplo en ModelArts
 python -m models.versiones exportar datos/
 python -m models.train_pronostico --datos datos/ --salida version/
-python -m models.versiones publicar version/
+python -m models.versiones publicar version/ --ejecucion ID
 ```
 
 Publicar revisa unidades, llaves, nulos y que cada rango contenga su valor central. Si algo falla no se escribe nada y sigue
 activa la versión anterior. Cada versión guarda sus fuentes, la fecha de corte, el commit y el identificador de la ejecución.
+Cómo hacerlo en Huawei Cloud: [Entrenar en ModelArts](alpa/modelarts.md).

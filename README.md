@@ -96,6 +96,8 @@ El asistente necesita una clave de Anthropic o de Groq en `web/.env.local`. Todo
 | [Fuentes de datos](docs/fuentes_datos.md) · [Datos](docs/alpa/datos.md) · [Diccionario](docs/diccionario_datos.md) | Qué hay, cómo se obtuvo y qué significa cada columna |
 | [Base de datos](docs/alpa/base-de-datos.md) | Migraciones, roles, TLS y actualización |
 | [Contrato de la API](docs/alpa/contrato-api.md) | Rutas del pronóstico, evidencia y prioridad |
+| [Entrenar en ModelArts](docs/alpa/modelarts.md) | Imagen, trabajo, publicación y evidencia |
+| [Publicar en Vercel](docs/alpa/vercel.md) | Demo con una copia de los datos, sin servidor de base |
 | [Tableros de Power BI](web/POWERBI_INTEGRATION.md) | Vistas, relaciones y medidas |
 | [Guía de validación](docs/validation_guide.md) | Cómo comprobar cada afirmación de este README |
 | [Conclusiones](docs/conclusiones.md) | Hallazgos, límites y trabajo futuro |

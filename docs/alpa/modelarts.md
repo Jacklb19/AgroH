@@ -1,0 +1,92 @@
+# Entrenar el pronóstico en ModelArts
+
+> **Estado: no se ha ejecutado en Huawei Cloud.** La imagen está probada en local como la usaría el servicio: sin red, con el usuario 1000 y con las rutas entregadas de las dos formas que admite ModelArts. Falta la cuenta.
+
+```
+base de datos ──exportar──▶ OBS ──▶ ModelArts ──▶ OBS ──publicar──▶ base de datos
+                          datos/                versiones/
+```
+
+El trabajo no se conecta a la base: recibe archivos y devuelve archivos. Así no lleva contraseñas, y nada se publica hasta que una persona lo revisa.
+
+| Archivo | Para qué |
+|---|---|
+| `infra/modelarts/Dockerfile` | Imagen de entrenamiento, con las versiones de `requirements.lock` |
+| `infra/modelarts/entrenar.py` | Recibe las rutas de ModelArts y llama a `models.train_pronostico` |
+| `infra/modelarts/trabajo.json` | Definición del trabajo, para crearlo con la API |
+| `infra/pruebas/modelarts.sh` | Ensayo en local |
+
+## 1. Exportar y ensayar en local
+
+```bash
+python -m models.versiones exportar datos_modelo
+bash infra/pruebas/modelarts.sh datos_modelo version_modelo
+```
+
+Entrena dos veces, una por cada forma de recibir las rutas, y comprueba que la versión diga con qué commit se hizo. Son unos cinco minutos.
+
+Los números cambian un poco de un equipo a otro, porque dependen de las versiones de las librerías y del procesador: en el ensayo, El Espinal dio 5,10 t/ha para 2026 y la versión publicada dice 5,09. Vale la versión que se publica, con sus propias métricas.
+
+## 2. Subir la imagen y los datos
+
+Desde un commit ya subido y con el CI en verde. Antes, inicia sesión en SWR con el comando de *SWR > Generate Login Command*. `<organizacion>` y `<bucket>` son los de Terraform (`terraform output`).
+
+```bash
+commit=$(git rev-parse HEAD) fecha=$(date +%F)
+docker buildx build -f infra/modelarts/Dockerfile --provenance=false --platform linux/amd64 --build-arg COMMIT_CODIGO=$commit \
+  -t swr.sa-brazil-1.myhuaweicloud.com/<organizacion>/alpa-modelo:$commit --output=type=image,push=true,oci-mediatypes=false .
+obsutil cp datos_modelo obs://<bucket>/datos/$fecha/ -r -f -flat
+obsutil ls obs://<bucket>/datos/$fecha/          # los .parquet y procedencia.json, sin subcarpetas
+```
+
+El bucket no debe estar cifrado y tiene que estar en la misma región: [ModelArts no admite otra cosa](https://support.huaweicloud.com/intl/en-us/productdesc-modelarts/modelarts_01_0062.html).
+
+## 3. Crear el trabajo
+
+La primera vez, ModelArts pide autorización para leer OBS y SWR. La concede una persona con permisos en la cuenta.
+
+**En la consola:** *Model Training > Training Jobs > Create Training Job*.
+
+| Campo | Valor |
+|---|---|
+| Boot Mode | *Custom image*, `<organizacion>/alpa-modelo:<commit>` |
+| User ID | `1000` |
+| Boot Command | `python /home/ma-user/entrenar.py` |
+| Input | nombre `data_url`, ruta `/<bucket>/datos/<fecha>/` |
+| Output | nombre `train_url`, ruta `/<bucket>/versiones/<commit>/` |
+| Specifications | CPU, desde 4 vCPU. Usa cuatro hilos y ninguna GPU |
+| Job Log Path | `/<bucket>/registros/` |
+| Auto Stop | 1 hora |
+
+**Con la API:** completa los valores entre `< >` de `infra/modelarts/trabajo.json` y envíalo a [`POST /v2/{project_id}/training-jobs`](https://support.huaweicloud.com/intl/en-us/api-modelarts/CreateTrainingJob.html). Los tipos de máquina disponibles salen de `GET /v2/{project_id}/training-job-flavors?flavor_type=CPU`.
+
+Anota el identificador del trabajo (`metadata.id`).
+
+## 4. Revisar y publicar
+
+```bash
+obsutil cp obs://<bucket>/versiones/<commit>/ version_modelo -r -f -flat
+python -m models.versiones publicar version_modelo --ejecucion <identificador del trabajo>
+python -m models.versiones listar
+```
+
+Antes de publicar, abre `version_modelo/version.json`: en `metricas`, el `rmse` de `modelo` debe ser menor que el de `referencias.anio_anterior`. Publicar valida unidades, claves, vacíos y rangos; si algo está mal no escribe nada y sigue activa la versión anterior. Para volver atrás: `python -m models.versiones activar <id>`.
+
+La página muestra la versión nueva de inmediato, con su fecha de corte.
+
+## 5. Evidencia para el concurso
+
+- Identificador del trabajo, región, máquina y duración.
+- Captura del trabajo terminado y de las últimas líneas de su registro, donde salen las métricas.
+- `python -m models.versiones listar`, con el mismo identificador en `ejecucion` y el mismo commit que la imagen.
+
+Tapa en las capturas el identificador de la cuenta y el del proyecto. Un entrenamiento hecho en un equipo propio se declara como local.
+
+## Si algo falla
+
+| Síntoma | Causa probable |
+|---|---|
+| «faltan las carpetas de entrada…» | Los nombres no son exactamente `data_url` y `train_url` |
+| `FileNotFoundError: …parquet` | Los datos quedaron en una subcarpeta: vuelve a subirlos con `-flat` |
+| La imagen no aparece o no arranca | Se subió en formato OCI o para otra arquitectura: usa el comando del paso 2 |
+| Termina bien y OBS queda vacío | Revisa la ruta de `train_url` y el registro del trabajo |
