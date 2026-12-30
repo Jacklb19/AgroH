@@ -21,7 +21,7 @@ SELECT id_fuente, periodo, filas_origen, fecha_version FROM fuente_dato ORDER BY
 | `dim_municipio` | 1.122 |
 | `fact_produccion_agricola` | 109.878 |
 | `fact_clima_municipio` | 268.158 |
-| `fact_precios_mayoristas` | 141.311 |
+| `fact_precios_mayoristas` | 141.255 |
 
 ## 2. Una cifra coincide con su fuente
 
