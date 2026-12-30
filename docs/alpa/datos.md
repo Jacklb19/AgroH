@@ -14,8 +14,9 @@ python -m validate.auditar_nulos               # comprueba que no queden huecos
 La primera vez descarga cerca de 40 años de clima y tarda más. Después reutiliza lo guardado en `data/raw/`.
 
 - Cada fuente es un paso independiente. Si una falla, su tabla queda como estaba y el comando termina con código 1.
-- Cada tabla se reemplaza en una sola transacción. Si la descarga trae mucho menos que lo cargado, se rechaza.
-- Un cultivo o municipio que no se reconoce detiene la carga con su nombre. No se descarta en silencio.
+- Cada tabla se reemplaza en una sola transacción. Si la carga trae menos del 80 % de las filas que había, se rechaza y la tabla queda como estaba.
+- La primera carga sobre una base de una versión anterior sí trae menos filas, porque aquella incluía datos simulados. Solo esa vez se agrega `--aceptar-menos`.
+- Un cultivo o municipio que no se reconoce detiene la carga con su nombre. Un producto nuevo del SIPSA queda fuera, con un aviso en `logs/etl_run.log`.
 - **No se genera ningún dato simulado.** Lo que ninguna fuente publica queda vacío y dice por qué.
 
 Una actualización de prueba conviene hacerla en una base local. Cargar en la base de producción es una decisión del equipo.
@@ -26,10 +27,10 @@ Una actualización de prueba conviene hacerla en una base local. Cargar en la ba
 |---|---:|---|
 | Producción agrícola | 109.878 | 2025 |
 | Clima de cada municipio | 268.158 | noviembre de 2026 |
-| Lluvia medida en estaciones | 23.300 | noviembre de 2026 |
+| Lluvia medida en estaciones | 23.381 | octubre de 2026 |
 | El Niño / La Niña (ONI) | 1.190 | octubre de 2026 |
 | Precios mayoristas | 141.311 | noviembre de 2026 |
-| Abastecimiento | 126.420 | noviembre de 2026 |
+| Abastecimiento | 118.177 | noviembre de 2026 |
 | Índice de precios de insumos | 26.275 | octubre de 2026 |
 | Aptitud del suelo | 22.420 | mapas vigentes |
 | Censo agropecuario | 1.121 | 2014 |
@@ -65,11 +66,25 @@ El error es el de los valores normales. El de un mes concreto puede ser mayor.
 
 ### Lluvia medida en estaciones
 
-Solo quedan los meses con al menos el 90 % de los días y de las lecturas. Se descartan los pluviómetros descompuestos (el de Malpelo llegó a marcar 455.000 mm en un mes) y los tapados, comparándolos con el satélite. También se corrigen las lecturas que la fuente repite. La temperatura de esa tabla es estimada y `temperatura_estimada` lo indica.
+Solo quedan los meses con al menos el 90 % de los días y de las lecturas. Se descartan los pluviómetros descompuestos (el de Malpelo llegó a marcar 455.000 mm en un mes) y los tapados, comparándolos con el satélite. La temperatura de esa tabla es estimada y `temperatura_estimada` lo indica.
 
-### Precios
+La fuente tiene dos trampas que inflan la lluvia, y las dos se corrigen: algunos meses repite todas las lecturas, y 28 estaciones tienen dos sensores que miden lo mismo. Se usa uno por mes: el que cubre más días y, si empatan, el más cercano al satélite.
+
+**Meses sin ninguna estación:** enero de 2021; marzo, noviembre y diciembre de 2022; febrero de 2024; febrero y mayo de 2025; julio, agosto y noviembre de 2026. En ellos el IDEAM perdió varios días y ninguna llega al 90 %. El clima de cada municipio no tiene ese hueco.
+
+Cada estación queda en el municipio que declara el IDEAM. Si el nombre no está en DIVIPOLA ni en `config/synonyms_municipios.csv`, queda en la cabecera más cercana y se avisa.
+
+### Regiones
+
+Cada departamento pertenece completo a su región predominante, porque no hay una clasificación oficial y abierta por municipio. Es una simplificación: Pasto y Popayán salen en Pacífico, y Turbo, en Andina. Afecta sobre todo a la lluvia del Pacífico con El Niño: es −8,6 % así, y −5,3 % si sus 106 municipios de más de 1.000 metros se cuentan en la región Andina.
+
+### Precios y abastecimiento
 
 Los precios mayoristas juntan dos consultas del SIPSA: la diaria (36 productos desde 2020) y la mensual (unos 360 desde febrero de 2023). El DANE no publicó abril de 2023, agosto de 2024 ni abril de 2025 en la mensual, y en diciembre de 2024 la repite con cifras distintas; esos meses solo tienen los productos de la diaria. Cada producto apunta al cultivo de la EVA que le corresponde. Los importados y procesados se excluyen.
+
+Por eso el promedio de un cultivo salta en esos meses: entran menos productos, no cambia el precio. En abril de 2023 el maíz pasa de 2.652 a 1.706 pesos por kilogramo solo porque queda un producto de siete. Las series se comparan **por producto**.
+
+**Abastecimiento, meses que faltan:** diciembre de 2020, todo 2021, enero, abril, agosto y diciembre de 2022, enero, abril, agosto y diciembre de 2023, y abril, agosto y diciembre de 2024 y de 2025. El DANE no los publica o entrega una parte mínima: abril de 2024 trae 19.544 toneladas frente a unas 480.000 habituales. Los incompletos se omiten.
 
 De los insumos solo hay un **índice** nacional (enero de 2021 = 100), no pesos.
 
@@ -79,7 +94,7 @@ Son los mapas de la UPRA que hay en datos.gov.co para 20 cultivos. Se suma el á
 
 ## Valores vacíos
 
-`python -m validate.auditar_nulos` cuenta los vacíos de todas las tablas y vistas, y falla si aparece uno sin explicación. Los únicos aceptados son:
+`python -m validate.auditar_nulos` busca vacíos, tablas sin datos, meses que faltan o están a medias y filas repetidas, y falla si aparece algo sin explicación. Los únicos vacíos aceptados son:
 
 | Dónde | Por qué |
 |---|---|
@@ -88,7 +103,7 @@ Son los mapas de la UPRA que hay en datos.gov.co para 20 cultivos. Se suma el á
 | Referencia y factores de los años de validación | Solo se usan en los años por venir |
 | Commit o ejecución de una versión del modelo | Se entrenó con cambios sin guardar o en un equipo propio |
 
-En las vistas de Power BI no hay ningún vacío, salvo el valor real de los años por venir.
+En las vistas de Power BI no hay ningún vacío, salvo el valor real de los años por venir. Los meses que las fuentes no publicaron no aparecen como filas vacías, sino que no están: conviene saberlo al graficar una serie.
 
 **Lo que no se pudo completar:** Nuevo Belén de Bajirá (27493) no está en el Censo de 2014 ni en los mapas de la UPRA, que son anteriores a su creación. No tiene fila en esas dos tablas. Barrancominas (94343) sí: usa los datos de Mapiripana, el código que tenía antes.
 

@@ -32,7 +32,18 @@ Medido en 2025, un año que el modelo no conocía. Las tres filas de cada bloque
 
 A dos años, con 14.864 casos: modelo 1,332 de MAE y 4,258 de RMSE; repetir la última cifra, 1,242 y 4,661.
 
-El rango del 90 % contuvo el valor real en el 96,8 % de los casos, en el 92,7 % de los que cambiaron y en el 93,7 % a dos años.
+El rango del 90 % contuvo el valor real en el 96,8 % de los casos de 2025. Lo exigente son las cifras que cambiaron, y ahí
+depende del año:
+
+| Pronóstico | Todas las cifras | Solo las que cambiaron |
+|---|---:|---:|
+| 2023, a un año | 95,5 % | 90,7 % |
+| 2024, a un año | 94,6 % | **82,9 %** |
+| 2025, a un año | 96,8 % | 92,7 % |
+| 2025, a dos años | 93,9 % | 88,6 % |
+
+En 2024 el rango se quedó corto: uno de cada seis cambios cayó por fuera, cuando debía ser uno de cada diez. En Power BI estas
+cifras están en `v_metricas_modelo` y `v_cobertura_modelo`.
 
 **Cómo leerlo.** El 56 % de los rendimientos de 2025 es idéntico al anterior. Repetir la última cifra acierta por completo en
 esos casos y por eso gana en error medio. El modelo reduce cerca de un 11 % el error cuadrático, que pesa más los errores
@@ -48,6 +59,8 @@ debe presentarse así.
   - un año en que el área cae por debajo del 40 % del máximo de la serie y el rendimiento supera 2,5 veces el de sus años
     normales, como el arroz de Puerto Concordia entre 2022 y 2024.
 - Los umbrales salen solo de los años anteriores al que se pronostica.
+- La tabla de arriba tampoco cuenta esas cifras cuando aparecen en el año de prueba. Son 95 casos: con ellos, el error de 2025
+  sería 0,814 de MAE y 3,558 de RMSE para el modelo, y 0,795 y 3,922 para repetir la última cifra. La ventaja se mantiene.
 - Con datos marcados como sintéticos el entrenamiento se detiene.
 
 ## Variables
@@ -74,7 +87,9 @@ qué causa el rendimiento.
 3. **Valor central:** pérdida absoluta con todas las cifras. Se aplica el 70 % del cambio estimado (`ALPHA`).
 4. **Rango:** cuantiles 5 % y 95 % ajustados solo con las cifras que cambiaron, ensanchados según el error de los años de
    validación (predicción conforme). Con todas las cifras, la repetición parecía certeza y el rango cubría apenas el 85 %.
-5. **Escenarios:** al valor central se le suma el efecto que tuvo el índice ONI en los años de la EVA (ONI de +1 y de −1).
+   Cada año se calibra solo con errores que ya se conocían al emitir su pronóstico.
+5. **Escenarios:** al valor central y a su rango se les suma el efecto que tuvo el índice ONI en los años de la EVA (ONI de +1
+   y de −1).
 
 ### El Niño y La Niña casi no mueven el pronóstico
 

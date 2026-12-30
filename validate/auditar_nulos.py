@@ -108,6 +108,13 @@ def meses_con_huecos(engine) -> pd.DataFrame:
     return pd.DataFrame(salida, columns=["vista", "mes", "filas", "problema", "razon"])
 
 
+def periodos(engine) -> dict[str, str]:
+    """Primer y último mes de cada vista mensual: una descarga que se quedó atrás se nota aquí."""
+    with engine.connect() as conn:
+        return {v: "{} a {}".format(*conn.execute(text(f"SELECT to_char(MIN(make_date(anio, mes, 1)), 'YYYY-MM'),"
+                                                       f" to_char(MAX(make_date(anio, mes, 1)), 'YYYY-MM') FROM {v}")).one()) for v in MENSUALES}
+
+
 def repetidas(engine) -> dict[str, int]:
     """Vistas con más de una fila para la misma llave: un tablero las sumaría dos veces."""
     with engine.connect() as conn:
@@ -136,6 +143,10 @@ def main() -> int:
         print(f"  {f.relacion}.{f.columna}: {_miles(f.nulos)} · {f.razon}")
     errores += [f"{f.relacion}.{f.columna}: {_miles(f.inesperados)} nulos en {_miles(f.filas)} filas"
                 for f in df[df["inesperados"] > 0].itertuples()]
+
+    print("\nPeriodo de cada serie:")
+    for vista, periodo in periodos(engine).items():
+        print(f"  {vista}: {periodo}")
 
     print("\nMeses que la fuente no publicó completos:")
     for (vista, problema, razon), g in meses.groupby(["vista", "problema", "razon"]):

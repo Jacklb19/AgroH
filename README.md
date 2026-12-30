@@ -4,7 +4,7 @@
 
 Proyecto del equipo **SUMAK**, Universidad Cooperativa de Colombia, para la Huawei ICT Competition (Innovación).
 
-**[Ver la demo](https://agro-h2.vercel.app/)**
+**[Ver la demo](https://alpa-colombia.vercel.app)**
 
 ---
 
@@ -19,7 +19,7 @@ Proyecto del equipo **SUMAK**, Universidad Cooperativa de Colombia, para la Huaw
 | | |
 |---|---|
 | **Pronostica** | Rendimiento de 2026 y 2027 para 16.269 combinaciones de municipio y cultivo, con un rango del 90 % |
-| **Prioriza** | Marca «revisar» cuando ni el extremo alto del rango alcanza el último rendimiento conocido |
+| **Prioriza** | Ordena los pronósticos por la caída esperada y marca «revisar» cuando ni el extremo alto del rango alcanza el último rendimiento conocido. Es una regla exigente: hoy la cumplen 11 de 32.538 |
 | **Muestra la evidencia** | Versión del modelo, fecha de corte de los datos y cada fuente con su enlace |
 | **Reúne el contexto** | Lluvia y sequía mes a mes, aptitud del suelo, precios mayoristas e insumos de cada municipio |
 | **Responde preguntas** | Un asistente que consulta la base y no contesta lo que no está en ella |
