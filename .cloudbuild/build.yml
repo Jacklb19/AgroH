@@ -1,5 +1,6 @@
 # CodeArts Build: construye la imagen de la web y la publica en SWR con el commit como etiqueta.
 # Cambia los dos valores entre < >. Pasos en docs/alpa/despliegue.md
+# Prueba primero esta tarea sola: Alpine 3.25 pide Docker 20.10 y CodeArts usa 18.03 si no se elige otro.
 version: 2.0
 
 env:

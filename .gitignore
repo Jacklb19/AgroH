@@ -202,6 +202,9 @@ AgroIA_Informe_Diseno_Web.docx
 *.tfvars
 plan.bin
 
+# Clave SSH del despliegue: su sitio es ~/.ssh
+alpa_despliegue*
+
 # Estado del despliegue en el servidor
 infra/ecs/.version
 infra/ecs/.candado

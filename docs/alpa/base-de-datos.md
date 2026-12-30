@@ -66,7 +66,7 @@ python -m load.migrate --clave-rol alpa_carga   # lee ALPA_CARGA_PASSWORD
 
 ## Conexión cifrada
 
-`DB_SSL` acepta `disable`, `require`, `verify-ca` y `verify-full`. Sin definir usa `disable` en `localhost` y `require` en cualquier otro servidor. `require` cifra, pero no comprueba con quién habla: en RDS se usa `verify-full` con la CA del proveedor en `DB_SSL_CA`, y un certificado de otra autoridad se rechaza.
+`DB_SSL` acepta `disable`, `require`, `verify-ca` y `verify-full`. Sin definir usa `disable` en `localhost` y `require` en cualquier otro servidor. `require` cifra, pero no comprueba con quién habla: en RDS se usa `verify-ca` si te conectas por la IP privada o por un túnel, o `verify-full` si es por el dominio privado, siempre con la CA del proveedor en `DB_SSL_CA`. Los dos rechazan un certificado de otra autoridad.
 
 `bash infra/pruebas/tls.sh` lo comprueba con un PostgreSQL real, desde la web y desde el ETL: conecta con la CA correcta y rechaza otra CA o un nombre distinto al del certificado.
 
