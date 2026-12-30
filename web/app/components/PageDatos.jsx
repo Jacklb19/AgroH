@@ -1,10 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useState } from "react";
 import SerieChart from "./charts/SerieChart";
 import HBars from "./charts/HBars";
 import PreciosInsumos from "./PreciosInsumos";
 import { Icon } from "./icons";
-import { SectionHead, Source } from "./ui";
+import { anioPronostico, aniosDePrueba, balance, comparacion, enLista, lecturaEnso, numero, plural, sobreRepetidas } from "./lecturas";
+import { Panel, Tabs } from "./Tabs";
+import { Estado, SectionHead, Source } from "./ui";
+import useConsulta from "./useConsulta";
 import { fmtNum } from "@/lib/format";
 
 const BASE_PBI = "https://app.powerbi.com/view?r=eyJrIjoiYTU5ODY5MmMtNzVmNy00MTQ0LWFhODItZTg0ODIzNDI0MTk5IiwidCI6IjhkMzY4MzZlLTZiNzUtNGRlNi1iYWI5LTVmNGIxNzc1NDI3ZiIsImMiOjR9";
@@ -16,54 +20,94 @@ const TABS = [
     guia: ["Municipios, cultivos y registros cubiertos.", "Mapa por municipio y evolución del rendimiento.", "Filtra por año, departamento, municipio o cultivo."] },
   { id: "produccion", label: "Producción",         icon: Icon.wheat, pageName: "d1e8cfb98623cb22537b",
     guia: ["Producción total y área sembrada por año.", "Municipios y cultivos con mayor producción.", "Comparación entre regiones."] },
-  { id: "clima",      label: "Clima y alertas",    icon: Icon.cloudRain, pageName: "763fb90f5adea074007a",
+  { id: "clima",      label: "Clima",              icon: Icon.cloudRain, pageName: "763fb90f5adea074007a",
     guia: ["Lluvia y temperatura mensual por estación.", "Fase de El Niño / La Niña en cada periodo.", "Distribución territorial del clima."] },
 ];
 
 const pbiUrl = (t) => `${BASE_PBI}&pageName=${t.pageName}`;
-const pct = (v, d = 0) => `${fmtNum(v * 100, d)} %`;
 
 /* ── Calidad del modelo ──────────────────────────────────────────────── */
-function CalidadModelo({ modelo }) {
-  const m = modelo.metricas;
-  const ref = m.referencias;
-  const filas = [
-    { l: "Modelo Alpa",               mae: ref.modelo_mismas_filas.mae, rmse: ref.modelo_mismas_filas.rmse, main: true },
-    { l: "Repetir el año anterior",     mae: ref.anio_anterior.mae,       rmse: ref.anio_anterior.rmse },
-    { l: "Promedio histórico",          mae: ref.promedio_historico.mae,  rmse: ref.promedio_historico.rmse },
-  ];
-  const maxR = Math.max(...filas.map((f) => f.rmse));
+function CalidadModelo({ metricas }) {
+  const m = metricas?.modelo;
+  const anios = aniosDePrueba(metricas);
+  const [todas] = comparacion(metricas);
   return (
     <div className="card">
       <div className="card-head">
         <div>
-          <h3>¿Qué tan bien predice el modelo?</h3>
-          <div className="panel-sub">
-            Probado con 2022, 2023 y 2024 sin que el modelo hubiera visto esos años: {fmtNum(m.modelo.n, 0)} pronósticos comparados con lo que realmente pasó.
-          </div>
+          <h2>¿Qué tan bien predice el modelo?</h2>
+          {m && (
+            <p className="panel-sub">
+              Lo probamos con {anios.length ? `cosechas de ${enLista(anios)}` : "cosechas"} que no había visto:
+              {" "}{plural(m.n, "pronóstico comparado", "pronósticos comparados")} con lo que realmente pasó.
+            </p>
+          )}
         </div>
       </div>
       <div className="card-body">
-        <div className="kpi-row">
-          <div className="kpi"><div className="v">{fmtNum(m.modelo.r2, 2)}</div><div className="l">R²: explica el {fmtNum(m.modelo.r2 * 100, 0)} % de las diferencias de rendimiento</div></div>
-          <div className="kpi"><div className="v">{pct(m.modelo.error_relativo_mediano, 1)}</div><div className="l">Error típico (mediana) frente al valor real</div></div>
-          <div className="kpi"><div className="v">{pct(m.cobertura_rango_90)}</div><div className="l">Casos en que el valor real cayó dentro del rango probable</div></div>
-        </div>
-        <div className="compare-bars">
-          <div className="compare-head"><span>Frente a métodos simples</span><span>Error grande (RMSE, t/ha)</span></div>
-          {filas.map((f) => (
-            <div key={f.l} className={`cmp ${f.main ? "main" : ""}`}>
-              <span className="cmp-lbl">{f.l}</span>
-              <div className="cmp-track"><span style={{ width: `${(f.rmse / maxR) * 100}%` }} /></div>
-              <span className="cmp-val">{fmtNum(f.rmse, 2)}</span>
+        {!m && <p className="panel-empty">Esta versión del modelo no guardó sus métricas de prueba.</p>}
+        {m && (
+          <div className="kpi-row">
+            <div className="kpi"><div className="v">{numero(metricas.cobertura_rango_90 * 100)} %</div><div className="l">Casos en que el valor real cayó dentro del rango estimado</div></div>
+            <div className="kpi"><div className="v">{fmtNum(m.mae, 2)} <small>t/ha</small></div><div className="l">Error medio frente al valor real</div></div>
+            <div className="kpi"><div className="v">{fmtNum(m.r2, 2)}</div><div className="l">R²: explica el {fmtNum(m.r2 * 100, 0)} % de las diferencias de rendimiento</div></div>
+          </div>
+        )}
+        {todas && (
+          <>
+            <div className="compare-bars">
+              <div className="compare-head"><span>Frente a métodos simples</span><span>Error grande (RMSE, t/ha)</span></div>
+              {todas.filas.map((f) => (
+                <div key={f.metodo} className={`cmp ${f.propio ? "main" : ""}`}>
+                  <span className="cmp-lbl">{f.metodo}</span>
+                  <div className="cmp-track"><span style={{ width: `${(f.rmse / Math.max(...todas.filas.map((x) => x.rmse))) * 100}%` }} /></div>
+                  <span className="cmp-val">{fmtNum(f.rmse, 2)}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        <p className="panel-foot">
-          Muchos municipios reportan el mismo rendimiento varios años seguidos; por eso “repetir el año anterior” es difícil
-          de superar en el error típico ({fmtNum(ref.anio_anterior.mae, 2)} frente a {fmtNum(ref.modelo_mismas_filas.mae, 2)} t/ha del modelo).
-          El modelo reduce los errores grandes y además entrega un rango probable y escenarios.
-        </p>
+            <p className="panel-foot">
+              {balance(todas)} {sobreRepetidas(metricas)} <Link href="/metodologia#precision">Ver la comparación completa</Link>
+            </p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── El Niño / La Niña ───────────────────────────────────────────────── */
+/* Dónde cae el índice en una escala de −3 a +3; ±0,5 separa las fases. */
+function EscalaOni({ oni }) {
+  const izquierda = ((Math.max(-3, Math.min(3, oni)) + 3) / 6) * 100;
+  return (
+    <div className="oni" aria-hidden="true">
+      <div className="oni-barra"><i style={{ left: `${izquierda}%` }} /></div>
+      <div className="oni-zonas"><span>La Niña</span><span>Neutral</span><span>El Niño</span></div>
+    </div>
+  );
+}
+
+function Enso({ enso }) {
+  const e = lecturaEnso(enso);
+  return (
+    <div className="card">
+      <div className="card-head">
+        <div><h2>El Niño / La Niña</h2><p className="panel-sub">Índice oceánico ONI de la NOAA</p></div>
+      </div>
+      <div className="card-body">
+        {!e && <p className="panel-empty">No hay un dato del índice ONI cargado, así que no sabemos en qué fase está.</p>}
+        {e && (
+          <>
+            <div className={`enso-phase ${e.clase}`}>
+              {e.clase === "nina" ? <Icon.cloudRain size={22} /> : <Icon.sun size={22} />}
+              <div><strong>{e.nombre}</strong><span>ONI {fmtNum(e.oni, 2)} · {e.periodo}</span></div>
+            </div>
+            <p className="body-text">{e.texto}</p>
+            <EscalaOni oni={e.oni} />
+            {e.antiguo && <p className="panel-foot">Es el último dato cargado y ya tiene varios meses: la fase actual puede ser otra.</p>}
+            <p className="panel-foot">Se considera El Niño desde +0,5 y La Niña desde −0,5.</p>
+          </>
+        )}
       </div>
     </div>
   );
@@ -71,125 +115,103 @@ function CalidadModelo({ modelo }) {
 
 /* ── Explorar un cultivo ─────────────────────────────────────────────── */
 function ExplorarCultivo({ anio }) {
-  const [lista, setLista] = useState([]);
-  const [id, setId] = useState(null);
-  const [data, setData] = useState(null);
-
-  useEffect(() => {
-    fetch("/api/cultivo").then((r) => r.json()).then((l) => { if (Array.isArray(l) && l.length) { setLista(l); setId(l[0].id); } });
-  }, []);
-  useEffect(() => {
-    if (!id) return;
-    setData(null);
-    fetch(`/api/cultivo?id=${id}&anio=${anio}`).then((r) => r.json()).then(setData).catch(() => setData({ error: true }));
-  }, [id, anio]);
-
-  const nombre = lista.find((c) => c.id === id)?.nombre || "";
-  const c = data?.cambios;
-  const p = (v) => (c?.total ? Math.round((v / c.total) * 100) : 0);
+  const lista = useConsulta("/api/cultivo");
+  const [elegido, setElegido] = useState(null);
+  const cultivos = lista.datos ?? [];
+  const cultivo = cultivos.find((c) => c.id === elegido) ?? cultivos[0];
+  const detalle = useConsulta(cultivo && `/api/cultivo?id=${cultivo.id}&anio=${anio}`);
+  const nombre = cultivo?.nombre;
+  const { serie, top, cambios } = detalle.datos ?? {};
 
   return (
-    <div className="card" style={{ marginTop: 16 }}>
+    <div className="card">
       <div className="card-head column">
         <div>
-          <h3>Explora un cultivo</h3>
-          <div className="panel-sub">Rendimiento típico en Colombia (mediana de los municipios), cómo le fue al modelo y su pronóstico.</div>
+          <h2>Explora un cultivo</h2>
+          <p className="panel-sub">Rendimiento típico en Colombia (mediana de los municipios), qué habría predicho el modelo y su pronóstico.</p>
         </div>
-        <div className="chip-row" role="tablist" aria-label="Cultivo">
-          {lista.map((cu) => (
-            <button key={cu.id} role="tab" aria-selected={cu.id === id} className={`chip ${cu.id === id ? "active" : ""}`} onClick={() => setId(cu.id)}>
-              {cu.nombre}
-            </button>
-          ))}
-        </div>
+        {cultivo && (
+          <div className="chip-row" role="group" aria-label="Cultivo">
+            {cultivos.map((c) => (
+              <button key={c.id} type="button" aria-pressed={c === cultivo} className={`chip ${c === cultivo ? "active" : ""}`} onClick={() => setElegido(c.id)}>
+                {c.nombre}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="card-body">
-        {!data && <div className="panel-empty">Cargando {nombre.toLowerCase()}…</div>}
-        {data?.error && <div className="panel-empty">No fue posible cargar este cultivo.</div>}
-        {data?.serie && (
+        {!lista.datos && <Estado consulta={lista} cargando="Cargando cultivos…" fallo="No pudimos cargar los cultivos." />}
+        {lista.datos && !cultivo && <p className="panel-empty">Todavía no hay cultivos con pronóstico.</p>}
+        {cultivo && !detalle.datos && <Estado consulta={detalle} cargando={`Cargando ${nombre.toLowerCase()}…`} fallo="No pudimos cargar este cultivo." />}
+        {serie && (
           <div className="explore-grid fade-in">
             <div>
-              <div className="mini-title">{nombre}: rendimiento típico por año (t/ha)</div>
-              <SerieChart rows={data.serie} height={250} />
+              <h3 className="mini-title">{nombre}: rendimiento típico por año (t/ha)</h3>
+              <SerieChart titulo={`${nombre}, mediana de los municipios`} rows={serie} height={250} />
             </div>
-            <div className="explore-side">
-              <div className="mini-title">¿Qué se espera en {anio}?</div>
-              <div className="stack-bar big" role="img" aria-label={`Sube ${p(c.sube)}%, estable ${p(c.estable)}%, baja ${p(c.baja)}%`}>
-                <span className="sube" style={{ width: `${p(c.sube)}%` }} />
-                <span className="estable" style={{ width: `${p(c.estable)}%` }} />
-                <span className="baja" style={{ width: `${p(c.baja)}%` }} />
-              </div>
-              <div className="stack-legend">
-                <span><i className="sube" /> Sube <strong>{fmtNum(c.sube, 0)}</strong></span>
-                <span><i className="estable" /> Estable <strong>{fmtNum(c.estable, 0)}</strong></span>
-                <span><i className="baja" /> Baja <strong>{fmtNum(c.baja, 0)}</strong></span>
-              </div>
-              <p className="panel-foot" style={{ marginTop: 6 }}>Municipios según el cambio esperado frente a su último año registrado (±5 %).</p>
-              <div className="mini-title" style={{ marginTop: 18 }}>Mayor rendimiento esperado en {anio}</div>
-              <HBars items={data.top.map((t) => ({ l: t.municipio, v: t.rendimiento }))} />
-              <p className="panel-foot">Municipios con al menos 3 años de datos. Se excluyen cifras muy por encima de lo registrado para el cultivo, que suelen ser errores de reporte.</p>
+            <div>
+              <h3 className="mini-title">¿Qué se espera en {anio}?</h3>
+              {cambios.total > 0 ? (
+                <>
+                  <div className="stack-bar" aria-hidden="true">
+                    {["sube", "estable", "baja"].filter((k) => cambios[k] > 0).map((k) => <span key={k} className={k} style={{ flex: cambios[k] }} />)}
+                  </div>
+                  <div className="stack-legend">
+                    <span><i className="sube" /> Sube <strong>{fmtNum(cambios.sube, 0)}</strong></span>
+                    <span><i className="estable" /> Estable <strong>{fmtNum(cambios.estable, 0)}</strong></span>
+                    <span><i className="baja" /> Baja <strong>{fmtNum(cambios.baja, 0)}</strong></span>
+                  </div>
+                  <p className="panel-foot">Municipios según el cambio esperado frente a su último año registrado (±5 %).</p>
+                </>
+              ) : <p className="panel-foot">Ningún municipio tiene a la vez pronóstico y un año anterior con el cual compararlo.</p>}
+              <h3 className="mini-title spaced">Mayor rendimiento esperado en {anio} (t/ha)</h3>
+              {top.length > 0 ? (
+                <>
+                  <HBars items={top.map((t) => ({ l: t.municipio, v: t.rendimiento }))} />
+                  <p className="panel-foot">Municipios con al menos 3 años de datos. Se excluyen cifras muy por encima de lo registrado para el cultivo, que suelen ser errores de reporte.</p>
+                </>
+              ) : <p className="panel-foot">Ningún municipio tiene al menos 3 años de datos de este cultivo.</p>}
             </div>
           </div>
         )}
-        <Source>Encuesta de Evaluaciones Agropecuarias (EVA) · pronósticos Alpa</Source>
+        <Source>Evaluaciones Agropecuarias Municipales (EVA), UPRA · pronósticos de Alpa</Source>
       </div>
     </div>
   );
 }
 
 function Resumen() {
-  const [modelo, setModelo] = useState(null);
-  useEffect(() => {
-    fetch("/api/modelo").then((r) => r.json()).then(setModelo).catch(() => setModelo({ error: true }));
-  }, []);
-  if (!modelo) return <div className="panel-empty">Cargando datos…</div>;
-  if (modelo.error || !modelo.metricas) return <div className="notice-bar"><Icon.alert size={15} /> Los datos no están disponibles en este momento.</div>;
-  const anio = new Date().getFullYear();
-  const e = modelo.enso;
+  const modelo = useConsulta("/api/modelo");
+  if (!modelo.datos) return <Estado consulta={modelo} cargando="Cargando el resumen…" fallo="El resumen no está disponible." />;
+  const { sin_modelo, metricas, anios, enso } = modelo.datos;
+  if (sin_modelo) return <p className="panel-empty">Todavía no hay un modelo entrenado en la base de datos, así que no hay pronósticos que mostrar.</p>;
+  const anio = anioPronostico(anios);
   return (
     <div className="fade-in">
       <div className="panel-grid-2">
-        <CalidadModelo modelo={modelo} />
-        <div className="card enso-card">
-          <div className="card-head"><div><h3>El Niño / La Niña hoy</h3><div className="panel-sub">Índice oceánico ONI de la NOAA</div></div></div>
-          {e && (
-            <div className="card-body">
-              <div className={`enso-phase ${e.fase === "El Niño" ? "nino" : e.fase === "La Niña" ? "nina" : ""}`}>
-                <Icon.sun size={22} />
-                <div><strong>{e.fase === "Neutro" ? "Fase neutral" : e.fase}</strong><span>ONI {fmtNum(e.oni, 2)} · {e.nombre_mes?.toLowerCase()} de {e.anio}</span></div>
-              </div>
-              <p className="body-text" style={{ marginTop: 14 }}>
-                {e.fase === "Neutro"
-                  ? "Sin señal fuerte de El Niño ni de La Niña. Las lluvias tienden a seguir su patrón habitual de dos temporadas."
-                  : e.fase === "El Niño"
-                    ? "El Niño suele reducir las lluvias en las regiones Andina y Caribe."
-                    : "La Niña suele aumentar las lluvias en buena parte del país."}
-              </p>
-              <p className="panel-foot">El índice se considera El Niño por encima de +0,5 y La Niña por debajo de −0,5.</p>
-            </div>
-          )}
-        </div>
+        <CalidadModelo metricas={metricas} />
+        <Enso enso={enso} />
       </div>
-      <ExplorarCultivo anio={anio} />
+      {anio && <ExplorarCultivo anio={anio} />}
     </div>
   );
 }
 
 /* ── Tablero Power BI con guía de lectura ────────────────────────────── */
 function PowerBI({ tab }) {
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => { setLoaded(false); }, [tab.id]);
+  const [cargado, setCargado] = useState(false);
   return (
     <div className="pbi-layout fade-in">
       <aside className="pbi-guide">
-        <div className="pbi-guide-title"><Icon.compass size={15} /> Qué encontrarás</div>
+        <h2 className="pbi-guide-title"><Icon.compass size={15} /> Qué encontrarás</h2>
         <ul>{tab.guia.map((g) => <li key={g}>{g}</li>)}</ul>
         <p className="pbi-guide-tip">
           Pasa el cursor sobre los gráficos para ver el detalle y haz clic en un elemento para filtrar el resto del tablero.
         </p>
-        <p className="pbi-guide-tip warn">
-          Los tableros de Power BI se actualizan por separado. Si ves rendimientos muy altos, corresponden a la versión
-          anterior de los datos; las cifras corregidas están en la pestaña Resumen.
+        <p className="pbi-guide-tip">
+          Los tableros de Power BI se actualizan por separado: sus cifras pueden no coincidir con las de Resumen, que
+          salen de la base de datos de Alpa.
         </p>
         <a href={pbiUrl(tab)} target="_blank" rel="noopener noreferrer" className="btn-outline">
           <Icon.maximize /> Abrir en pantalla completa
@@ -197,38 +219,36 @@ function PowerBI({ tab }) {
       </aside>
       <div className="pbi-panel">
         <div className="pbi-frame-wrap">
-          {!loaded && (
-            <div className="pbi-loading"><div className="lupa spin"><Icon.refresh size={24} /></div>Cargando tablero de Power BI…</div>
+          {!cargado && (
+            <div className="pbi-loading" role="status"><div className="lupa spin"><Icon.refresh size={24} /></div>Cargando tablero de Power BI…</div>
           )}
-          <iframe key={tab.id} title={`Tablero Power BI: ${tab.label}`} src={pbiUrl(tab)} allowFullScreen
-            className="pbi-iframe" onLoad={() => setLoaded(true)} />
+          <iframe title={`Tablero de Power BI: ${tab.label}`} src={pbiUrl(tab)} allowFullScreen
+            className="pbi-iframe" onLoad={() => setCargado(true)} />
         </div>
       </div>
     </div>
   );
 }
 
+function Contenido({ tab }) {
+  if (tab.id === "resumen") return <Resumen />;
+  if (tab.id === "precios") return <PreciosInsumos />;
+  return <PowerBI tab={tab} />;
+}
+
 export default function PageDatos() {
-  const [tabId, setTabId] = useState("resumen");
-  const tab = TABS.find((t) => t.id === tabId);
+  const [activa, setActiva] = useState("resumen");
   return (
     <section className="section page-top">
       <div className="container">
-        <SectionHead eyebrow="Explorar datos" tone="blue" title="El agro colombiano en datos">
+        <SectionHead principal eyebrow="Explorar datos" tone="blue" title="El agro colombiano en datos">
           Empieza por el resumen: qué tan confiable es el modelo y qué se espera para cada cultivo. Luego revisa precios
           e insumos, o profundiza en los tableros interactivos.
         </SectionHead>
-        <div className="tabs" role="tablist" aria-label="Vistas de datos">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tabId === t.id}
-              className={`tab ${tabId === t.id ? "active" : ""}`} onClick={() => setTabId(t.id)}>
-              <t.icon size={15} /> {t.label}
-            </button>
-          ))}
-        </div>
-        {tabId === "resumen" && <Resumen />}
-        {tabId === "precios" && <PreciosInsumos />}
-        {tab.pageName && <PowerBI tab={tab} />}
+        <Tabs grupo="datos" etiqueta="Vistas de datos" opciones={TABS} activa={activa} onCambio={setActiva} />
+        {TABS.map((t) => (
+          <Panel key={t.id} grupo="datos" id={t.id} activa={activa}>{t.id === activa && <Contenido tab={t} />}</Panel>
+        ))}
       </div>
     </section>
   );

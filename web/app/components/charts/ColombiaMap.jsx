@@ -2,6 +2,13 @@
 
 const COLOR = { sube: "#1a7a4a", estable: "#5b7fa6", baja: "#d97706" };
 
+/* La tendencia también se distingue por la forma: triángulo hacia arriba, círculo o triángulo hacia abajo. */
+function Marca({ x, y, r, tendencia, children, ...trazo }) {
+  if (tendencia === "estable") return <circle cx={x} cy={y} r={r} {...trazo}>{children}</circle>;
+  const k = (tendencia === "sube" ? -1.2 : 1.2) * r;
+  return <path d={`M${x} ${y + k}L${x - 1.15 * r} ${y - k * 0.7}H${x + 1.15 * r}Z`} {...trazo}>{children}</path>;
+}
+
 /* Contorno simplificado de Colombia continental (lon, lat), sentido horario
    desde Sapzurro. Suficiente para ubicar municipios a esta escala. */
 const BORDE = [
@@ -28,12 +35,13 @@ const PATH = BORDE.map(([lon, lat], i) => {
   return `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
 }).join(" ") + " Z";
 
-export default function ColombiaMap({ puntos = [], height = 280 }) {
-  const pins = (Array.isArray(puntos) ? puntos : [])
+/* resumen: { sube, estable, baja, total }, para describir el mapa a quien no lo ve. */
+export default function ColombiaMap({ puntos, resumen, height }) {
+  const pins = puntos
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
     .map((p) => {
       const [x, y] = proj(p.lon, p.lat);
-      return { ...p, x, y, color: COLOR[p.tendencia] || "#6b7280" };
+      return { ...p, x, y };
     });
   const denso = pins.length > 200;
   /* Primero los estables para que los que cambian queden encima */
@@ -41,7 +49,7 @@ export default function ColombiaMap({ puntos = [], height = 280 }) {
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={height} style={{ display: "block" }}
-      role="img" aria-label={`Mapa de Colombia con ${pins.length} municipios según el cambio esperado en su rendimiento`}>
+      role="img" aria-label={`Mapa de Colombia con ${resumen.total} municipios: el rendimiento esperado sube en ${resumen.sube}, se mantiene en ${resumen.estable} y baja en ${resumen.baja}`}>
       <defs>
         <linearGradient id="colFill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#22a35f" stopOpacity="0.14" />
@@ -50,11 +58,11 @@ export default function ColombiaMap({ puntos = [], height = 280 }) {
       </defs>
       <path d={PATH} fill="url(#colFill)" stroke="#155436" strokeWidth="1.2" strokeOpacity="0.5" strokeLinejoin="round" />
       {pins.map((p, i) => (
-        <circle key={i} cx={p.x} cy={p.y} r={denso ? (p.tendencia === "estable" ? 1.9 : 3) : 3.6}
-          fill={p.color} fillOpacity={denso && p.tendencia === "estable" ? 0.55 : 0.95}
+        <Marca key={i} x={p.x} y={p.y} tendencia={p.tendencia} r={denso ? (p.tendencia === "estable" ? 1.9 : 3) : 4.2}
+          fill={COLOR[p.tendencia]} fillOpacity={denso && p.tendencia === "estable" ? 0.55 : 0.95}
           stroke={denso ? "none" : "white"} strokeWidth="1.2">
           <title>{`${p.municipio}, ${p.departamento}${p.cambio != null ? ` · cambio esperado ${p.cambio > 0 ? "+" : ""}${p.cambio} %` : ""}`}</title>
-        </circle>
+        </Marca>
       ))}
     </svg>
   );
