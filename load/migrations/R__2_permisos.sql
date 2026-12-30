@@ -1,6 +1,7 @@
 -- Roles de la aplicación (repetible: se vuelve a aplicar con cada migración nueva y cubre las tablas nuevas).
 --
---   alpa_web    solo lectura; escribe únicamente en la memoria y el contador del asistente (chat_*).
+--   alpa_web    solo lectura; escribe únicamente en el contador del asistente (chat_rate). No ve las conversaciones que
+--               guardaba la web anterior (chat_session, chat_message). Sus consultas se cancelan a los veinte segundos.
 --   alpa_carga  lee y escribe datos (dim_*, fact_*, pred_*, model_version, fuente_dato); no crea ni borra tablas.
 --
 -- También retira el acceso que Supabase da a los roles de su API pública (anon, authenticated): la web se
@@ -29,6 +30,13 @@ BEGIN
             END;
         END IF;
     END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_web') THEN
+        BEGIN
+            ALTER ROLE alpa_web SET statement_timeout = '20s';
+        EXCEPTION WHEN insufficient_privilege THEN
+            RAISE WARNING 'Sin permiso para limitar la duración de las consultas de alpa_web.';
+        END;
+    END IF;
 
     FOR obj IN
         SELECT c.relname AS nombre, c.relkind
@@ -39,9 +47,10 @@ BEGIN
     LOOP
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_web') THEN
             EXECUTE format('REVOKE ALL ON %I FROM alpa_web', obj.nombre);
-            EXECUTE format('GRANT SELECT ON %I TO alpa_web', obj.nombre);
-            IF obj.nombre = ANY (chats) THEN
-                EXECUTE format('GRANT INSERT, UPDATE, DELETE ON %I TO alpa_web', obj.nombre);
+            IF obj.nombre = 'chat_rate' THEN
+                EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO alpa_web', obj.nombre);
+            ELSIF obj.nombre <> ALL (chats) THEN
+                EXECUTE format('GRANT SELECT ON %I TO alpa_web', obj.nombre);
             END IF;
         END IF;
 
@@ -85,9 +94,11 @@ BEGIN
         WHERE s.relkind = 'S' AND s.relnamespace = current_schema()::regnamespace
           AND t.relname ~ '^(dim|fact|pred|chat)_|^model_version$'
     LOOP
-        rol := CASE WHEN obj.tabla = ANY (chats) THEN 'alpa_web' ELSE 'alpa_carga' END;
-        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rol) THEN
-            EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE %I TO %I', obj.secuencia, rol);
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_web') THEN
+            EXECUTE format('REVOKE ALL ON SEQUENCE %I FROM alpa_web', obj.secuencia);
+        END IF;
+        IF obj.tabla <> ALL (chats) AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_carga') THEN
+            EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE %I TO alpa_carga', obj.secuencia);
         END IF;
     END LOOP;
 

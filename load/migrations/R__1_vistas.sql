@@ -39,7 +39,8 @@ CREATE VIEW v_enso_mensual AS
 SELECT t.id_tiempo,
        COALESCE(o.fase_enso, 'Sin dato') AS fase_enso,
        o.indice_oni,
-       o.fecha AS mes_indice
+       o.fecha AS mes_indice,
+       t.fecha, t.anio, t.mes
 FROM dim_tiempo t
 LEFT JOIN LATERAL (
     SELECT f.fase_enso, f.indice_oni, tf.fecha
