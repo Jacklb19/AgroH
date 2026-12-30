@@ -1,12 +1,15 @@
 "use client";
 import Link from "next/link";
 import ColombiaMap from "./charts/ColombiaMap";
-import { ENTIDADES, PARA_QUIEN, PROBLEMA, PRUEBAS, VIDEO } from "./contenido";
+import LluviaEnso from "./charts/LluviaEnso";
+import { ENTIDADES, PARA_QUIEN, PROBLEMA, VIDEO } from "./contenido";
 import { Icon } from "./icons";
-import { anioPronostico } from "./lecturas";
+import { anioPronostico, lecturaLluvia } from "./lecturas";
 import { Estado, SectionHead } from "./ui";
 import useConsulta from "./useConsulta";
 import { fmtCompact } from "@/lib/format";
+import { CAMBIO_ESTABLE_PCT } from "@/lib/modelo";
+import lluvia from "@/public/lluvia_enso.json";
 
 const USOS = [
   {
@@ -62,7 +65,7 @@ function PronosticoMapa({ consulta, anio }) {
           </div>
           <p className="hero-panel-note">
             {pct("estable") >= 60
-              ? `En el ${pct("estable")} % de los municipios se espera un rendimiento similar al último registrado (±3 %).`
+              ? `En el ${pct("estable")} % de los municipios se espera un rendimiento similar al último registrado (±${CAMBIO_ESTABLE_PCT} %).`
               : `El rendimiento esperado sube en el ${pct("sube")} % de los municipios y baja en el ${pct("baja")} %, frente al último año registrado.`}
           </p>
         </>
@@ -97,6 +100,7 @@ export default function PageInicio() {
   const anio = anioPronostico(modelo.datos?.anios);
   const mapa = useConsulta(anio && `/api/mapa?anio=${anio}`);
   const [desde, hasta] = modelo.datos?.metricas?.anios_datos ?? [];
+  const { mayor, dudosas } = lecturaLluvia(lluvia);
 
   return (
     <>
@@ -185,28 +189,20 @@ export default function PageInicio() {
         </div>
       </section>
 
-      {/* ── Hallazgos ────────────────────────────────────────── */}
+      {/* ── Lluvia y El Niño ─────────────────────────────────── */}
       <section className="section">
-        <div className="container">
-          <div className="head-row">
-            <SectionHead eyebrow="Lo que dicen los datos" tone="blue" title="La lluvia cambia con El Niño, la época y la región">
-              Lo comprobamos con pruebas estadísticas. El valor p indica qué tan raro sería ver diferencias así si los
-              grupos fueran iguales: cuanto más cerca de cero, más sólida es la evidencia.
+        <div className="container lluvia-grid">
+          <div>
+            <SectionHead eyebrow="Lo que dicen los datos" tone="blue" title="Con El Niño llueve menos; con La Niña, más">
+              {mayor} {dudosas}
             </SectionHead>
-            <Link href="/metodologia#evidencia" className="link-arrow">Ver la evidencia completa <Icon.arrow className="arrow" /></Link>
+            <p className="body-text">
+              En los rendimientos que reportan los municipios ese efecto casi no se ve, y todavía hay pocos años para medirlo.
+              Por eso El Niño aparece como un escenario aparte y no dentro del pronóstico.
+            </p>
+            <Link href="/metodologia#evidencia" className="link-arrow">Ver cómo lo medimos <Icon.arrow className="arrow" /></Link>
           </div>
-          <div className="grid-3">
-            {PRUEBAS.map((t) => (
-              <article key={t.clave} className={`finding-card ${t.tono}`}>
-                <h3>{t.titulo}</h3>
-                <p>{t.hallazgo}</p>
-                <div className="finding-foot">
-                  <span className="sig-pill">p {t.p}</span>
-                  <span className="finding-src">{t.datos}</span>
-                </div>
-              </article>
-            ))}
-          </div>
+          <LluviaEnso />
         </div>
       </section>
 

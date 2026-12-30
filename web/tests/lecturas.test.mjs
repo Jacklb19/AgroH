@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  anioPronostico, aniosDePrueba, balance, comparacion, enLista, fechaDe, lecturaEnso, mesDe, numero, plural, sobreRepetidas,
+  anioPronostico, aniosDePrueba, balance, comparacion, enLista, fechaDe, lecturaEnso, lecturaLluvia, mesDe, numero, plural, sobreRepetidas,
 } from "../app/components/lecturas.js";
 import { antiguedad, revisionDe } from "../app/components/revision.js";
 
@@ -26,6 +26,20 @@ test("la fase de El Niño sale del dato y lleva su mes; sin dato no se afirma ni
   assert.equal(lecturaEnso({ anio: 2026, mes: 10, fase: "Neutro", oni: 0.1 }, HOY).nombre, "Fase neutral");
   assert.equal(lecturaEnso({ anio: 2025, mes: 12, fase: "La Niña", oni: -0.6 }, HOY).antiguo, true);
   for (const sinDato of [null, undefined, {}, { anio: 2026, mes: 10, fase: null }]) assert.equal(lecturaEnso(sinDato, HOY), null);
+});
+
+test("la lluvia por región dice dónde cambia más y qué no es concluyente", () => {
+  const region = (nombre, nino, nina, p) => ({ region: nombre, el_nino_pct: nino, la_nina_pct: nina, neutro_pct: 2, valor_p: p });
+  const datos = { desde: "2007-01", hasta: "2026-11", regiones: [region("Caribe", -18.8, 22.9, 0.013), region("Amazonía", -3.1, 1.8, 0.155)] };
+  assert.deepEqual(lecturaLluvia(datos), {
+    periodo: "enero de 2007 a noviembre de 2026",
+    mayor: "Donde más cambia es en la región Caribe: 18,8\u00a0% menos lluvia de lo normal con El Niño y 22,9\u00a0% más con La Niña.",
+    dudosas: "En la región Amazonía la diferencia no es concluyente.",
+  });
+  assert.equal(lecturaLluvia({ ...datos, regiones: datos.regiones.slice(0, 1) }).dudosas, "");
+  const publicado = JSON.parse(readFileSync(new URL("../public/lluvia_enso.json", import.meta.url), "utf8"));
+  assert.equal(publicado.regiones.length, 5);
+  assert.doesNotMatch(Object.values(lecturaLluvia(publicado)).join(" "), /NaN|undefined|Invalid/);
 });
 
 test("el año del pronóstico es el primero vigente o el último cargado", () => {
@@ -62,7 +76,7 @@ test("el balance no dice que el modelo gana cuando no gana", () => {
   assert.match(con(0.9, 2.1), /pero no en los errores grandes/);
   assert.match(con(1.1, 1.9), /no le gana a repetir la última cifra .* pero reduce los errores grandes/);
   assert.match(con(1.1, 2.1), /se equivoca igual o menos que el modelo/);
-  assert.match(sobreRepetidas({ cifras_repetidas: 0.56, validacion: "Año 2025" }), /^El 56 % de los rendimientos de 2025 es idéntico/);
+  assert.match(sobreRepetidas({ cifras_repetidas: 0.56, validacion: "Año 2025" }), /^El 56\s% de los rendimientos de 2025 es idéntico/);
   assert.match(sobreRepetidas({}), /^Muchos municipios/);
 });
 

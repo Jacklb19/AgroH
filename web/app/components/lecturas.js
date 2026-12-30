@@ -67,7 +67,7 @@ export function sobreRepetidas(metricas) {
   const parte = metricas?.cifras_repetidas;
   if (parte == null) return "Muchos municipios reportan el mismo rendimiento varios años seguidos, y ahí repetir acierta por completo.";
   const anios = aniosDePrueba(metricas);
-  return `El ${fmtNum(parte * 100, 0)} % de los rendimientos${anios.length ? ` de ${enLista(anios)}` : ""} es idéntico al anterior, y ahí repetir acierta por completo.`;
+  return `El ${fmtNum(parte * 100, 0)}\u00a0% de los rendimientos${anios.length ? ` de ${enLista(anios)}` : ""} es idéntico al anterior, y ahí repetir acierta por completo.`;
 }
 
 const FASES = {
@@ -82,4 +82,21 @@ export function lecturaEnso(enso, hoy = new Date()) {
   if (!fase) return null;
   const meses = (hoy.getFullYear() - enso.anio) * 12 + hoy.getMonth() + 1 - enso.mes;
   return { nombre: enso.fase, clase: "", ...fase, oni: enso.oni, periodo: mesDe(enso.anio, enso.mes), antiguo: meses > 4 };
+}
+
+/* Desde este valor p la diferencia entre El Niño y La Niña puede ser casualidad. */
+export const SIN_CONCLUIR = 0.05;
+
+const frenteANormal = (v) => `${numero(Math.abs(v))}\u00a0% ${v < 0 ? "menos" : "más"}`;
+
+/* Qué dice lluvia_enso.json: el periodo medido, la región donde más cambia la lluvia y las que no son concluyentes. */
+export function lecturaLluvia({ desde, hasta, regiones }) {
+  const cambio = (r) => Math.abs(r.la_nina_pct - r.el_nino_pct);
+  const mayor = regiones.reduce((a, r) => (cambio(r) > cambio(a) ? r : a));
+  const dudosas = regiones.filter((r) => r.valor_p >= SIN_CONCLUIR).map((r) => r.region);
+  return {
+    periodo: `${mesDe(...desde.split("-"))} a ${mesDe(...hasta.split("-"))}`,
+    mayor: `Donde más cambia es en la región ${mayor.region}: ${frenteANormal(mayor.el_nino_pct)} lluvia de lo normal con El Niño y ${frenteANormal(mayor.la_nina_pct)} con La Niña.`,
+    dudosas: dudosas.length ? `En ${dudosas.length === 1 ? "la región" : "las regiones"} ${enLista(dudosas)} la diferencia no es concluyente.` : "",
+  };
 }

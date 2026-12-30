@@ -180,7 +180,7 @@ test("si el modelo no gana en error medio, la página lo dice", { skip: omitir }
     const p = await abrir("datos", ruta, { respuestas });
     const leido = await texto(p, zona);
     assert.match(leido, /el modelo no le gana a repetir la última cifra \(0,76 frente a 0,74 t\/ha\), pero reduce los errores grandes/, ruta);
-    assert.match(leido, /El 56 % de los rendimientos de 2025 es idéntico al anterior/, ruta);
+    assert.match(leido, /El 56\s% de los rendimientos de 2025 es idéntico al anterior/, ruta);
     assert.match(leido, /96,8 %/, ruta);
     await revisar(p, ruta);
     await p.cerrar();

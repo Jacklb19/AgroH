@@ -1,11 +1,13 @@
 "use client";
-import { DOCS_URL, LIMITACIONES, PRUEBAS, REPO_URL, TRABAJO_FUTURO } from "./contenido";
+import LluviaEnso from "./charts/LluviaEnso";
+import { CITA, DOCS_URL, LIMITACIONES, REPO_URL, TRABAJO_FUTURO } from "./contenido";
 import { Icon } from "./icons";
-import { aniosDePrueba, balance, comparacion, enLista, fechaDe, numero, plural, sobreRepetidas } from "./lecturas";
+import { SIN_CONCLUIR, aniosDePrueba, balance, comparacion, enLista, fechaDe, lecturaLluvia, numero, plural, sobreRepetidas } from "./lecturas";
 import { Estado, SectionHead } from "./ui";
 import useConsulta from "./useConsulta";
 import { fmtCompact, fmtNum } from "@/lib/format";
 import { labelFeature } from "@/lib/labels";
+import lluvia from "@/public/lluvia_enso.json";
 
 /* Los años salen de las métricas del modelo; si faltan, el texto se lee igual sin ellos. */
 const proceso = ([desde, hasta], prueba) => [
@@ -35,29 +37,6 @@ const VARIABLES = [
   { icon: "sun",      t: "El Niño / La Niña",      d: "No entra en el pronóstico central: se suma aparte el efecto que tuvo en las cosechas registradas." },
   { icon: "trend",    t: "Escala de producción",   d: "Área cosechada del último año registrado." },
 ];
-
-function AnovaCard({ prueba: { tono, titulo, pregunta, imagen, explicacion, datos, p, resultado } }) {
-  return (
-    <article className={`anova-card ${tono}`}>
-      <header>
-        <h3>{titulo}</h3>
-        <p className="anova-q">{pregunta}</p>
-      </header>
-      <div className="anova-img">
-        <img src={`/images/${imagen}`} alt={`Diagrama de cajas de la lluvia por grupo. ${explicacion}`} loading="lazy" />
-      </div>
-      <div className="anova-body">
-        <p>{explicacion}</p>
-        <div className="anova-src">Datos: {datos}</div>
-        <dl className="stats-grid">
-          <dt>Valor p</dt><dd>{p}</dd>
-          <dt>Estadístico F</dt><dd>{fmtNum(resultado.F, 2)}</dd>
-          <dt>Grupos comparados</dt><dd>{resultado.Grupos}</dd>
-        </dl>
-      </div>
-    </article>
-  );
-}
 
 function Precision({ consulta }) {
   if (!consulta.datos) return <Estado consulta={consulta} cargando="Cargando métricas del modelo…" fallo="Las métricas no están disponibles." />;
@@ -133,6 +112,7 @@ export default function PageMetodologia() {
   const fuentes = [...(catalogo.datos ?? [])].sort((a, b) => (b.filas > 0) - (a.filas > 0));
   const cargadas = fuentes.filter((f) => f.filas > 0).length;
   const reportes = calidad.datos?.reportes ?? [];
+  const { periodo, mayor, dudosas } = lecturaLluvia(lluvia);
 
   return (
     <>
@@ -203,21 +183,33 @@ export default function PageMetodologia() {
         </div>
       </section>
 
-      {/* ── Evidencia ────────────────────────────────────────── */}
+      {/* ── Lluvia y El Niño ─────────────────────────────────── */}
       <section id="evidencia" className="section">
         <div className="container">
-          <SectionHead eyebrow="Evidencia estadística" title="Lo que comprobamos antes de predecir">
-            Usamos pruebas ANOVA para comparar la lluvia entre grupos. El valor p indica qué tan raro sería ver diferencias
-            así si los grupos fueran iguales: cuanto más cerca de cero, más sólida es la evidencia.
+          <SectionHead eyebrow="Evidencia" tone="blue" title="Cuánto cambia la lluvia con El Niño y La Niña">
+            {mayor} {dudosas}
           </SectionHead>
-          <div className="anova-grid">
-            {PRUEBAS.map((p) => <AnovaCard key={p.clave} prueba={p} />)}
+          <div className="lluvia-grid">
+            <div>
+              <h3 className="sub-title">Cómo lo medimos</h3>
+              <p className="body-text">
+                Sumamos la lluvia de los municipios de cada región en los meses de cada fase, de {periodo}, y la comparamos con la
+                normal de esos mismos meses.
+              </p>
+              <h3 className="sub-title spaced">Qué indica el valor p</h3>
+              <p className="body-text">
+                Qué tan seguido saldría una diferencia así entre El Niño y La Niña si las fases hubieran ocurrido en otras fechas.
+                Por debajo de {fmtNum(SIN_CONCLUIR, 2)} es difícil que sea casualidad. La cuenta respeta que un episodio dura muchos
+                meses y que a los municipios vecinos les llueve parecido.
+              </p>
+              <h3 className="sub-title spaced">Qué pasa con las cosechas</h3>
+              <p className="body-text">
+                En los rendimientos reportados el efecto casi no se ve. Hay pocos años de cosechas y muchas cifras se repiten, así
+                que El Niño y La Niña solo aparecen como escenarios.
+              </p>
+            </div>
+            <LluviaEnso />
           </div>
-          <p className="fine-print">
-            Protocolo: prueba de Levene para comparar varianzas, ANOVA de una vía y prueba post-hoc de Tukey para identificar
-            qué grupos difieren. Solo se publican las pruebas hechas con datos observados. Código en{" "}
-            <code>validate/anova_tests.py</code>.
-          </p>
         </div>
       </section>
 
@@ -255,6 +247,10 @@ export default function PageMetodologia() {
               </div>
             </div>
           )}
+          <p className="fine-print">
+            El clima de cada municipio es una estimación en su cabecera: la lluvia combina satélite y estaciones, y la temperatura
+            ajusta por altitud las estaciones cercanas del IDEAM. Ningún dato es simulado. Cómo citar las fuentes: {CITA}
+          </p>
         </div>
       </section>
 
@@ -311,7 +307,7 @@ export default function PageMetodologia() {
             <div className="audience-card">
               <span className="icon-chip"><Icon.database size={18} /></span>
               <h3>Solo datos públicos</h3>
-              <p>No depende de datos privados ni de licencias: cualquier entidad puede replicarlo o extenderlo.</p>
+              <p>No depende de datos privados. Cualquier entidad puede replicarlo si cita las fuentes y respeta sus licencias.</p>
             </div>
             <div className="audience-card">
               <span className="icon-chip"><Icon.layers size={18} /></span>
@@ -327,7 +323,7 @@ export default function PageMetodologia() {
                 <div>
                   <h3>Arquitectura</h3>
                   <ul>
-                    <li>Pipeline ETL en Python: extracción Socrata/GeoServer, limpieza y carga (<code>run_pipeline.py</code>).</li>
+                    <li>Pipeline ETL en Python: extracción de datos.gov.co, DANE, NOAA, CHIRPS y NASA, limpieza y carga (<code>run_pipeline.py</code>).</li>
                     <li>PostgreSQL con esquema estrella: dimensiones de municipio, cultivo y tiempo; hechos de producción, clima, ENSO, suelo y precios.</li>
                     <li>Pronóstico: <code>models/train_pronostico.py</code> → XGBoost sobre el cambio logarítmico frente al último rendimiento (pérdida absoluta{metricas?.alpha != null && `, atenuación ${numero(metricas.alpha)}`}), validado con años que no vio y con un rango del 90 %.</li>
                     <li>Resultados en <code>pred_pronostico</code> (backtest y pronósticos por escenario) y métricas en <code>model_version</code>.</li>
@@ -342,10 +338,10 @@ export default function PageMetodologia() {
                     <li><a href="/api/openapi" target="_blank" rel="noopener noreferrer"><Icon.code size={14} /> API pública (OpenAPI 3.1)</a></li>
                   </ul>
                   <h3 className="spaced">Reproducir</h3>
-                  <pre className="code-block">{`python run_pipeline.py --mode all --once
-python -m models.train_pronostico --write
-python -m validate.anova_tests --verbose
-cd web && npm install && npm run dev`}</pre>
+                  <pre className="code-block">{`python -m load.migrate
+python run_pipeline.py --once
+python -m validate.lluvia_enso
+cd web && npm ci && npm run dev`}</pre>
                 </div>
               </div>
 

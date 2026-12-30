@@ -1,6 +1,5 @@
 /* Textos editoriales de la web. No llevan años, conteos ni métricas: esos salen de la API (ver lecturas.js) o de
-   anova_data.json. */
-import anova from "@/public/anova_data.json";
+   lluvia_enso.json. */
 
 export const REPO_URL = "https://github.com/Jacklb19/AgroH";
 export const DOCS_URL = `${REPO_URL}/tree/main/docs`;
@@ -27,39 +26,6 @@ export const PROBLEMA = [
     texto: "Los modelos predictivos existen en artículos académicos, pero no en herramientas que un productor, un asesor técnico o una alcaldía puedan usar para decidir qué y cuándo sembrar.",
   },
 ];
-
-/* Pruebas ANOVA que tienen resultado en anova_data.json; `clave` busca la fila en su columna "Prueba". Solo entran las
-   calculadas con datos observados. */
-export const PRUEBAS = [
-  {
-    clave: "ENSO", tono: "blue", imagen: "anova_precipitacion_enso.png", fuente: "IDEAM", unidad: "registros",
-    titulo: "El Niño y La Niña cambian cuánto llueve",
-    hallazgo: "Durante La Niña llueve bastante más que durante El Niño.",
-    pregunta: "¿Llueve diferente según el estado del clima global?",
-    explicacion: "Comparamos la lluvia mensual en tres fases: El Niño (Pacífico más caliente), La Niña (más frío) y años neutros. Que cambie la lluvia no dice todavía cuánto cambia la cosecha: eso aún no se puede medir bien.",
-  },
-  {
-    clave: "Trimestre", tono: "green", imagen: "anova_precipitacion_trimestre.png", fuente: "IDEAM", unidad: "registros",
-    titulo: "Colombia tiene dos temporadas de lluvia",
-    hallazgo: "Abril–junio y octubre–diciembre son los trimestres más lluviosos.",
-    pregunta: "¿Hay meses con más lluvia que otros?",
-    explicacion: "El país tiene un régimen bimodal: dos épocas húmedas al año. Conocer este patrón ayuda a programar siembra y cosecha.",
-  },
-  {
-    clave: "NASA", tono: "violet", imagen: "anova_precipitacion_nasa_municipios.png", fuente: "NASA POWER", unidad: "registros diarios",
-    titulo: "Cada región vive un clima distinto",
-    hallazgo: "En Villavicencio llueve más que en Ibagué y Pasto, y los datos de la NASA lo confirman.",
-    pregunta: "¿Llueve igual en Ibagué, Pasto y Villavicencio?",
-    explicacion: "Con estimaciones de la NASA (MERRA-2), independientes de las estaciones del IDEAM, comparamos la lluvia diaria de 2024 en tres ciudades. Villavicencio, en los Llanos, supera a Ibagué y Pasto.",
-  },
-]
-  .map((p) => ({ ...p, resultado: anova.pruebas.find((r) => r.Prueba.includes(p.clave)) }))
-  .filter((p) => p.resultado)
-  .map((p) => ({
-    ...p,
-    datos: `${p.fuente} · ${Number(p.resultado["N total"]).toLocaleString("es-CO")} ${p.unidad}`,
-    p: Number(p.resultado["p-valor"]) < 0.001 ? "< 0,001" : `= ${p.resultado["p-valor"].replace(".", ",")}`,
-  }));
 
 export const PARA_QUIEN = [
   {
@@ -89,11 +55,15 @@ export const LIMITACIONES = [
   },
   {
     titulo: "Cifras repetidas en la fuente",
-    texto: "Muchos municipios reportan el mismo rendimiento varios años seguidos. No se puede distinguir un año estable de un dato copiado, y ahí repetir la última cifra acierta más que el modelo.",
+    texto: "Muchos municipios reportan el mismo rendimiento varios años seguidos. No se puede distinguir un año estable de un dato copiado, y ahí basta con repetir la última cifra para acertar.",
   },
   {
     titulo: "Clima habitual, no el de la temporada",
-    texto: "El modelo usa la lluvia y la temperatura normales de cada municipio. No sabe cómo será el clima de los próximos meses.",
+    texto: "El modelo usa la lluvia y la temperatura normales de cada municipio, estimadas con satélite y estaciones cercanas. No sabe cómo será el clima de los próximos meses.",
+  },
+  {
+    titulo: "Mapas de suelo con alcance limitado",
+    texto: "Algunos mapas de la UPRA evalúan una sola variedad o sistema de cultivo. El de arroz, por ejemplo, es de secano mecanizado y no describe el arroz con riego.",
   },
   {
     titulo: "Eventos extremos puntuales",
@@ -112,3 +82,6 @@ export const TRABAJO_FUTURO = [
   "Actualizar los tableros de Power BI con la misma base que usa esta página.",
   "Avisar por WhatsApp o SMS a los productores antes de cada temporada.",
 ];
+
+/* Cómo piden que se las cite quienes publican los datos (docs/fuentes_datos.md). */
+export const CITA = "DANE, dane.gov.co · UPRA e IDEAM, datos.gov.co (CC BY-SA 4.0) · NOAA Climate Prediction Center · CHIRPS v3.0, Climate Hazards Center, UC Santa Bárbara (CC BY 4.0) · Proyecto POWER del Langley Research Center de la NASA · Copernicus DEM © ESA · Clima de hoy: Open-Meteo (CC BY 4.0).";
