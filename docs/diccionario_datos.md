@@ -269,9 +269,11 @@ Es la tabla que alimenta la ficha municipal.
 
 ---
 
-## Tablas del Asistente IA (Memoria Conversacional)
+## Tablas del Asistente IA
 
 ---
+
+La web ya no escribe en `chat_session` ni en `chat_message`: guardaba preguntas que nada leía. Las tablas siguen por compatibilidad con la versión anterior, y lo que tengan se borra a mano cuando el equipo lo decida. `chat_rate` sí se usa, para el límite diario.
 
 ### `chat_session`
 
@@ -303,7 +305,7 @@ Es la tabla que alimenta la ficha municipal.
 |---------|------|:----:|-------------|
 | `clave` | TEXT (PK) | No | `global` o el hash con sal de la IP (la IP no se guarda) |
 | `dia` | DATE (PK) | No | Día del conteo |
-| `n` | INT | No | Mensajes enviados |
+| `n` | INT | No | Mensajes contados; `global` no incluye los rechazados por el límite de un visitante |
 
 ---
 
@@ -331,7 +333,7 @@ Una fila por fuente, con lo que se sabe de su última carga. De aquí salen `/ap
 | `fecha_descarga` | DATE | No | Cuándo se descargó |
 | `filas_origen` | BIGINT | Sí | Filas descargadas |
 | `sha256` | CHAR(64) | Sí | Huella del archivo, para repetir la carga con los mismos datos |
-| `es_sintetico` | BOOLEAN | No | `TRUE` si no son datos reales |
+| `es_sintetico` | BOOLEAN | No | `TRUE` si no son datos reales; la API no los publica ni los cuenta |
 | `calidad` | JSONB | Sí | `{completitud_pct: {columna: %}, duplicados: n}` |
 
 ---

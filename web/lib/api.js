@@ -42,10 +42,24 @@ export function ruta(nombre, manejador, { cache = SIN_CACHE } = {}) {
   };
 }
 
+/* Texto del cuerpo. Deja de leer en cuanto supera el máximo, para que un envío enorme no ocupe memoria. */
+async function leerTexto(request, maximo) {
+  const comprobar = (bytes) => {
+    if (bytes > maximo) throw new ErrorEntrada("El cuerpo de la petición es demasiado grande.", 413);
+  };
+  comprobar(Number(request.headers.get("content-length")));
+  const partes = [];
+  let bytes = 0;
+  for await (const parte of request.body ?? []) {
+    comprobar(bytes += parte.length);
+    partes.push(parte);
+  }
+  return new TextDecoder().decode(Buffer.concat(partes));
+}
+
 /* Cuerpo JSON de la petición; debe ser un objeto. */
 export async function leerJson(request, { maximo = 100_000 } = {}) {
-  const texto = await request.text();
-  if (texto.length > maximo) throw new ErrorEntrada("El cuerpo de la petición es demasiado grande.", 413);
+  const texto = await leerTexto(request, maximo);
   let datos;
   try {
     datos = JSON.parse(texto);
@@ -77,14 +91,6 @@ export function entero(valor, nombre, { min = 1, max = 2_147_483_647 } = {}) {
 }
 
 export const anioDe = (valor, nombre = "anio") => entero(valor, nombre, { min: ANIO_MIN, max: ANIO_MAX });
-
-/* Control numérico opcional dentro de un rango; ausente vale 0. */
-export function decimal(valor, nombre, min, max) {
-  if (valor === undefined || valor === null || valor === "") return 0;
-  const n = Number(valor);
-  if (typeof valor === "boolean" || !(n >= min && n <= max)) throw new ErrorEntrada(`${nombre} debe ser un número entre ${min} y ${max}.`);
-  return n;
-}
 
 /* Redondea sin convertir un dato ausente en cero. */
 export const redondear = (v, decimales = 2) => (v == null || !Number.isFinite(Number(v)) ? null : +Number(v).toFixed(decimales));

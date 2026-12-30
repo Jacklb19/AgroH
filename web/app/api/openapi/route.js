@@ -1,33 +1,46 @@
-/* Descripción OpenAPI de la API pública. El acuerdo del piloto se explica en docs/alpa/contrato-api.md. */
+/* Descripción OpenAPI de la API pública. El acuerdo del piloto se explica en docs/alpa/contrato-api.md.
+   Las pruebas comparan cada respuesta real con estos esquemas: un campo sin describir o de otro tipo las hace fallar. */
 
-const texto  = { type: "string" };
-const entero = { type: "integer" };
-const numero = { type: "number" };
-const nulo   = (tipo) => ({ ...tipo, type: [tipo.type, "null"] });
-const lista  = (items) => ({ type: "array", items });
-const objeto = (properties, required) => ({ type: "object", properties, ...(required && { required }) });
-const ref    = (nombre) => ({ $ref: `#/components/schemas/${nombre}` });
-const json   = (schema) => ({ "application/json": { schema } });
+const texto    = { type: "string" };
+const entero   = { type: "integer" };
+const numero   = { type: "number" };
+const booleano = { type: "boolean" };
+const cierto   = { type: "boolean", const: true };
+const falso    = { type: "boolean", const: false };
+const nulo     = (tipo) => ({ ...tipo, type: [tipo.type, "null"] });
+const lista    = (items) => ({ type: "array", items });
+const uno      = (...opciones) => ({ oneOf: opciones });
+const oNulo    = (esquema) => uno(esquema, { type: "null" });
+const ref      = (nombre) => ({ $ref: `#/components/schemas/${nombre}` });
+const json     = (schema) => ({ "application/json": { schema } });
+
+/* Objeto con todos sus campos obligatorios, salvo los que se nombren como opcionales. */
+const objeto = (properties, opcionales = []) =>
+  ({ type: "object", properties, required: Object.keys(properties).filter((c) => !opcionales.includes(c)) });
 
 const DIVIPOLA = { ...texto, pattern: "^\\d{5}$", example: "73268", description: "Código DIVIPOLA de cinco dígitos, como texto" };
 const ANIO     = { ...entero, minimum: 2000, maximum: 2100, example: 2027 };
+const FECHA    = { ...texto, format: "date" };
+const DE_BD    = { ...cierto, description: "La respuesta salió de la base de datos" };
 
 const q = (name, description, schema = texto, required = false) => ({ name, in: "query", required, description, schema });
 const cuerpo = (schema) => ({ required: true, content: json(schema) });
 
-/* Respuestas comunes. `entrada` marca las rutas que validan parámetros. */
-const respuestas = (descripcion, { schema, entrada = false } = {}) => ({
-  "200": { description: descripcion, ...(schema && { content: json(schema) }) },
-  ...(entrada && { "400": { description: "Entrada inválida: el mensaje dice qué corregir", content: json(ref("Error")) } }),
-  "503": { description: "PostgreSQL no disponible", content: json(ref("Error")) },
-});
+const con = (description, schema) => ({ description, content: json(schema) });
+const ERROR = {
+  "400": con("Entrada inválida: el mensaje dice qué corregir", ref("Error")),
+  "413": con("El cuerpo de la petición es demasiado grande", ref("Error")),
+  "500": con("Fallo interno", ref("Error")),
+  "503": con("PostgreSQL no disponible", ref("Error")),
+};
+const errores = (...codigos) => Object.fromEntries([...codigos, "500", "503"].map((c) => [c, ERROR[c]]));
 
 const SPEC = {
   openapi: "3.1.0",
   info: {
     title:       "API de Alpa",
     description: "Pronósticos de rendimiento por municipio y cultivo a partir de datos abiertos de Colombia, con su rango, la evidencia que los respalda y la prioridad de revisión. Toda cifra sale de la base de datos; si no hay dato, la respuesta lo dice.",
-    version:     "3.0.0",
+    version:     "4.0.0",
   },
   servers: [{ url: "/api", description: "Servidor actual" }],
   tags: [
@@ -38,116 +51,214 @@ const SPEC = {
   ],
   paths: {
     "/health": { get: { tags: ["Sistema"], summary: "Estado de la web y de PostgreSQL", responses: {
-      "200": { description: "Todo responde", content: json(objeto({ ok: { type: "boolean" }, version: { ...texto, description: "Commit desplegado" } })) },
-      "503": { description: "PostgreSQL no disponible: { ok: false, version }" },
+      "200": con("Todo responde", objeto({ ok: cierto, version: { ...texto, description: "Commit desplegado" } })),
+      "500": ERROR["500"],
+      "503": con("PostgreSQL no disponible", objeto({ ok: falso, version: texto })),
     } } },
-    "/modelo": { get: { tags: ["Sistema"], summary: "Versión activa del modelo: métricas, procedencia, años con pronóstico y fase de El Niño / La Niña", responses: respuestas("Versión activa, o sin_modelo: true si no hay ninguna") } },
-    "/resumen": { get: { tags: ["Datos"], summary: "Cobertura: municipios, cultivos, combinaciones y años de producción", responses: respuestas("Cifras de cobertura") } },
-    "/municipios": { get: { tags: ["Datos"], summary: "Municipios con pronóstico", responses: respuestas("Lista ordenada por nombre", {
-      schema: lista(objeto({ id: DIVIPOLA, nombre: texto, departamento: texto })),
-    }) } },
+    "/modelo": { get: {
+      tags: ["Sistema"], summary: "Versión activa del modelo: métricas, procedencia, años con pronóstico y fase de El Niño / La Niña",
+      responses: { "200": con("Versión activa, o sin_modelo: true si no hay ninguna", uno(ref("Modelo"), ref("SinModelo"))), ...errores() },
+    } },
+    "/resumen": { get: { tags: ["Datos"], summary: "Cobertura: municipios, cultivos, combinaciones y años de producción", responses: {
+      "200": con("Cifras de cobertura", objeto({
+        fromDB: DE_BD, municipios: entero, cultivos: entero, combinaciones: entero,
+        anio_desde: nulo(entero), anio_hasta: nulo(entero), registros: entero,
+      })),
+      ...errores(),
+    } } },
+    "/municipios": { get: { tags: ["Datos"], summary: "Municipios con pronóstico", responses: {
+      "200": con("Lista ordenada por nombre", lista(objeto({ id: DIVIPOLA, nombre: texto, departamento: texto }))), ...errores(),
+    } } },
     "/cultivos": { get: {
       tags: ["Datos"], summary: "Cultivos con pronóstico; con muni, solo los de ese municipio",
       parameters: [q("muni", "Municipio", DIVIPOLA)],
-      responses: respuestas("Lista ordenada por nombre", {
-        entrada: true, schema: lista(objeto({ id: entero, nombre: texto, ciclo: nulo(texto) })),
-      }),
+      responses: { "200": con("Lista ordenada por nombre", lista(ref("Cultivo"))), ...errores("400") },
     } },
     "/prediccion": { post: {
       tags: ["Pronóstico"], summary: "Pronóstico de un municipio, cultivo y año, con rango, escenarios, historia, evidencia y prioridad de revisión",
-      requestBody: cuerpo(objeto({ id_municipio: DIVIPOLA, id_cultivo: entero, anio: ANIO }, ["id_municipio", "id_cultivo", "anio"])),
-      responses: respuestas("Pronóstico, o sin_datos: true si la combinación es válida y no tiene cobertura", {
-        entrada: true, schema: { oneOf: [ref("Prediccion"), ref("SinDatos")] },
-      }),
+      requestBody: cuerpo(objeto({ id_municipio: DIVIPOLA, id_cultivo: entero, anio: ANIO })),
+      responses: {
+        "200": con("Pronóstico, o sin_datos: true si no hay para esa combinación", uno(ref("Prediccion"), ref("SinDatos"))),
+        ...errores("400", "413"),
+      },
     } },
     "/comparativo": { get: {
       tags: ["Pronóstico"], summary: "El mismo cultivo en los municipios del departamento",
       parameters: [q("muni", "Municipio", DIVIPOLA, true), q("cultivo", "id_cultivo", entero, true), q("anio", "Año", ANIO, true)],
-      responses: respuestas("{ departamento, total, posicion, filas[] }", { entrada: true }),
+      responses: {
+        "200": con("Los seis de mayor rendimiento y siempre el municipio consultado", objeto({
+          fromDB: DE_BD, departamento: nulo(texto), total: entero, posicion: nulo(entero),
+          filas: lista(objeto({ id: DIVIPOLA, municipio: texto, rendimiento: numero, cambio_pct: nulo(numero), actual: booleano })),
+        })),
+        ...errores("400"),
+      },
     } },
     "/cultivo": { get: {
       tags: ["Pronóstico"], summary: "Sin id, los cultivos principales; con id, la serie nacional, los mejores municipios y los cambios",
       parameters: [q("id", "id_cultivo", entero), q("anio", "Año del pronóstico", ANIO)],
-      responses: respuestas("{ serie[], top[], cambios }", { entrada: true }),
+      responses: {
+        "200": con("Lista de cultivos o detalle de uno", uno(
+          lista(objeto({ id: entero, nombre: texto, municipios: entero })),
+          objeto({
+            fromDB: DE_BD, anio: ANIO,
+            serie: lista(objeto({
+              anio: entero, real: nulo(numero), municipios: entero, backtest: nulo(numero), pronostico: nulo(numero), low: nulo(numero), high: nulo(numero),
+            }, ["real", "municipios", "backtest", "pronostico", "low", "high"])),
+            top: lista(objeto({ municipio: texto, rendimiento: numero })),
+            cambios: objeto({ sube: entero, baja: entero, estable: { ...entero, description: "Cambio de hasta 5 %" }, total: entero }),
+          }),
+        )),
+        ...errores("400"),
+      },
     } },
     "/mapa": { get: {
       tags: ["Pronóstico"], summary: "Cambio esperado por municipio frente a su último año registrado",
       parameters: [q("anio", "Año del pronóstico", ANIO)],
-      responses: respuestas("{ puntos[], resumen }", { entrada: true }),
+      responses: {
+        "200": con("Un punto por municipio", objeto({
+          fromDB: DE_BD, anio: ANIO,
+          puntos: lista(objeto({
+            municipio: texto, departamento: texto, lat: numero, lon: numero, cambio: { ...numero, description: "Mediana de sus cultivos, en %" },
+            cultivos: entero, tendencia: { ...texto, enum: ["sube", "estable", "baja"], description: "estable: cambio de hasta 3 %" },
+          })),
+          resumen: objeto({ sube: entero, estable: entero, baja: entero, total: entero }),
+        })),
+        ...errores("400"),
+      },
     } },
     "/recomendacion": { post: {
       tags: ["Pronóstico"], summary: "Orientaciones: ventana de siembra, aptitud del suelo (UPRA) y fase de El Niño / La Niña (NOAA)",
-      requestBody: cuerpo(objeto({ id_municipio: DIVIPOLA, id_cultivo: entero, semestre: { ...texto, enum: ["A", "B"] } }, ["id_municipio", "id_cultivo"])),
-      responses: respuestas("{ recomendaciones[] }", { entrada: true }),
-    } },
-    "/simular": { post: {
-      tags: ["Pronóstico"], summary: "Ajuste orientativo con reglas fijas sobre un pronóstico de partida; no es un resultado del modelo",
-      requestBody: cuerpo(objeto({
-        baseline: { ...numero, exclusiveMinimum: 0, description: "Pronóstico de partida en t/ha" },
-        lluvia_pct: numero, temp_delta_c: numero, fertilizante_pct: numero,
-        enso: { ...texto, enum: ["Neutral", "El Niño", "La Niña"] },
-      }, ["baseline"])),
+      requestBody: cuerpo(objeto({ id_municipio: DIVIPOLA, id_cultivo: entero, semestre: { ...texto, enum: ["A", "B"], default: "A" } }, ["semestre"])),
       responses: {
-        "200": { description: "{ baseline, proyectado, delta_t_ha, contribuciones[] }" },
-        "400": { description: "Entrada inválida", content: json(ref("Error")) },
+        "200": con("Orientaciones, o sin_datos: true si el cultivo no existe", uno(
+          objeto({
+            fromDB: DE_BD, cultivo: texto, aptitud: nulo(texto), enso: nulo(texto),
+            recomendaciones: lista(objeto({
+              tipo: { ...texto, enum: ["calendario", "suelo", "clima"] }, alerta: booleano, titulo: texto, detalle: texto, fuente: texto,
+            }, ["alerta"])),
+          }),
+          objeto({ fromDB: DE_BD, sin_datos: cierto, recomendaciones: { ...lista({}), maxItems: 0 } }),
+        )),
+        ...errores("400", "413"),
       },
     } },
-    "/economia": { get: { tags: ["Datos"], summary: "Índice de precios de insumos (IPIA) y precios mayoristas (SIPSA)", responses: respuestas("{ indice[], insumos[], mayoristas }") } },
-    "/catalogo": { get: { tags: ["Datos"], summary: "Fuentes abiertas, registros cargados y fecha de la última carga", responses: respuestas("[{ id, titulo, entidad, uri, tabla, filas, periodo, licencia, fecha_disponible, fecha_descarga }]") } },
-    "/calidad": { get: { tags: ["Datos"], summary: "Completitud y duplicados de la última extracción de cada fuente", responses: respuestas("{ reportes[] }") } },
+    "/economia": { get: { tags: ["Datos"], summary: "Índice de precios de insumos (IPIA) y precios mayoristas (SIPSA)", responses: {
+      "200": con("Índice por mes, último valor de cada insumo y precios mayoristas del último mes", objeto({
+        fromDB: DE_BD,
+        indice: lista(objeto({ periodo: texto, anio: entero, mes: entero, fertilizantes: nulo(numero), agroquimicos: nulo(numero) })),
+        insumos: lista(objeto({
+          clave: texto, nombre: texto, grupo: texto, actual: numero, cambio_12m: nulo(numero), desde_maximo: nulo(numero), fecha: FECHA,
+        })),
+        mayoristas: objeto({
+          periodo: nulo(texto), ciudades: lista(texto),
+          productos: lista(objeto({ producto: texto, cultivo: { ...nulo(texto), description: "Cultivo de la EVA al que corresponde" }, promedio: nulo(numero), minimo: nulo(numero), maximo: nulo(numero), centrales: entero })),
+        }),
+      })),
+      ...errores(),
+    } } },
+    "/catalogo": { get: { tags: ["Datos"], summary: "Fuentes abiertas, sus filas y la fecha desde la que estaban disponibles", responses: {
+      "200": con("Fuentes registradas por el ETL y, para el resto, una lista fija. También responde con PostgreSQL caído, con filas en null", lista(objeto({
+        id: texto, titulo: texto, entidad: texto, uri: texto, estrategico: booleano,
+        filas: { ...nulo(entero), description: "Sin contar datos sintéticos; null si no se sabe" },
+        periodo: nulo(texto), fecha_disponible: nulo(FECHA),
+      }))),
+      "500": ERROR["500"],
+    } } },
+    "/calidad": { get: { tags: ["Datos"], summary: "Completitud y duplicados de la última extracción de cada fuente", responses: {
+      "200": con("Un reporte por fuente", objeto({
+        mensaje: { ...texto, description: "Solo si aún no hay reportes" },
+        reportes: lista(objeto({
+          fuente: texto, uri: texto, filas: nulo(entero), columnas: entero, completitud_media: nulo(numero), duplicados: nulo(entero), extraido_at: FECHA,
+        })),
+      }, ["mensaje"])),
+      ...errores(),
+    } } },
     "/clima/actual": { get: {
-      tags: ["Datos"], summary: "Clima de hoy y pronóstico a tres días en el municipio (Open-Meteo)",
+      tags: ["Datos"], summary: "Clima de hoy en el municipio (Open-Meteo)",
       parameters: [q("id", "Municipio", DIVIPOLA, true)],
       responses: {
-        ...respuestas("{ actual, pronostico_3d[] }", { entrada: true }),
-        "404": { description: "Municipio sin coordenadas", content: json(ref("Error")) },
-        "502": { description: "Open-Meteo no respondió", content: json(ref("Error")) },
+        "200": con("Clima en el centro del municipio", objeto({
+          municipio: texto, departamento: texto, fuente: texto,
+          actual: objeto({ temperatura_c: numero, humedad_pct: numero, precipitacion_mm: numero, viento_kmh: numero, es_de_dia: booleano }),
+        }, ["actual"])),
+        ...errores("400"),
+        "404": con("Municipio sin coordenadas", ref("Error")),
+        "502": con("Open-Meteo no respondió", ref("Error")),
       },
     } },
     "/chat": { post: {
-      tags: ["Asistente"], summary: "Pregunta al asistente; responde con los datos de la base",
+      tags: ["Asistente"], summary: "Pregunta al asistente; responde con los datos de la base y no guarda la conversación",
       requestBody: cuerpo(objeto({
-        messages: { ...lista(objeto({ role: { ...texto, enum: ["user", "assistant"] }, content: { ...texto, maxLength: 2000 } }, ["role", "content"])), description: "Conversación; el último mensaje es del usuario" },
-        sessionId: { ...texto, format: "uuid", description: "Opcional: guarda la conversación" },
-      }, ["messages"])),
+        messages: {
+          ...lista(objeto({ role: { ...texto, enum: ["user", "assistant"] }, content: texto })),
+          description: "Conversación completa; el último mensaje es del usuario y tiene hasta 2000 caracteres",
+        },
+      })),
       responses: {
-        "200": { description: "Respuesta", content: json(objeto({ reply: texto, sessionId: nulo(texto) })) },
-        "400": { description: "Conversación inválida", content: json(ref("Error")) },
-        "429": { description: "Límite diario alcanzado o servicio ocupado", content: json(ref("Error")) },
-        "502": { description: "El modelo de lenguaje no respondió", content: json(ref("Error")) },
-        "503": { description: "Base de datos o asistente no disponible", content: json(ref("Error")) },
+        "200": con("Respuesta", objeto({ reply: texto, fuera_de_tema: { ...cierto, description: "La pregunta no es del tema y no se consultó" } }, ["fuera_de_tema"])),
+        ...errores("400", "413"),
+        "429": con("Límite diario alcanzado o servicio ocupado", objeto({ error: texto, reply: texto, ocupado: cierto }, ["reply", "ocupado"])),
+        "502": con("El modelo de lenguaje no respondió", ref("Error")),
+        "503": con("Base de datos o asistente no disponible", ref("Error")),
       },
     } },
   },
   components: { schemas: {
-    Error: objeto({ error: texto, request_id: { ...texto, description: "Para buscar el fallo en los registros del servidor" } }, ["error"]),
-    Escenario: objeto({ escenario: { ...texto, enum: ["Neutral", "El Niño", "La Niña"] }, yhat: numero, low: numero, high: numero }),
+    Error: objeto({
+      error: texto, fromDB: { ...falso, description: "Solo si falló la base de datos" },
+      request_id: { ...texto, description: "Para buscar el fallo en los registros del servidor" },
+    }, ["fromDB", "request_id"]),
+    Cultivo: objeto({ id: entero, nombre: texto, ciclo: nulo(texto) }),
+    Municipio: objeto({ id: DIVIPOLA, nombre: texto, departamento: texto }),
+    Fuente: objeto({ nombre: nulo(texto), fecha_disponible: nulo(FECHA), referencia: nulo(texto) }),
+    Modelo: objeto({
+      fromDB: DE_BD,
+      version: objeto({ id: entero, fecha: { ...texto, format: "date-time" }, fecha_corte: nulo(FECHA), fuentes: lista(ref("Fuente")) }),
+      metricas: { type: ["object", "null"], description: "Lo que midió el entrenamiento: errores del modelo y de los métodos simples, cobertura del rango e importancia de las variables", additionalProperties: true },
+      anios: lista(objeto({ anio: entero, escenarios: lista(texto) })),
+      enso: oNulo(objeto({ anio: entero, mes: entero, nombre_mes: texto, fase: nulo(texto), oni: nulo(numero) })),
+      modelo_alertas: oNulo(objeto({ exactitud: nulo(numero), recall_alto: nulo(numero) })),
+    }),
+    SinModelo: objeto({ fromDB: DE_BD, sin_modelo: cierto, error: texto }),
+    Escenario: objeto({ escenario: { ...texto, enum: ["Neutral", "El Niño", "La Niña"] }, yhat: numero, low: nulo(numero), high: nulo(numero) }),
     Evidencia: objeto({
       version_modelo: nulo(entero),
-      fecha_corte: { ...nulo(texto), format: "date", description: "Fecha de la información más reciente usada; no es el año pronosticado" },
+      fecha_corte: { ...nulo(FECHA), description: "Fecha de la información más reciente usada; no es el año pronosticado" },
       unidad: { ...texto, const: "t/ha" },
-      fuentes: lista(objeto({ nombre: nulo(texto), fecha_disponible: { ...nulo(texto), format: "date" }, referencia: nulo(texto) })),
+      fuentes: lista(ref("Fuente")),
     }),
     PrioridadRevision: objeto({
       nivel: { ...texto, enum: ["revisar", "monitorear", "sin_evidencia"] },
       motivo: texto,
-      referencia_t_ha: { ...nulo(numero), description: "Último rendimiento observado disponible en la fecha de corte" },
-      referencia_anio: nulo(entero),
+      referencia_t_ha: { ...nulo(numero), description: "Último rendimiento observado que el modelo aceptó y que ya se conocía en la fecha de corte" },
+      referencia_anio: { ...nulo(entero), description: "Año de esa referencia; puede ser de varios años atrás" },
     }),
     Prediccion: objeto({
-      municipio: objeto({ id: DIVIPOLA, nombre: texto, departamento: texto }),
-      cultivo: objeto({ id: entero, nombre: texto, ciclo: nulo(texto) }),
+      fromDB: DE_BD,
+      municipio: ref("Municipio"),
+      cultivo: ref("Cultivo"),
       anio: ANIO,
       yhat: { ...numero, description: "Rendimiento esperado en t/ha (escenario neutral)" },
-      low: { ...numero, description: "Límite inferior del rango del 90 %" },
-      high: { ...numero, description: "Límite superior del rango del 90 %" },
+      low: { ...nulo(numero), description: "Límite inferior del rango del 90 %" },
+      high: { ...nulo(numero), description: "Límite superior del rango del 90 %" },
       escenarios: lista(ref("Escenario")),
+      shap: { ...lista(objeto({ feature: texto, shap: numero })), description: "Variables que más pesaron en este pronóstico, en t/ha" },
       historia: lista(objeto({ anio: entero, real: nulo(numero), backtest: nulo(numero) })),
-      ultimo_real: { oneOf: [objeto({ anio: entero, valor: numero }), { type: "null" }] },
+      ultimo_real: { ...oNulo(objeto({ anio: entero, valor: numero })), description: "Último rendimiento publicado en la EVA, aunque el modelo lo haya descartado" },
+      variabilidad: {
+        ...oNulo(objeto({ nivel: { ...texto, enum: ["BAJO", "MEDIO", "ALTO"] }, cv: numero, anios: entero })),
+        description: "Coeficiente de variación del rendimiento, en %; null con menos de tres años",
+      },
+      precision_cultivo: {
+        ...oNulo(objeto({ error_relativo: nulo(numero), cobertura: nulo(numero), n: entero })),
+        description: "Error mediano y cobertura del rango en los años de prueba del cultivo, en %; null con menos de veinte casos",
+      },
       evidencia: ref("Evidencia"),
       prioridad_revision: ref("PrioridadRevision"),
     }),
-    SinDatos: objeto({ sin_datos: { type: "boolean", const: true }, motivo: texto }),
+    SinDatos: objeto({
+      fromDB: DE_BD, municipio: ref("Municipio"), cultivo: ref("Cultivo"), anio: ANIO, sin_datos: cierto, motivo: texto,
+    }, ["municipio", "cultivo", "anio"]),
   } },
 };
 

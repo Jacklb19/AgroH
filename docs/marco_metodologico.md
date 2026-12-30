@@ -226,7 +226,7 @@ Todos los resultados del proyecto obtuvieron **★★★ (p < 0.001)**.
 1. **Inicio**: KPIs clave (municipios en alerta, cultivos analizados), mapa SVG de riesgo territorial y resumen de alertas ENSO activas.
 2. **Dashboards**: Gráficos interactivos de producción, clima y precios con filtros por municipio, cultivo y año.
 3. **Predicción**: Formulario inteligente que llama al modelo y retorna el rendimiento predicho con intervalos de confianza y explicación SHAP.
-4. **Asistente IA**: Chat con memoria de sesión que responde preguntas en lenguaje natural sobre clima, cultivos y precios.
+4. **Asistente IA**: Chat que responde preguntas en lenguaje natural sobre clima, cultivos y precios.
 5. **Metodología**: Documentación del pipeline, métricas del modelo, boxplots ANOVA y análisis estadístico interactivo.
 6. **Impacto**: Alcance territorial: municipios cubiertos, cultivos analizados y productores potenciales beneficiados.
 

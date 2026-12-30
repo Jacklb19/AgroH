@@ -3,20 +3,19 @@ import { fuentesCargadas } from "@/lib/fuentes";
 
 /* Calidad de la última extracción de cada fuente, tal como la guardó el ETL. */
 export const GET = ruta("calidad", async () => {
-  const fuentes = (await fuentesCargadas()).filter((f) => f.calidad);
+  const fuentes = (await fuentesCargadas()).filter((f) => f.calidad && !f.es_sintetico);
   return {
-    ...(fuentes.length === 0 && { mensaje: "Aún no hay reportes de calidad. Ejecuta el pipeline de extracción." }),
+    ...(fuentes.length === 0 && { mensaje: "Aún no hay reportes de calidad: los guarda la próxima carga de datos." }),
     reportes: fuentes.map((f) => {
-      const completitud = Object.entries(f.calidad.completitud_pct || {}).map(([col, v]) => ({ col, completitud: Number(v) }));
+      const completitud = Object.values(f.calidad.completitud_pct || {}).map(Number);
       return {
         fuente:            f.id_fuente,
         uri:               f.referencia,
         filas:             f.filas_origen,
         columnas:          completitud.length,
-        completitud_media: redondear(completitud.reduce((suma, c) => suma + c.completitud, 0) / completitud.length, 1),
+        completitud_media: redondear(completitud.reduce((suma, c) => suma + c, 0) / completitud.length, 1),
         duplicados:        f.calidad.duplicados ?? null,
         extraido_at:       f.fecha_descarga,
-        columnas_bajas:    completitud.filter((c) => c.completitud < 80),
       };
     }),
   };

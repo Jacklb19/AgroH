@@ -51,7 +51,7 @@
 │  │ model_version (métricas JSONB) │     │ v_dashboard_agro               │  │
 │  │ pred_rendimiento + shap_top    │     │ v_monitor_climatico            │  │
 │  │ pred_alerta_climatica          │     │ v_predicciones_modelo          │  │
-│  │ chat_session / chat_message    │     │ v_alertas_climaticas           │  │
+│  │ chat_rate (límite diario)      │     │ v_alertas_climaticas           │  │
 │  └────────────────────────────────┘     └────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────────┘
                           │                          │
@@ -78,9 +78,9 @@
 │  │  Inicio  │ │Dashboard │ │Predicción│ │Asistente │ │Metodolog.│         │
 │  │          │ │          │ │          │ │    IA    │ │+ ANOVA   │         │
 │  │ Mapa SVG │ │ Gráficas │ │Formulario│ │   Chat   │ │Boxplots  │         │
-│  │ KPIs     │ │ Clima    │ │ XGBoost  │ │  con     │ │Estadíst. │         │
-│  │ Alertas  │ │ Producción│ │ SHAP    │ │ memoria  │ │          │         │
-│  │  ENSO    │ │ Precios  │ │ explain  │ │ sesión   │ │          │         │
+│  │ KPIs     │ │ Clima    │ │ XGBoost  │ │ con datos│ │Estadíst. │         │
+│  │ Alertas  │ │ Producción│ │ SHAP    │ │ de la    │ │          │         │
+│  │  ENSO    │ │ Precios  │ │ explain  │ │ base     │ │          │         │
 │  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └──────────┘         │
 │                                                                             │
 │                    Despliegue: Vercel (CI/CD automático)                    │
@@ -251,8 +251,8 @@ Usuario ──[Abre la app]──▶ Next.js (Vercel)
                               │                 └── v_dashboard_agro
                               │                 └── v_monitor_climatico
                               │
-                              └──[/asistente]──▶ OpenAI API
-                                                └── Contexto: chat_session/message
+                              └──[/asistente]──▶ Claude o Groq
+                                                └── Consultas de solo lectura a PostgreSQL
 
 run_pipeline.py (nocturno/manual)
     │

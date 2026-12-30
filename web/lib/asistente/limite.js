@@ -10,30 +10,41 @@ import { consultar } from "../db.js";
 const SAL = process.env.CHAT_HASH_SALT || randomBytes(16).toString("hex");
 const HOY = "(NOW() AT TIME ZONE 'America/Bogota')::date";
 
-const maximo = (variable, defecto) => Number(process.env[variable]) || defecto;
-
-/* x-real-ip lo escribe el proxy (Vercel o el de la ECS). x-forwarded-for puede traer valores del cliente. */
-function visitante(request) {
-  const ip = request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0] || "desconocida";
-  return `ip:${createHmac("sha256", SAL).update(ip.trim()).digest("hex").slice(0, 24)}`;
+/* Un 0 vale: cierra el asistente. Vacío o mal escrito, se usa el valor por defecto. */
+export function maximo(variable, defecto) {
+  const texto = process.env[variable]?.trim() ?? "";
+  return /^\d+$/.test(texto) ? Number(texto) : defecto;
 }
 
-/* Cuenta el mensaje y devuelve null si se permite, o el motivo por el que no. */
+/* Solo se confía en x-real-ip, que escriben Vercel y el proxy de la ECS reemplazando lo que mande el cliente.
+   x-forwarded-for no sirve: el cliente puede añadirle valores. Sin proxy, todos comparten un mismo contador. */
+function visitante(request) {
+  const ip = request.headers.get("x-real-ip")?.trim() || "desconocida";
+  return `ip:${createHmac("sha256", SAL).update(ip).digest("hex").slice(0, 24)}`;
+}
+
+/* Cuenta el mensaje y devuelve null si se permite, o el motivo por el que no. Los que pasan del límite por visitante
+   no gastan el cupo de los demás. */
 export async function motivoDeLimite(request) {
+  const porVisitante = maximo("CHAT_LIMIT_IP_DIA", 20);
+  const porDia = maximo("CHAT_LIMIT_GLOBAL_DIA", 500);
+  if (!porVisitante || !porDia) return "El asistente está cerrado en este momento.";
+
   const [{ propio, total }] = await consultar(`
-    WITH sumado AS (
-      INSERT INTO chat_rate (clave, dia, n) VALUES ($1, ${HOY}, 1), ('global', ${HOY}, 1)
-      ON CONFLICT (clave, dia) DO UPDATE SET n = chat_rate.n + 1
-      RETURNING clave, n
+    WITH mio AS (
+      INSERT INTO chat_rate (clave, dia, n) VALUES ($1, ${HOY}, 1)
+      ON CONFLICT (clave, dia) DO UPDATE SET n = chat_rate.n + 1 RETURNING n
+    ), todos AS (
+      INSERT INTO chat_rate (clave, dia, n) SELECT 'global', ${HOY}, 1 FROM mio WHERE n <= $2
+      ON CONFLICT (clave, dia) DO UPDATE SET n = chat_rate.n + 1 RETURNING n
     ), limpieza AS (
       DELETE FROM chat_rate WHERE dia < ${HOY} - 7
     )
-    SELECT MAX(n) FILTER (WHERE clave = $1) AS propio, MAX(n) FILTER (WHERE clave = 'global') AS total FROM sumado
-  `, [visitante(request)], { reintentar: false });
+    SELECT mio.n AS propio, todos.n AS total FROM mio LEFT JOIN todos ON TRUE
+  `, [visitante(request), porVisitante], { reintentar: false });
 
-  const porVisitante = maximo("CHAT_LIMIT_IP_DIA", 20);
   if (propio > porVisitante) {
     return `Llegaste al límite de ${porVisitante} mensajes por día. Vuelve mañana o consulta los datos en las demás páginas.`;
   }
-  return total > maximo("CHAT_LIMIT_GLOBAL_DIA", 500) ? "El asistente alcanzó su cupo diario. Inténtalo de nuevo mañana." : null;
+  return total > porDia ? "El asistente alcanzó su cupo diario. Inténtalo de nuevo mañana." : null;
 }

@@ -72,7 +72,7 @@ python -m load.migrate --clave-rol alpa_carga   # lee ALPA_CARGA_PASSWORD
 
 ## Datos de prueba
 
-`python -m load.semilla_prueba` carga cuatro municipios del Tolima y dos homónimos con cifras **sintéticas**, para desarrollar sin descargar las fuentes. Solo funciona en un servidor local y en una base sin datos. Los casos que cubre están en [Contrato de la API](contrato-api.md#ejemplos).
+`python -m load.semilla_prueba` carga cuatro municipios del Tolima y seis con nombres que se confunden, con cifras **sintéticas**, para desarrollar sin descargar las fuentes. Solo funciona en un servidor local y en una base sin datos. Los casos que cubre están en [Contrato de la API](contrato-api.md#ejemplos).
 
 ## Pruebas
 

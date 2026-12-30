@@ -60,8 +60,8 @@ def test_el_manifiesto_guarda_procedencia_y_calidad(sembrada, monkeypatch):
     assert (f["filas_origen"], f["es_sintetico"], len(f["sha256"])) == (3, False, 64)
     assert f["calidad"] == {"completitud_pct": {"mes": 100.0, "valor": 66.67}, "duplicados": 1}
     assert procedencia(sembrada, ["ONI"])[0]["nombre"] == f["nombre"]
-    with pytest.raises(ValueError, match="uejq-wxrr"):       # la de la semilla es sintética: no respalda un modelo
-        procedencia(sembrada, ["ONI", "uejq-wxrr"])
+    with pytest.raises(ValueError, match="relleno"):         # una fuente sintética no respalda un modelo
+        procedencia(sembrada, ["ONI", "relleno"])
 
 
 def test_un_paso_que_falla_no_detiene_a_los_demas(sembrada, monkeypatch):
@@ -93,6 +93,6 @@ def test_los_tableros_no_tienen_huecos_inesperados(sembrada):
 
 def test_la_auditoria_detecta_un_hueco(sembrada):
     with sembrada.begin() as conn:
-        conn.execute(text("UPDATE dim_estacion_ideam SET altitud_msnm = NULL"))
+        conn.execute(text("UPDATE dim_estacion_ideam SET altitud_msnm = NULL WHERE id_estacion = 'SINT-01'"))
     r = auditar(sembrada).set_index(["relacion", "columna"])
     assert r.loc[("dim_estacion_ideam", "altitud_msnm"), "inesperados"] == 1

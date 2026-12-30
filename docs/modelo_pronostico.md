@@ -12,7 +12,7 @@ El rendimiento (toneladas por hectárea cosechada) de un cultivo en un municipio
 - **Limpieza:**
   - rendimientos a más de 3,5 desviaciones robustas (MAD, en escala logarítmica) del resto del cultivo y valores mayores a 500 t/ha;
   - errores de reporte de área: años en que el área cosechada cae por debajo del 40 % del máximo de esa combinación y el rendimiento supera 2,5 veces el de sus años normales (p. ej. arroz en Puerto Concordia 2022-2024: 37 t/ha).
-- **Rankings en la web:** los listados de "mayor rendimiento" excluyen pronósticos por encima del percentil 95 de lo registrado para el cultivo.
+- **Rankings en la web:** los listados de "mayor rendimiento" excluyen pronósticos por encima del doble del percentil 90 de lo registrado para el cultivo.
 
 ## Variables (solo información conocida antes de la cosecha)
 
