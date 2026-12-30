@@ -80,7 +80,7 @@ La prioridad ordena qué revisar primero. No es una alerta agronómica ni una re
 
 ## Otras rutas
 
-**`GET /api/modelo`** trae `anio_oficial`, el último año con cifras de la EVA, y `anio_proximo`, el primero con pronóstico después de ese. Es el año que muestran todas las páginas y el que usan `/api/mapa` y `/api/cultivo` si no se pide otro.
+**`GET /api/modelo`** trae `anio_oficial`, el último año con cifras de la EVA, y `anio_proximo`, el primero con pronóstico después de ese. Es el año con el que abren Inicio, Explorar datos y Predicción, y el que usan `/api/mapa`, `/api/cultivo` y el asistente si no se pide otro. «Qué revisar primero» abre con todos los años.
 
 **`POST /api/recomendacion`** con `{ id_municipio, id_cultivo }` → aptitud del suelo y cuánto ha llovido en la región del municipio con la fase actual de El Niño o La Niña. La región se asigna por departamento completo. Donde la diferencia no es concluyente, lo dice. Ya no trae calendario de siembra: no tenía una fuente comprobable.
 
