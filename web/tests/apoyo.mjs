@@ -10,7 +10,8 @@ export const RAIZ_WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 const escuchar = (servidor) => new Promise((listo) => servidor.listen(0, "127.0.0.1", () => listo(servidor.address().port)));
 
 /* Imita la API de un proveedor de modelos: responde con cada elemento de `guion`, en orden (el último se repite), y
-   guarda lo recibido. Un elemento es el cuerpo de una respuesta 200 o { estado, cabeceras, cuerpo }. */
+   guarda lo recibido. Un elemento es el cuerpo de una respuesta 200, { estado, cabeceras, cuerpo o texto } o
+   { silencio: true } para no contestar. */
 export async function proveedorFalso(guion) {
   const recibidas = [];
   const servidor = http.createServer(async (req, res) => {
@@ -18,8 +19,9 @@ export async function proveedorFalso(guion) {
     for await (const parte of req) texto += parte;
     recibidas.push({ ruta: req.url, cabeceras: req.headers, cuerpo: JSON.parse(texto || "null") });
     const siguiente = guion.length > 1 ? guion.shift() : guion[0];
-    const { estado, cabeceras, cuerpo } = siguiente.estado ? siguiente : { estado: 200, cuerpo: siguiente };
-    res.writeHead(estado, { "content-type": "application/json", ...cabeceras }).end(JSON.stringify(cuerpo));
+    if (siguiente.silencio) return;
+    const { estado, cabeceras, cuerpo, texto: crudo } = siguiente.estado ? siguiente : { estado: 200, cuerpo: siguiente };
+    res.writeHead(estado, { "content-type": "application/json", ...cabeceras }).end(crudo ?? JSON.stringify(cuerpo));
   });
   const url = `http://127.0.0.1:${await escuchar(servidor)}`;
   return {

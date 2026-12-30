@@ -45,7 +45,7 @@ Dilo con claridad y en lenguaje sencillo, por ejemplo "No tengo datos de ese cul
 
 /* Pedidos evidentemente ajenos al agro (código, juegos, tareas): se responden sin llamar al modelo. Solo actúa si el
    mensaje no menciona nada del agro, para no bloquear preguntas como "el código DIVIPOLA de Ibagué". */
-const TEMA_AGRO = /(cultiv|siembr|sembr|cosech|rendimient|hectare|t\/ha|municipi|departament|clima|lluvi|temperatur|nino|nina|enso|sequia|suelo|aptitud|fertiliz|insumo|precio|agro|agric|campo|finca|productor|produccion|arroz|maiz|papa\b|cafe|cacao|platano|yuca|frijol|cana\b|aguacate|tomate|pronostic|prediccion|alpa\b|divipola|ideam|dane|upra|sipsa|colombia)/;
+const TEMA_AGRO = /(cultiv|siembr|sembr|cosech|rendimient|hectare|t\/ha|municipi|departament|clima|lluvi|temperatur|nino|nina|enso|sequia|suelo|aptitud|fertiliz|insumo|precio|agro|agric|campo|finca|productor|produccion|arroz|maiz|papa\b|cafe|cacao|platano|yuca|frijol|cana\b|aguacate|tomate|pronostic|prediccion|modelo|plataforma|alpa\b|divipola|ideam|dane|upra|sipsa|colombia)/;
 const FUERA_EVIDENTE = /(codigo|programa|script|python|javascript|typescript|java\b|html|css\b|react|algoritmo|videojuego|juego|snake|chiste|poema|cancion|receta|traduc|ensayo|tarea|resumen de un libro|horoscopo)/;
 
 export function fueraDeTema(texto) {

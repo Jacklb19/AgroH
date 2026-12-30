@@ -25,7 +25,8 @@ before(async () => {
   }]);
   web = await arrancarWeb({
     DB_HOST: "127.0.0.1", DB_PORT: String(bd.puerto), DB_CONNECT_TIMEOUT_MS: "1500", APP_VERSION: "abc1234",
-    ANTHROPIC_API_KEY: "clave-de-prueba", ANTHROPIC_BASE_URL: modelo.url, CHAT_LIMIT_IP_DIA: "2", CHAT_HASH_SALT: "sal",
+    ANTHROPIC_API_KEY: "clave-de-prueba", ANTHROPIC_BASE_URL: modelo.url, CHAT_LIMIT_IP_DIA: "2", CHAT_LIMIT_GLOBAL_DIA: "5",
+    CHAT_HASH_SALT: "sal",
   });
 });
 after(async () => {
@@ -134,26 +135,37 @@ test("si PostgreSQL cae responde 503 y se recupera sin reiniciar la web", async 
   assert.equal((await pedir("/api/health")).estado, 200);
 });
 
-test("asistente: responde, recuerda la sesión y aplica el límite diario", async () => {
-  const sessionId = "0f8fad5b-d9cb-469f-a165-70867728950e";
-  const mensaje = (content) => ({ messages: [{ role: "user", content }], sessionId });
-  const desde = (ip) => ({ "x-real-ip": ip });
+const mensaje = (content) => ({ messages: [{ role: "user", content }], sessionId: "0f8fad5b-d9cb-469f-a165-70867728950e" });
 
-  const ajeno = await pedir("/api/chat", mensaje("escribe un script en python"), desde("1.1.1.1"));
+test("asistente: responde sin guardar la conversación", async () => {
+  const ajeno = await pedir("/api/chat", mensaje("escribe un script en python"), { "x-real-ip": "1.1.1.1" });
   assert.equal(ajeno.cuerpo.fuera_de_tema, true);
   assert.equal(modelo.recibidas.length, 0);
 
-  for (let i = 0; i < 2; i++) {
-    const r = await pedir("/api/chat", mensaje("¿Qué se espera para maíz en Espinal?"), desde("1.1.1.1"));
-    assert.deepEqual([r.estado, r.cuerpo], [200, { reply: "Se esperan 5,2 t/ha.", sessionId }]);
-  }
-  const excedido = await pedir("/api/chat", mensaje("¿Y el arroz?"), desde("1.1.1.1"));
-  assert.equal(excedido.estado, 429);
-  assert.match(excedido.cuerpo.error, /límite de 2 mensajes/);
-  assert.equal((await pedir("/api/chat", mensaje("¿Y el arroz?"), desde("2.2.2.2"))).estado, 200);
+  const r = await pedir("/api/chat", mensaje("¿Qué se espera para maíz en Espinal?"), { "x-real-ip": "1.1.1.1" });
+  assert.deepEqual([r.estado, r.cuerpo], [200, { reply: "Se esperan 5,2 t/ha." }]);
+  assert.deepEqual(await consultar("SELECT id_session FROM chat_session"), []);
+});
 
-  const guardados = await consultar("SELECT role FROM chat_message WHERE id_session = $1 ORDER BY id", [sessionId]);
-  assert.deepEqual(guardados.map((m) => m.role), ["user", "assistant", "user", "assistant", "user", "assistant"]);
+test("asistente: cada visitante gasta su cupo y no el de los demás", async () => {
+  /* Límites de la web de prueba: dos por visitante, cinco en total. 1.1.1.1 ya hizo una pregunta. */
+  const estado = async (cabeceras) => (await pedir("/api/chat", mensaje("¿Y el arroz?"), cabeceras)).estado;
+  assert.equal(await estado({ "x-real-ip": "1.1.1.1" }), 200);
+  for (let i = 0; i < 4; i++) {
+    const r = await pedir("/api/chat", mensaje("¿Y el arroz?"), { "x-real-ip": "1.1.1.1", "x-forwarded-for": `9.9.9.${i}` });
+    assert.equal(r.estado, 429);
+    assert.match(r.cuerpo.error, /límite de 2 mensajes/);
+  }
+  assert.equal(await estado({ "x-real-ip": "2.2.2.2" }), 200);
+
+  /* Sin x-real-ip, cambiar x-forwarded-for no abre un cupo nuevo. */
+  const sinProxy = [];
+  for (let i = 0; i < 3; i++) sinProxy.push(await estado({ "x-forwarded-for": `3.3.3.${i}` }));
+  assert.deepEqual(sinProxy, [200, 200, 429]);
+
+  const lleno = await pedir("/api/chat", mensaje("¿Y el arroz?"), { "x-real-ip": "4.4.4.4" });
+  assert.equal(lleno.estado, 429);
+  assert.match(lleno.cuerpo.error, /cupo diario/);
   const claves = await consultar("SELECT clave FROM chat_rate");
   assert.ok(claves.every(({ clave }) => !clave.includes("1.1.1.1")), "la IP no debe guardarse");
 });

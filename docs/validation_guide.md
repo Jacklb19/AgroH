@@ -339,7 +339,7 @@ Abrir el navegador en `http://localhost:3000` y verificar:
 
 #### Asistente IA (`/asistente`)
 - [ ] Chat responde preguntas en español
-- [ ] Memoria de sesión funciona entre mensajes
+- [ ] Una pregunta de seguimiento («¿y el arroz?») tiene en cuenta los mensajes anteriores
 - [ ] Respuestas incluyen datos relevantes del contexto agro-climático
 
 #### Metodología (`/metodologia`)

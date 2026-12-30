@@ -8,6 +8,9 @@
 --   Saldaña   73671   revisar         ni el límite superior lo alcanza
 --   Flandes   73275   sin_datos       tiene historia pero no pronóstico
 --   Ibagué    73001   sin_evidencia   tiene pronóstico pero no historia
+--
+-- es_sintetico se usa como en producción: TRUE marca las filas de relleno que la API nunca debe publicar, y las pruebas
+-- comprueban que no aparecen. Las demás son igual de inventadas, y lo dicen en su nombre o en fuente_origen.
 
 INSERT INTO dim_region_natural (nombre_region)
 VALUES ('Andina'), ('Caribe'), ('Pacífico'), ('Orinoquía'), ('Amazonía') ON CONFLICT DO NOTHING;
@@ -20,7 +23,11 @@ FROM (VALUES
     ('73275', 'FLANDES', 'TOLIMA',    4.28, -74.82),
     ('73001', 'IBAGUÉ',  'TOLIMA',    4.43, -75.20),
     ('63001', 'ARMENIA', 'QUINDÍO',   4.53, -75.69),
-    ('05059', 'ARMENIA', 'ANTIOQUIA', 6.16, -75.79)       -- mismo nombre y código con cero inicial
+    ('05059', 'ARMENIA', 'ANTIOQUIA', 6.16, -75.79),      -- mismo nombre y código con cero inicial
+    ('76001', 'SANTIAGO DE CALI',    'VALLE DEL CAUCA', 3.45, -76.53),   -- nombres que se confunden: Cali y Calima,
+    ('76126', 'CALIMA',              'VALLE DEL CAUCA', 3.93, -76.48),   -- Buga y Bugalagrande
+    ('76111', 'GUADALAJARA DE BUGA', 'VALLE DEL CAUCA', 3.90, -76.30),
+    ('76113', 'BUGALAGRANDE',        'VALLE DEL CAUCA', 4.21, -76.16)
 ) AS v(id, nombre, depto, lat, lon)
 JOIN dim_region_natural r ON r.nombre_region = 'Andina';
 
@@ -81,20 +88,23 @@ SELECT v.id_version, f.id_municipio, f.id_cultivo, t.anio, 'backtest', 'Real', f
 FROM model_version v CROSS JOIN fact_produccion_agricola f JOIN dim_tiempo t USING (id_tiempo)
 WHERE t.anio >= 2022 AND f.rendimiento_t_ha IS NOT NULL;
 
+-- Noviembre, La Niña, es de relleno.
 INSERT INTO fact_alerta_enso (id_tiempo, id_region, fase_enso, indice_oni, fuente_origen, es_sintetico)
-SELECT t.id_tiempo, r.id_region, CASE WHEN t.mes >= 7 THEN 'El Niño' ELSE 'Neutro' END, t.mes * 0.1 - 0.2, 'SINTÉTICO', TRUE
-FROM dim_tiempo t CROSS JOIN dim_region_natural r WHERE t.anio = 2026 AND t.mes <= 10;
+SELECT t.id_tiempo, r.id_region, CASE WHEN t.mes = 11 THEN 'La Niña' WHEN t.mes >= 7 THEN 'El Niño' ELSE 'Neutro' END, t.mes * 0.1 - 0.2,
+       'SINTÉTICO', t.mes = 11
+FROM dim_tiempo t CROSS JOIN dim_region_natural r WHERE t.anio = 2026 AND t.mes <= 11;
 
 INSERT INTO fact_aptitud_suelo (id_municipio, id_cultivo, clase_aptitud)
 SELECT s.muni, c.id_cultivo, s.clase
 FROM (VALUES ('73268', 'maiz', 'alta'), ('73671', 'arroz', 'alta'), ('73268', 'papa', 'no_apta')) AS s(muni, cultivo, clase)
 JOIN dim_cultivo c ON c.nombre_normalizado = s.cultivo;
 
-INSERT INTO dim_estacion_ideam (id_estacion, nombre_estacion, id_municipio, latitud, longitud) VALUES ('SINT-01', 'Estación sintética', '73268', 4.15, -74.88);
+INSERT INTO dim_estacion_ideam (id_estacion, nombre_estacion, id_municipio, latitud, longitud) VALUES
+    ('SINT-01', 'Estación sintética 1', '73268', 4.15, -74.88), ('SINT-02', 'Estación sintética 2', '73268', 4.16, -74.89);
 INSERT INTO fact_clima_mensual (id_estacion, id_municipio, id_tiempo, precipitacion_mm)
-SELECT 'SINT-01', '73268', id_tiempo, mes * 10 FROM dim_tiempo WHERE anio = 2026 AND mes <= 11;
+SELECT e.id, '73268', t.id_tiempo, t.mes * 10 + e.mas
+FROM dim_tiempo t CROSS JOIN (VALUES ('SINT-01', 0), ('SINT-02', 20)) AS e(id, mas) WHERE t.anio = 2026 AND t.mes <= 11;
 
--- Una fila marcada como sintética comprueba que /api/economia no publica ese tipo de datos.
 INSERT INTO fact_precios_insumos (id_tiempo, tipo_insumo, nombre_insumo, precio_cop_unidad, unidad_medida, fuente_origen, es_sintetico)
 SELECT t.id_tiempo, i.tipo, i.nombre, i.base + (t.anio - 2025) * 12 + t.mes, 'índice', 'SINTÉTICO', i.nombre = 'relleno'
 FROM dim_tiempo t CROSS JOIN (VALUES ('fertilizante', 'urea_46', 100), ('fertilizante', 'dap_18_46', 120), ('agroquimico', 'glifosato', 80), ('agroquimico', 'relleno', 999)) AS i(tipo, nombre, base)
@@ -108,4 +118,6 @@ WHERE c.nombre_normalizado IN ('maiz', 'papa');
 
 INSERT INTO fuente_dato (id_fuente, nombre, entidad, referencia, tabla, nivel, periodo, unidad, fecha_disponible, fecha_descarga, filas_origen, es_sintetico, calidad)
 VALUES ('uejq-wxrr', 'Datos sintéticos de prueba', 'Equipo del proyecto', 'load/semilla_prueba.sql', 'fact_produccion_agricola', 'municipio', '2019-2025', 't/ha',
-        '2026-08-28', '2026-12-01', 77, TRUE, '{"completitud_pct": {"produccion_total_ton": 100, "rendimiento_t_ha": 98.7}, "duplicados": 0}');
+        '2026-08-28', '2026-12-01', 77, FALSE, '{"completitud_pct": {"produccion_total_ton": 100, "rendimiento_t_ha": 98.7}, "duplicados": 0}'),
+       ('relleno', 'Clima de relleno', 'Equipo del proyecto', 'load/semilla_prueba.sql', 'fact_clima_mensual', 'estación', '2026', 'mm',
+        NULL, '2026-12-01', 22, TRUE, '{"completitud_pct": {"precipitacion_mm": 100}, "duplicados": 0}');

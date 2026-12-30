@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { anioDe, decimal, divipola, entero, leerJson, redondear, ruta } from "../lib/api.js";
+import { motivoDeLimite } from "../lib/asistente/limite.js";
 import { fueraDeTema } from "../lib/asistente/prompt.js";
 import { opcionesTls } from "../lib/db.js";
 import { ErrorBD, ErrorEntrada } from "../lib/errores.js";
@@ -38,6 +39,26 @@ test("leerJson exige un objeto JSON de tamaño razonable", async () => {
   assert.deepEqual(await leerJson(peticion('{"a":1}')), { a: 1 });
   for (const malo of ["", "{", "[]", "null", "3"]) await assert.rejects(leerJson(peticion(malo)), { estado: 400 });
   await assert.rejects(leerJson(peticion(`{"a":"${"x".repeat(50)}"}`), { maximo: 20 }), { estado: 413 });
+});
+
+test("leerJson deja de leer un cuerpo que supera el máximo", async () => {
+  let leidos = 0;
+  const cuerpo = new ReadableStream({
+    pull(flujo) {
+      if (leidos === 1000) return flujo.close();
+      leidos += 1;
+      flujo.enqueue(new Uint8Array(1000));
+    },
+  });
+  const envio = new Request("http://x/", { method: "POST", body: cuerpo, duplex: "half" });
+  await assert.rejects(leerJson(envio, { maximo: 5000 }), { estado: 413 });
+  assert.ok(leidos < 10, `leyó ${leidos} partes`);
+});
+
+test("un límite de cero cierra el asistente", async (t) => {
+  t.after(() => delete process.env.CHAT_LIMIT_IP_DIA);
+  process.env.CHAT_LIMIT_IP_DIA = "0";
+  assert.match(await motivoDeLimite(peticion("{}")), /cerrado/);
 });
 
 test("ruta traduce cada fallo sin revelar detalles internos", async (t) => {
@@ -109,5 +130,5 @@ test("titulo y variabilidad", () => {
 
 test("fueraDeTema bloquea lo evidente sin tocar preguntas del agro", () => {
   for (const si of ["escribe un script en python", "cuéntame un chiste", "haz mi tarea de inglés"]) assert.equal(fueraDeTema(si), true, si);
-  for (const no of ["¿cuál es el código DIVIPOLA de Ibagué?", "¿Hay El Niño?", "hola", "resumen del cultivo de papa"]) assert.equal(fueraDeTema(no), false, no);
+  for (const no of ["¿cuál es el código DIVIPOLA de Ibagué?", "¿Hay El Niño?", "¿Qué algoritmo usa el modelo?", "hola", "resumen del cultivo de papa"]) assert.equal(fueraDeTema(no), false, no);
 });
