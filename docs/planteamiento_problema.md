@@ -1,79 +1,47 @@
-# Planteamiento del Problema — AgroIA Colombia
+# Planteamiento del problema
 
 ## Contexto
 
-Colombia es uno de los países con mayor biodiversidad agroclimática del mundo. Su territorio de 1.141.748 km² alberga cinco regiones naturales distintas (Andina, Caribe, Pacífico, Orinoquía y Amazonía), cada una con regímenes de precipitación, temperatura y tipos de suelo radicalmente diferentes. Esta diversidad geográfica, que es una fortaleza para la variedad de cultivos posibles, también constituye el principal reto para la gestión agrícola: las mismas condiciones que permiten producir café en los Andes, arroz en el Tolima y plátano en el Chocó, hacen que los impactos de los fenómenos climáticos sean altamente heterogéneos y difíciles de predecir sin datos integrados.
+La agricultura, la ganadería y la pesca aportaron el [9,3 % del PIB de Colombia en 2024](https://www.elespectador.com/economia/macroeconomia/la-agricultura-se-consolida-como-motor-de-la-economia-colombiana-en-2024/). En 2025, la EVA reportó 5,1 millones de hectáreas cosechadas de 157 cultivos, repartidas en casi todos los municipios, desde el nivel del mar hasta los páramos.
 
-La agricultura colombiana representa aproximadamente el **7,3% del PIB nacional** y genera empleo directo para más de **3,5 millones de colombianos**. Con más de **1.122 municipios** donde alguna actividad agropecuaria es económicamente significativa, el sector rural es el sostén de la seguridad alimentaria interna y una fuente creciente de exportaciones no tradicionales.
+El clima de cada año no llega igual a todos. Con El Niño llueve cerca de un 19 % menos de lo normal en el Caribe y un 15 % menos en la región Andina, mientras que en la Amazonía casi no hay diferencia (239 meses, 2007-2026; se reproduce con `python -m validate.lluvia_enso`). A finales de 2026 hay un episodio que el [IDEAM clasifica entre fuerte y muy fuerte](https://www.portafolio.co/economia/gobierno/ideam-confirma-oficialmente-presencia-del-fenomeno-de-el-nino-en-colombia-con-intensidad-entre-fuerte-y-muy-fuerte-504147), y en noviembre 675 municipios completaban tres meses de lluvia por debajo de lo normal.
 
-## Problema Central
+## El problema
 
-A pesar de su importancia estratégica, la agricultura colombiana enfrenta tres brechas críticas e interconectadas:
+Una entidad que asiste a productores tiene pocas personas para muchos municipios. Tiene que decidir **dónde ir primero**, y hoy lo hace con información que:
 
-### Brecha 1: Impacto del Cambio Climático sin Herramientas de Anticipación
+1. **Está dispersa.** La producción la publica la UPRA; los precios, el DANE; la lluvia y las normales, el IDEAM; El Niño, la NOAA. Cada una usa sus códigos, sus formatos y sus nombres de municipio. Nadie entrega las cosas juntas para un municipio y un cultivo.
+2. **Mira hacia atrás.** La EVA describe la cosecha pasada. No dice qué esperar de la siguiente ni con cuánta incertidumbre.
+3. **No trae su evidencia.** Cuando aparece una cifra, rara vez dice de qué fecha son los datos, de qué fuente ni qué tan confiable es. Quien justifica una visita o un recurso la necesita.
 
-Los fenómenos del **ENSO (El Niño — Oscilación del Sur)** son el principal driver de variabilidad climática interanual en Colombia. Durante **El Niño**, las regiones Caribe y Andina experimentan sequías severas que reducen los rendimientos de maíz, papa y arroz entre un **15% y un 40%**. Durante **La Niña**, el exceso hídrico genera inundaciones, enfermedades fungosas y pérdida de cosechas en la Orinoquía y el Pacífico.
+## Para quién
 
-El problema no es la ocurrencia del fenómeno —que puede anticiparse con meses de antelación gracias al monitoreo del NOAA— sino la **ausencia de herramientas que conecten esa señal climática con predicciones de rendimiento específicas por municipio y cultivo**, para que los productores y las entidades públicas puedan actuar preventivamente.
+La persona usuaria es quien asesora técnicamente a productores en una alcaldía, una gobernación, una empresa de asistencia técnica o un gremio. El piloto es el maíz de **El Espinal, Tolima**, con Flandes y Saldaña como comparación.
 
-### Brecha 2: Fragmentación de la Información Agropecuaria
+## Objetivo general
 
-Los datos necesarios para tomar decisiones informadas en el sector agrícola están dispersos en al menos **8 sistemas institucionales** independientes:
+Que esa persona pueda consultar, en un solo lugar, el rendimiento esperado de un cultivo en un municipio, su incertidumbre y su evidencia, y ordenar con eso qué revisar primero.
 
-- **IDEAM**: Series climáticas de 991 estaciones terrestres (sin integración con datos de producción)
-- **DANE**: Estadísticas de producción agrícola (Encuesta de Área y Producción - EVA)
-- **DANE - SIPSA**: Precios mayoristas de alimentos en centrales de abasto
-- **DANE - SIPSA Insumos**: Precios de fertilizantes, semillas y agroquímicos
-- **UPRA - SIPRA**: Aptitud física y económica del suelo por municipio y cultivo
-- **NOAA**: Índices ENSO mensuales
-- **NASA POWER**: Datos climáticos satelitales de respaldo (MERRA-2)
-- **ANT / Finagro**: Datos de tenencia de tierra y crédito agropecuario
+## Objetivos específicos
 
-Ninguna de estas fuentes habla con las otras. Un productor o funcionario que quiera combinar datos de clima, precio y suelos para tomar una decisión debe consultar 8 portales distintos, descargar archivos en múltiples formatos y procesarlos manualmente, lo cual es inviable en la práctica.
+1. Integrar las fuentes públicas en una base con un solo código de municipio y de cultivo, y registrar la fecha y el origen de cada dato.
+2. Pronosticar el rendimiento a uno y dos años con un rango probable, y medir el error en años que el modelo no conoció, siempre frente a repetir la última cifra.
+3. Mostrar cada pronóstico con versión, fecha de corte, fuentes y una prioridad de revisión explicable.
+4. Decir «sin dato» cuando no lo hay, en la página, la API y el asistente.
+5. Desplegar la solución en Huawei Cloud de forma repetible, con la base en red privada.
 
-### Brecha 3: Ausencia de Modelos Predictivos Accesibles
+## Preguntas que guían el trabajo
 
-Aunque existen investigaciones académicas sobre predicción de rendimientos agrícolas en Colombia, estas están publicadas en revistas especializadas y no se traducen en **herramientas operativas y accesibles** para productores, asesores técnicos y funcionarios públicos. El estado del arte en machine learning agrícola (modelos de gradient boosting, series temporales, redes neuronales) no ha llegado al campo colombiano de manera práctica.
+1. ¿Cuánto mejora un modelo la alternativa más simple, que es repetir el último rendimiento conocido?
+2. ¿Qué información pesa más en el pronóstico: la historia del municipio, el suelo o el clima?
+3. ¿Cuánto cambia la lluvia de cada región con El Niño, y se ve ese cambio en los rendimientos reportados?
 
-## Objetivos del Proyecto
-
-### Objetivo General
-Desarrollar una plataforma de inteligencia agro-climática que integre datos de múltiples fuentes oficiales colombianas e internacionales para predecir rendimientos agrícolas y detectar riesgos climáticos en los municipios de Colombia.
-
-### Objetivos Específicos
-
-1. **Construir un pipeline ETL robusto** que extraiga, limpie e integre automáticamente datos de IDEAM, DANE, UPRA, NOAA y NASA en una base de datos PostgreSQL con esquema estrella.
-
-2. **Entrenar un modelo de regresión XGBoost** capaz de predecir el rendimiento de cualquier cultivo en cualquier municipio colombiano, dado el municipio, el año, la fase ENSO y la lluvia esperada.
-
-3. **Implementar análisis estadístico ANOVA** para validar con evidencia matemática la relación entre variables climáticas (fase ENSO, estacionalidad, geografía) y la producción agrícola.
-
-4. **Desarrollar una aplicación web interactiva** que presente dashboards, predicciones y alertas climáticas de forma accesible para productores, analistas y entidades públicas.
-
-5. **Generar explicabilidad con SHAP** para que el modelo no sea una caja negra: cada predicción debe acompañarse de las variables que más la determinaron.
-
-## Preguntas de Investigación
-
-1. ¿En qué medida el fenómeno ENSO (El Niño/La Niña) afecta estadísticamente la precipitación en las distintas regiones naturales de Colombia?
-2. ¿Cuál es el poder predictivo de las variables climáticas, de mercado y de suelos sobre el rendimiento agrícola por municipio?
-3. ¿Qué variables tienen mayor importancia relativa en la predicción del rendimiento, según el análisis SHAP del modelo XGBoost?
-4. ¿Existen diferencias estadísticamente significativas en los precios de los insumos agrícolas según su categoría (fertilizantes vs. semillas vs. agroquímicos)?
+Las respuestas están en [Conclusiones](conclusiones.md).
 
 ## Alcance
 
-- **Cobertura geográfica**: 1.100+ municipios de Colombia con datos de producción e histórico climático disponible.
-- **Cultivos**: 50+ cultivos analizados (transitorios y permanentes), incluyendo maíz, papa, arroz, café, plátano, caña, soya, tomate y otros.
-- **Período histórico**: Producción 2007–2025; Clima 2018–2026.
-- **Horizonte de predicción**: Año siguiente al último dato disponible, con intervalos de confianza.
-
-## Relevancia y Novedad
-
-Lo que hace único a AgroIA Colombia es la **integración horizontal** de todas estas fuentes en un único sistema analítico, combinada con:
-- Un modelo de machine learning con **explicabilidad SHAP** que permite entender el "por qué" de cada predicción.
-- Análisis estadístico **ANOVA riguroso** que valida científicamente las hipótesis del sistema.
-- Una interfaz web moderna y accesible para usuarios no técnicos.
-- Un pipeline ETL reproducible y documentado que puede ser auditado y extendido.
-
----
-
-Para más información sobre la metodología, ver [marco_metodologico.md](marco_metodologico.md).
+- **Municipios:** 1.102 con pronóstico, de 1.122 municipios y áreas no municipalizadas.
+- **Cultivos:** 158 con pronóstico.
+- **Periodo:** producción de 2019 a 2025; clima de 2007 a 2026, comparado con lo normal de 1991 a 2020.
+- **Horizonte:** 2026 y 2027.
+- **Fuera del alcance:** recomendaciones para una finca concreta, alertas oficiales, crédito y seguros.

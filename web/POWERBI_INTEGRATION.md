@@ -8,6 +8,8 @@ En Power BI Desktop: **Obtener datos → Base de datos PostgreSQL**, modo **Impo
 
 Si el tablero ya existía, después de migrar y recargar la base usa **Actualizar**. Las cuatro vistas anteriores conservan sus nombres y columnas.
 
+Para los colores del proyecto: **Vista → Temas → Examinar temas** y elige `web/powerbi-tema.json`.
+
 ## 2. Elegir las vistas
 
 | Tablero | Vistas |
