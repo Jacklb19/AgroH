@@ -5,10 +5,11 @@ import ConfidenceBar from "./charts/ConfidenceBar";
 import ForecastReview from "./ForecastReview";
 import SerieChart from "./charts/SerieChart";
 import TourOverlay from "./TourOverlay";
+import { enlaceSinPronostico, leerDireccion, ponerDireccion } from "./direccion";
 import { Icon } from "./icons";
 import { NO_USADA, cifraDescartada, numero, plural, porQueAnio, sinPronostico, supuestosEscenarios } from "./lecturas";
 import { Panel, Tabs } from "./Tabs";
-import { Estado, Fallo, SectionHead, RiskBadge } from "./ui";
+import { AvisoEnlace, Estado, Fallo, SectionHead, RiskBadge } from "./ui";
 import useConsulta from "./useConsulta";
 import { fmtNum, signed } from "@/lib/format";
 import { labelFeature } from "@/lib/labels";
@@ -293,49 +294,74 @@ function FollowUp({ r }) {
 }
 
 /* ── Página ──────────────────────────────────────────────────────────── */
-/* La consulta vive en la dirección (?municipio=&cultivo=&anio=): recargarla o compartirla muestra el mismo pronóstico. */
+const CAMPOS = ["municipio", "cultivo", "anio"];
+const RECORDAR = { recordar: true };
+
+/* La consulta vive en la dirección (?municipio=&cultivo=&anio=): recargarla o compartirla muestra el mismo pronóstico, y
+   «atrás» vuelve al anterior. Lo que se elige sin consultar todavía vive en `borrador`. */
 export default function PagePrediccion() {
-  const direccion = useSearchParams();
-  const [municipioPedido, cultivoPedido, anioPedido] = ["municipio", "cultivo", "anio"].map((k) => direccion.get(k));
-  const enviada = municipioPedido && cultivoPedido && anioPedido
-    ? { id_municipio: municipioPedido, id_cultivo: cultivoPedido, anio: anioPedido } : null;
-  const lista = useConsulta("/api/municipios");
-  const modelo = useConsulta("/api/modelo");
-  const cobertura = useConsulta("/api/resumen");
-  const [eleccion, setEleccion] = useState({ municipio: municipioPedido, cultivo: cultivoPedido, anio: anioPedido });
+  const pedido = leerDireccion(useSearchParams(), CAMPOS);
+  const [borrador, setBorrador] = useState({});
+  const [aviso, setAviso] = useState("");
   const [tourActive, setTourActive] = useState(false);
+  const eleccion = { ...borrador, ...pedido };
+  const lista = useConsulta("/api/municipios", undefined, RECORDAR);
+  const modelo = useConsulta("/api/modelo", undefined, RECORDAR);
+  const cobertura = useConsulta("/api/resumen", undefined, RECORDAR);
 
   /* Lo elegido o, si no hay elección o no está disponible, el caso piloto y luego la primera opción. */
   const municipios = lista.datos ?? [];
   const muni = municipios.find((m) => m.id === eleccion.municipio) ?? municipios.find((m) => m.id === PILOTO.municipio) ?? municipios[0];
   const deptos = [...new Set(municipios.map((m) => m.departamento))].sort((a, b) => a.localeCompare(b, "es"));
-  const catalogo = useConsulta(muni && `/api/cultivos?muni=${encodeURIComponent(muni.id)}`);
+  const catalogo = useConsulta(muni && `/api/cultivos?muni=${encodeURIComponent(muni.id)}`, undefined, RECORDAR);
   const cultivos = catalogo.datos ?? [];
   const cultivo = cultivos.find((c) => String(c.id) === eleccion.cultivo) ?? cultivos.find((c) => PILOTO.cultivo.test(c.nombre)) ?? cultivos[0];
   const anios = (modelo.datos?.anios ?? []).map((a) => a.anio);
   const anio = anios.find((a) => String(a) === eleccion.anio) ?? anios.find((a) => a === modelo.datos.anio_proximo) ?? anios[0];
 
+  const sinPronosticos = lista.datos && modelo.datos && (!municipios.length || !anios.length);
+
+  /* Lo que llega en la dirección se comprueba contra las listas, en orden, antes de consultar. */
+  const completa = CAMPOS.every((k) => pedido[k]);
+  const listo = lista.datos && catalogo.datos && modelo.datos && !sinPronosticos;
+  const ajeno =
+    pedido.municipio && muni && muni.id !== pedido.municipio ? "un municipio"
+    : !listo ? null
+    : pedido.cultivo && String(cultivo?.id) !== pedido.cultivo ? "un cultivo"
+    : pedido.anio && String(anio) !== pedido.anio ? "un año"
+    : null;
+  const enviada = completa && listo && !ajeno ? { id_municipio: pedido.municipio, id_cultivo: pedido.cultivo, anio: pedido.anio } : null;
+  const comprobando = completa && !listo && !sinPronosticos && ![lista, catalogo, modelo].some((c) => c.error);
+  useEffect(() => {
+    if (!ajeno) return;
+    setBorrador(eleccion);     // lo que sí existe queda elegido en el formulario
+    setAviso(`${enlaceSinPronostico([ajeno])} Elige la consulta en el formulario.`);
+    ponerDireccion();
+  }, [ajeno]);
+
   const pronostico = useConsulta(enviada && "/api/prediccion", enviada);
   const r = pronostico.datos?.sin_datos ? null : pronostico.datos;
   const caidas = [lista, modelo].filter((c) => c.error);
-  const sinPronosticos = lista.datos && modelo.datos && (!municipios.length || !anios.length);
 
   const tourRefs = {
     muni: useRef(null), cultivo: useRef(null), anio: useRef(null),
     submit: useRef(null), result: useRef(null),
   };
 
-  /* Cambiar el formulario descarta el pronóstico anterior y cancela el que esté en camino. */
-  const consultar = (consulta) => window.history.replaceState(null, "", consulta ? `?${new URLSearchParams(consulta)}` : window.location.pathname);
+  /* Cambiar el formulario deja atrás el pronóstico, que sigue en el historial, y cancela el que esté en camino. La consulta
+     nueva ocupa la entrada del formulario sin consultar: «atrás» va de un pronóstico al anterior. */
   const elegir = (cambio) => {
-    if (enviada) consultar(null);
-    setEleccion((actual) => ({ ...actual, ...cambio }));
+    setAviso("");
+    setBorrador({ ...eleccion, ...cambio });
+    if (completa) ponerDireccion({}, "pushState");
+    else ponerDireccion();
   };
 
   const onSubmit = (e) => {
     e.preventDefault();
     if (!cultivo || !anio) return;
-    consultar({ municipio: muni.id, cultivo: cultivo.id, anio });
+    setAviso("");
+    ponerDireccion({ municipio: muni.id, cultivo: cultivo.id, anio });
     pronostico.reintentar();     // aunque la consulta sea la misma, se pide de nuevo
   };
 
@@ -360,6 +386,8 @@ export default function PagePrediccion() {
           {sinPronosticos && (
             <p className="notice-bar info"><Icon.info size={16} /> Todavía no hay pronósticos cargados, así que no se puede hacer una consulta.</p>
           )}
+
+          {aviso && !completa && <AvisoEnlace>{aviso}</AvisoEnlace>}
 
           <div className="predict-grid">
             <form className="form-card" onSubmit={onSubmit}>
@@ -422,7 +450,7 @@ export default function PagePrediccion() {
               <p className="solo-lector" role="status">
                 {r && `Pronóstico listo: ${r.cultivo.nombre} en ${r.municipio.nombre}, ${fmtNum(r.yhat)} toneladas por hectárea en ${r.anio}.`}
               </p>
-              {!enviada && (
+              {!enviada && !comprobando && (
                 <div className="result-empty">
                   <div className="lupa"><Icon.search size={30} strokeWidth={1.6} /></div>
                   <h2 className="head">Tu resultado aparecerá aquí</h2>
@@ -433,7 +461,7 @@ export default function PagePrediccion() {
                   </ul>
                 </div>
               )}
-              {enviada && !pronostico.datos && (
+              {(enviada || comprobando) && !pronostico.datos && (
                 <Estado consulta={pronostico} cargando="Consultando el pronóstico…" fallo="No pudimos obtener el pronóstico." />
               )}
               {pronostico.datos?.sin_datos && (

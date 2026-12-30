@@ -169,10 +169,99 @@ test("la consulta queda en la dirección: recargar o compartir muestra el mismo 
 
   await escribir(p, "#f-anio", "2027");
   assert.equal(await p.evaluar(() => location.search), "", "al cambiar el formulario la dirección deja de apuntar al pronóstico anterior");
-  await p.ir(`${web.datos.url}/prediccion?municipio=73671&cultivo=9999&anio=2028`);
-  assert.match(await texto(p, ".result-card"), /Sin pronóstico para esta combinación/);
   assert.deepEqual(p.errores, []);
   await p.cerrar();
+
+  const q = await abrir("datos", "/prediccion", { respuestas: { "/api/prediccion": { fromDB: true, sin_datos: true, motivo: "No hay pronóstico." } } });
+  await pulsar(q, "form button[type=submit]");
+  assert.match(await texto(q, ".result-card"), /Sin pronóstico para esta combinación/);
+  await q.cerrar();
+});
+
+test("cada consulta queda en el historial: «atrás» vuelve a la anterior", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/prediccion");
+  const visto = async () => [
+    await p.evaluar(() => new URLSearchParams(location.search).get("municipio")), await p.evaluar(() => document.getElementById("f-muni").value),
+    (await texto(p, ".result-card [role=status]")).match(/en ([^,]+),/)?.[1],
+  ];
+  const mover = async (n) => { await p.evaluar((x) => history.go(x), n); await p.reposo(); };
+  await pulsar(p, "form button[type=submit]");
+  await escribir(p, "#f-muni", "73671");
+  await pulsar(p, "form button[type=submit]");
+  assert.deepEqual(await visto(), ["73671", "73671", "Saldaña"]);
+  await mover(-1);
+  assert.deepEqual(await visto(), ["73268", "73268", "Espinal"]);
+  await mover(1);
+  assert.deepEqual(await visto(), ["73671", "73671", "Saldaña"]);
+  /* Cambiar el formulario sin consultar tampoco pierde el pronóstico que estaba abierto. */
+  await escribir(p, "#f-anio", "2028");
+  await mover(-1);
+  assert.deepEqual(await visto(), ["73671", "73671", "Saldaña"]);
+  assert.deepEqual(p.errores, []);
+  await p.cerrar();
+});
+
+test("un enlace a algo que no existe lo dice en palabras simples y sale de la dirección", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/prediccion");
+  const revisarEnlace = async (ruta, aviso, queda) => {
+    await p.ir(web.datos.url + ruta);
+    assert.match(await texto(p, "main [role=alert]"), aviso, ruta);
+    assert.equal(await p.evaluar(() => location.search), queda, ruta);
+    assert.deepEqual([p.errores, p.fallidas], [[], []], `${ruta} no debe llegar a la API`);
+  };
+  for (const [consulta, cosa] of [
+    ["municipio=11001&cultivo=1&anio=2026", "un municipio"], ["municipio=abc&cultivo=x&anio=y", "un municipio"], ["municipio=11001", "un municipio"],
+    ["municipio=73671&cultivo=9999&anio=2028", "un cultivo"], ["municipio=73671&cultivo=1.5&anio=2028", "un cultivo"],
+    ["municipio=73671&cultivo=1&anio=2024", "un año"], ["municipio=73671&cultivo=1&anio=dos", "un año"],
+  ]) {
+    await revisarEnlace(`/prediccion?${consulta}`, new RegExp(`^El enlace no corresponde a ${cosa} con pronóstico\\. Elige la consulta en el formulario\\.$`), "");
+    assert.match(await texto(p, ".result-card"), /^Tu resultado aparecerá aquí/);
+  }
+  assert.equal(await p.evaluar(() => document.getElementById("f-muni").value), "73671", "lo que sí existe queda elegido");
+  await pulsar(p, "form button[type=submit]");
+  assert.deepEqual([await texto(p, "main [role=alert]"), await texto(p, ".forecast-review-status")], [null, "Priorizar revisión"]);
+
+  for (const [consulta, cosas, queda] of [
+    ["departamento=11", "un departamento", ""], ["departamento=5", "un departamento", ""], ["cultivo=999999", "un cultivo", ""], ["cultivo=x", "un cultivo", ""],
+    ["anio=2024", "un año", ""], ["anio=dos&departamento=73", "un año", "?departamento=73"], ["departamento=11&cultivo=x&anio=1", "un departamento, un cultivo y un año", ""],
+  ]) {
+    await revisarEnlace(`/prioridades?${consulta}`, new RegExp(`^El enlace no corresponde a ${cosas} con pronóstico\\. Quitamos es(e|os) filtros?\\.$`), queda);
+    assert.match(await texto(p, ".prior-balance"), /cumplen? la regla/, consulta);
+  }
+  assert.match(await texto(p, ".prior-filtros .field-hint"), /^5 municipios no tienen pronóstico, y por eso Valle del Cauca no aparece en la lista/);
+  await escribir(p, "#p-anio", "2027");
+  assert.equal(await texto(p, "main [role=alert]"), null);
+  await p.cerrar();
+});
+
+test("al volver a «Qué revisar primero» se conserva el lugar, también con la lista ampliada", { skip: omitir }, async () => {
+  for (const medidas of [{ ancho: 1280, alto: 900 }, { ancho: 375, alto: 812 }]) {
+    const p = await abrir("datos", "/prioridades", medidas);
+    const lugar = () => p.evaluar(() => ({ y: Math.round(scrollY), filas: document.querySelectorAll(".prior-fila").length, consulta: location.search }));
+    const irYVolver = async (fila) => {
+      await p.evaluar((n) => document.querySelectorAll(".prior-fila")[n].scrollIntoView({ block: "center", behavior: "instant" }), fila);
+      const antes = await lugar();
+      assert.ok(antes.y > medidas.alto, "la fila debe quedar lejos del inicio");
+      await p.evaluar((n) => document.querySelectorAll(".prior-fila a")[n].click(), fila);
+      await p.reposo();
+      assert.equal(await p.evaluar(() => location.pathname), "/prediccion");
+      await p.evaluar(() => history.back());
+      await p.reposo();
+      const despues = await lugar();
+      assert.ok(Math.abs(despues.y - antes.y) <= 2, `a ${medidas.ancho} px estaba en ${antes.y} y volvió a ${despues.y}`);
+      assert.deepEqual([despues.filas, despues.consulta], [antes.filas, antes.consulta]);
+      return antes;
+    };
+    assert.equal((await irYVolver(15)).filas, 20);
+
+    await p.evaluar(() => [...document.querySelectorAll("button")].find((b) => b.textContent.startsWith("Ver hasta")).scrollIntoView({ block: "center", behavior: "instant" }));
+    const { y } = await lugar();
+    await pulsar(p, "button", "Ver hasta 100");
+    assert.deepEqual(await lugar(), { y, filas: 27, consulta: "?limite=100" }, "ampliar la lista no debe mover la página");
+    assert.equal((await irYVolver(24)).filas, 27);
+    assert.deepEqual(p.errores, []);
+    await p.cerrar();
+  }
 });
 
 test("«Qué revisar primero» ordena, filtra, abre el pronóstico y dice cuándo no hay ninguno", { skip: omitir }, async () => {

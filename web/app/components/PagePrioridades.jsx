@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { STATES } from "./ForecastReview";
+import { enlaceSinPronostico, leerDireccion, ponerDireccion } from "./direccion";
 import { Icon } from "./icons";
-import { cifraDescartada, mesDe, numero, plural, porQueAnio } from "./lecturas";
-import { Estado, SectionHead, Source } from "./ui";
-import useConsulta from "./useConsulta";
+import { cifraDescartada, mesDe, numero, plural, porQueAnio, sinPronostico } from "./lecturas";
+import { AvisoEnlace, Estado, SectionHead, Source } from "./ui";
+import useConsulta, { recordada } from "./useConsulta";
 import { fmtNum, signed } from "@/lib/format";
 
 const PRIMERAS = 20, MAXIMO = 100;
@@ -94,28 +95,45 @@ function Filtro({ id, etiqueta, todos, valor, opciones, onCambio }) {
   );
 }
 
-/* Los filtros viven en la dirección: recargar, compartir o volver desde un pronóstico los conserva. */
+const RECORDAR = { recordar: true };
+
+/* Los filtros y el límite viven en la dirección: recargar, compartir o volver desde un pronóstico los conserva. */
 export default function PagePrioridades() {
   const direccion = useSearchParams();
-  const [limite, setLimite] = useState(PRIMERAS);
-  const municipios = useConsulta("/api/municipios");
-  const cultivos = useConsulta("/api/cultivos");
-  const modelo = useConsulta("/api/modelo");
+  const [aviso, setAviso] = useState("");
+  const municipios = useConsulta("/api/municipios", undefined, RECORDAR);
+  const cultivos = useConsulta("/api/cultivos", undefined, RECORDAR);
+  const modelo = useConsulta("/api/modelo", undefined, RECORDAR);
+  const cobertura = useConsulta("/api/resumen", undefined, RECORDAR);
 
-  const filtros = Object.fromEntries(["departamento", "cultivo", "anio"].map((k) => [k, direccion.get(k) ?? ""]));
-  const pedidos = Object.entries(filtros).filter(([, v]) => v);
-  const consulta = useConsulta(`/api/prioridades?${new URLSearchParams([...pedidos, ["limite", limite]])}`);
-  const { conteo, filas } = consulta.datos ?? {};
+  const listas = {
+    departamento: { consulta: municipios, cosa: "un departamento", opciones: [...new Map((municipios.datos ?? []).map((m) => [m.id.slice(0, 2), m.departamento]))].sort(porNombre) },
+    cultivo: { consulta: cultivos, cosa: "un cultivo", opciones: (cultivos.datos ?? []).map((c) => [c.id, c.nombre]) },
+    anio: { consulta: modelo, cosa: "un año", opciones: (modelo.datos?.anios ?? []).map((a) => [a.anio, a.anio]) },
+  };
+  const filtros = leerDireccion(direccion, Object.keys(listas));
+  const limite = direccion.get("limite") === String(MAXIMO) ? MAXIMO : PRIMERAS;
+
+  /* Lo que llega en un enlace se comprueba contra las listas antes de consultar; si una lista falla, no se puede. */
+  const pedidos = Object.keys(filtros);
+  const comprobando = pedidos.some((k) => !listas[k].consulta.datos && !listas[k].consulta.error);
+  const ajenos = comprobando ? [] : pedidos.filter((k) => listas[k].consulta.datos && !listas[k].opciones.some(([v]) => String(v) === filtros[k]));
+  useEffect(() => {
+    if (!ajenos.length) return;
+    setAviso(`${enlaceSinPronostico(ajenos.map((k) => listas[k].cosa))} Quitamos ${ajenos.length === 1 ? "ese filtro" : "esos filtros"}.`);
+    ponerDireccion(Object.fromEntries(Object.entries(filtros).filter(([k]) => !ajenos.includes(k))));
+  }, [ajenos.join()]);
+
+  const ruta = (n) => `/api/prioridades?${new URLSearchParams({ ...filtros, limite: n })}`;
+  const consulta = useConsulta(!comprobando && !ajenos.length && ruta(limite), undefined, RECORDAR);
+  /* Mientras llegan las cien se quedan las primeras: vaciar la lista movería la página. */
+  const { conteo, filas } = consulta.datos || (limite > PRIMERAS && recordada(ruta(PRIMERAS))) || {};
+  const faltanFilas = filas && filas.length < Math.min(conteo.revisar + conteo.monitorear, MAXIMO);
 
   const filtrar = (cambio) => {
-    const nuevos = new URLSearchParams(Object.entries({ ...filtros, ...cambio }).filter(([, v]) => v));
-    setLimite(PRIMERAS);
-    window.history.replaceState(null, "", nuevos.size ? `?${nuevos}` : window.location.pathname);
+    setAviso("");
+    ponerDireccion({ departamento: "", cultivo: "", anio: "", ...filtros, ...cambio });     // siempre en el mismo orden
   };
-
-  const departamentos = [...new Map((municipios.datos ?? []).map((m) => [m.id.slice(0, 2), m.departamento]))].sort(porNombre);
-  const anios = (modelo.datos?.anios ?? []).map((a) => [a.anio, a.anio]);
-  const faltanFilas = filas && filas.length < Math.min(conteo.revisar + conteo.monitorear, MAXIMO);
 
   return (
     <section className="section page-top">
@@ -126,24 +144,26 @@ export default function PagePrioridades() {
         </SectionHead>
 
         <div className="card prior-filtros">
-          <Filtro id="p-depto" etiqueta="Departamento" todos="Todo el país" valor={filtros.departamento} opciones={departamentos}
+          <Filtro id="p-depto" etiqueta="Departamento" todos="Todo el país" valor={filtros.departamento} opciones={listas.departamento.opciones}
             onCambio={(departamento) => filtrar({ departamento })} />
           <Filtro id="p-cultivo" etiqueta="Cultivo" todos="Todos los cultivos" valor={filtros.cultivo}
-            opciones={(cultivos.datos ?? []).map((c) => [c.id, c.nombre])} onCambio={(cultivo) => filtrar({ cultivo })} />
-          <Filtro id="p-anio" etiqueta="Año del pronóstico" todos="Todos los años" valor={filtros.anio} opciones={anios}
+            opciones={listas.cultivo.opciones} onCambio={(cultivo) => filtrar({ cultivo })} />
+          <Filtro id="p-anio" etiqueta="Año del pronóstico" todos="Todos los años" valor={filtros.anio} opciones={listas.anio.opciones}
             onCambio={(anio) => filtrar({ anio })} />
+          {sinPronostico(cobertura.datos) && <p className="field-hint">{sinPronostico(cobertura.datos)}</p>}
         </div>
 
-        {!consulta.datos && <Estado consulta={consulta} cargando="Buscando qué revisar primero…" fallo="No pudimos cargar las prioridades." />}
+        {aviso && <AvisoEnlace>{aviso}</AvisoEnlace>}
+        {!filas && <Estado consulta={consulta} cargando="Buscando qué revisar primero…" fallo="No pudimos cargar las prioridades." />}
         <div role="status">{conteo && <Balance conteo={conteo} filas={filas} />}</div>
         {filas?.length > 0 && (
           <>
             <ol className="prior-lista">
               {filas.map((f) => <Fila key={`${f.municipio.id}-${f.cultivo.id}-${f.anio}`} f={f} />)}
             </ol>
-            {faltanFilas && limite < MAXIMO && (
-              <button type="button" className="btn-outline" onClick={() => setLimite(MAXIMO)}>Ver hasta {MAXIMO}</button>
-            )}
+            {faltanFilas && (limite < MAXIMO
+              ? <button type="button" className="btn-outline" onClick={() => ponerDireccion({ ...filtros, limite: MAXIMO })}>Ver hasta {MAXIMO}</button>
+              : !consulta.datos && <Estado consulta={consulta} cargando="Cargando más pronósticos…" fallo="No pudimos cargar el resto de la lista." />)}
             <p className="fine-print">
               La referencia es el último rendimiento observado que aceptó el modelo. {porQueAnio(modelo.datos)} El área y la sequía son
               contexto: no cambian el orden ni entran en la regla. La sequía es la del último mes con datos, no la del año

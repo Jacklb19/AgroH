@@ -6,6 +6,7 @@ import {
   aniosDePrueba, balance, cifraDescartada, coberturaPorAnio, comparacion, confianza, enLista, fechaDe, lecturaEnso, lecturaLluvia, mesDe,
   numero, plural, porQueAnio, sinPronostico, sobreRepetidas, supuestosEscenarios,
 } from "../app/components/lecturas.js";
+import { enlaceSinPronostico, leerDireccion } from "../app/components/direccion.js";
 import { antiguedad, revisionDe } from "../app/components/revision.js";
 
 const HOY = new Date(2026, 11, 30);
@@ -51,6 +52,12 @@ test("se explica por qué el año todavía es un pronóstico y qué municipios n
   assert.match(falta(1, []), /^1 municipio no tiene pronóstico: /);
   assert.equal(falta(0, []), "");
   assert.equal(sinPronostico(undefined), "");
+});
+
+test("la dirección se lee sin los valores vacíos y el aviso nombra lo que no existe", () => {
+  assert.deepEqual(leerDireccion(new URLSearchParams("departamento=&cultivo=x&otro=1"), ["departamento", "cultivo", "anio"]), { cultivo: "x" });
+  assert.equal(enlaceSinPronostico(["un municipio"]), "El enlace no corresponde a un municipio con pronóstico.");
+  assert.equal(enlaceSinPronostico(["un cultivo", "un año"]), "El enlace no corresponde a un cultivo y un año con pronóstico.");
 });
 
 test("solo se avisa de una cifra descartada si es posterior a la referencia", () => {

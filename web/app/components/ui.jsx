@@ -44,6 +44,11 @@ export function Fallo({ children, reintentar }) {
   );
 }
 
+/* Un enlace pidió algo que no existe: se dice qué y se sigue con lo que sí hay. */
+export function AvisoEnlace({ children }) {
+  return <p className="notice-bar info" role="alert"><Icon.info size={16} /> <span>{children}</span></p>;
+}
+
 /* Los datos de una gráfica en una tabla, para leerlos sin verla. La primera columna es el encabezado de cada fila. */
 export function TablaDatos({ titulo, columnas, filas }) {
   return (
