@@ -207,6 +207,15 @@ test("un tablero anterior no se carga hasta leer el aviso y pedirlo", { skip: om
   await p.cerrar();
 });
 
+test("Explorar datos busca entre todos los cultivos, sin importar las tildes", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/datos");
+  await escribir(p, "#d-cultivo", "maiz");
+  assert.equal(await texto(p, "[aria-label=Cultivo]"), "Maíz");
+  await escribir(p, "#d-cultivo", "xyz");
+  assert.match(await texto(p, "[role=tabpanel]:not([hidden])"), /Ningún cultivo con pronóstico coincide/);
+  await p.cerrar();
+});
+
 test("un pronóstico y un último dato en cero no rompen la página", { skip: omitir }, async () => {
   const cero = {
     municipio: { id: "73268", nombre: "Espinal", departamento: "Tolima" }, cultivo: { id: 1, nombre: "Maíz" }, anio: 2027,

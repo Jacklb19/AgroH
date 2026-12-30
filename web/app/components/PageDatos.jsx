@@ -112,11 +112,18 @@ function Enso({ enso }) {
 }
 
 /* ── Explorar un cultivo ─────────────────────────────────────────────── */
+const A_LA_VISTA = 12;
+const sinTildes = (t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 function ExplorarCultivo({ anio, nota }) {
   const lista = useConsulta("/api/cultivo");
   const [elegido, setElegido] = useState(null);
+  const [busqueda, setBusqueda] = useState("");
   const cultivos = lista.datos ?? [];
   const cultivo = cultivos.find((c) => c.id === elegido) ?? cultivos[0];
+  const encontrados = cultivos.filter((c) => sinTildes(c.nombre).includes(sinTildes(busqueda.trim())));
+  const visibles = encontrados.slice(0, A_LA_VISTA);
+  if (cultivo && !busqueda && !visibles.includes(cultivo)) visibles.push(cultivo);
   const detalle = useConsulta(cultivo && `/api/cultivo?id=${cultivo.id}&anio=${anio}`);
   const nombre = cultivo?.nombre;
   const { serie, top, cambios } = detalle.datos ?? {};
@@ -129,13 +136,24 @@ function ExplorarCultivo({ anio, nota }) {
           <p className="panel-sub">Rendimiento típico en Colombia (mediana de los municipios), qué habría predicho el modelo y su pronóstico.</p>
         </div>
         {cultivo && (
-          <div className="chip-row" role="group" aria-label="Cultivo">
-            {cultivos.map((c) => (
-              <button key={c.id} type="button" aria-pressed={c === cultivo} className={`chip ${c === cultivo ? "active" : ""}`} onClick={() => setElegido(c.id)}>
-                {c.nombre}
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="field buscar-cultivo">
+              <label htmlFor="d-cultivo">Buscar entre {plural(cultivos.length, "cultivo", "cultivos")}</label>
+              <input id="d-cultivo" type="search" autoComplete="off" placeholder="Por ejemplo, lulo" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+            </div>
+            <div className="chip-row" role="group" aria-label="Cultivo">
+              {visibles.map((c) => (
+                <button key={c.id} type="button" aria-pressed={c === cultivo} className={`chip ${c === cultivo ? "active" : ""}`} onClick={() => setElegido(c.id)}>
+                  {c.nombre}
+                </button>
+              ))}
+            </div>
+            <p className="panel-sub" role="status">
+              {busqueda && (encontrados.length
+                ? `${plural(encontrados.length, "cultivo coincide", "cultivos coinciden")}${encontrados.length > A_LA_VISTA ? `; se muestran ${A_LA_VISTA}` : ""}. Elige uno para ver sus datos.`
+                : "Ningún cultivo con pronóstico coincide.")}
+            </p>
+          </>
         )}
       </div>
       <div className="card-body">
