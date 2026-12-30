@@ -4,7 +4,7 @@ import ColombiaMap from "./charts/ColombiaMap";
 import LluviaEnso from "./charts/LluviaEnso";
 import { ENTIDADES, PARA_QUIEN, PROBLEMA, VIDEO } from "./contenido";
 import { Icon } from "./icons";
-import { lecturaLluvia, porQueAnio } from "./lecturas";
+import { confianza, lecturaLluvia, porQueAnio } from "./lecturas";
 import { Estado, SectionHead } from "./ui";
 import useConsulta from "./useConsulta";
 import { fmtCompact } from "@/lib/format";
@@ -13,16 +13,16 @@ import lluvia from "@/public/lluvia_enso.json";
 
 const USOS = [
   {
-    href: "/prediccion", icon: "target", tono: "green",
-    titulo: "Pronostica un cultivo",
-    texto: "Elige municipio, cultivo y temporada. Obtén el rendimiento esperado, su rango estimado y qué tan estable ha sido.",
-    cta: "Probar predicción",
+    href: "/prioridades", icon: "compass", tono: "blue",
+    titulo: "Decide qué revisar primero",
+    texto: "Los pronósticos de tu departamento o cultivo, ordenados: primero los que caerían claramente frente a lo último observado.",
+    cta: "Ver prioridades",
   },
   {
-    href: "/prediccion", icon: "compass", tono: "blue",
-    titulo: "Compara con tu región",
-    texto: "Mira qué puesto ocupa el municipio en su departamento y cuánto cambiaría frente a su último año registrado.",
-    cta: "Abrir predicción",
+    href: "/prediccion", icon: "target", tono: "green",
+    titulo: "Pronostica un cultivo",
+    texto: "Elige municipio, cultivo y año. Obtén el rendimiento esperado, su rango, qué tan estable ha sido y cómo queda frente a su departamento.",
+    cta: "Consultar un pronóstico",
   },
   {
     href: "/asistente", icon: "message", tono: "amber",
@@ -33,7 +33,7 @@ const USOS = [
   {
     href: "/datos", icon: "barChart", tono: "violet",
     titulo: "Explora los datos",
-    texto: "Qué tan bien predice el modelo, qué se espera por cultivo, precios de insumos y tableros interactivos.",
+    texto: "Qué tan bien predice el modelo, qué se espera por cultivo, precios de insumos y los tableros de la versión anterior.",
     cta: "Explorar datos",
   },
 ];
@@ -65,8 +65,9 @@ function PronosticoMapa({ consulta, anio, nota }) {
           </div>
           <p className="hero-panel-note">
             {pct("estable") >= 60
-              ? `${resumen.estable === resumen.total ? "En todos los municipios" : `En el ${pct("estable")} % de los municipios`} se espera un rendimiento similar al último registrado (±${CAMBIO_ESTABLE_PCT} %).`
-              : `El rendimiento esperado sube en el ${pct("sube")} % de los municipios y baja en el ${pct("baja")} %, frente al último año registrado.`}
+              ? `${resumen.estable === resumen.total ? "En todos los municipios" : `En el ${pct("estable")} % de los municipios`} el cambio mediano es pequeño (hasta ±${CAMBIO_ESTABLE_PCT} %).`
+              : `El cambio mediano es al alza en el ${pct("sube")} % de los municipios y a la baja en el ${pct("baja")} %.`}
+            {" "}Los cultivos con mayor caída esperada están en <Link href="/prioridades">Qué revisar primero</Link>.
           </p>
         </>
       )}
@@ -94,6 +95,17 @@ function Cobertura({ consulta: { datos, error } }) {
   );
 }
 
+/* Cuánto confiar, con lo que midió la versión activa del modelo. */
+function Confianza({ metricas }) {
+  const frases = confianza(metricas);
+  if (!frases.length) return null;
+  return (
+    <p className="hero-confianza">
+      <strong>¿Qué tanto confiar?</strong> {frases.join(" ")} <Link href="/metodologia#precision">Ver cómo se midió</Link>
+    </p>
+  );
+}
+
 export default function PageInicio() {
   const cobertura = useConsulta("/api/resumen");
   const modelo = useConsulta("/api/modelo");
@@ -113,15 +125,17 @@ export default function PageInicio() {
               Sabe qué esperar de tu cosecha <em>antes de sembrar</em>
             </h1>
             <p className="lede">
-              Alpa cruza la historia de producción oficial, el suelo, el clima y el fenómeno de El Niño para pronosticar
-              el rendimiento de los cultivos en los municipios de Colombia, y muestra qué tan seguro es cada pronóstico.
+              Alpa usa la historia de producción oficial, el suelo y el clima habitual para pronosticar el rendimiento de los
+              cultivos en los municipios de Colombia, y ordena qué pronósticos conviene revisar primero. El Niño y La Niña se
+              muestran como escenarios, y los precios se consultan aparte.
             </p>
             <div className="hero-actions">
-              <Link href="/prediccion" className="btn-primary">
-                Probar predicción <Icon.arrow className="arrow" />
+              <Link href="/prioridades" className="btn-primary">
+                Qué revisar primero <Icon.arrow className="arrow" />
               </Link>
-              <Link href="/datos" className="btn-outline-white">Explorar datos</Link>
+              <Link href="/prediccion" className="btn-outline-white">Consultar un pronóstico</Link>
             </div>
+            <Confianza metricas={modelo.datos?.metricas} />
             <Cobertura consulta={cobertura} />
           </div>
           <PronosticoMapa consulta={anio ? mapa : modelo} anio={anio} nota={porQueAnio(modelo.datos)} />
@@ -214,17 +228,17 @@ export default function PageInicio() {
             <div className="step">
               <div className="step-head"><div className="step-num">1</div><span className="step-pill">Datos</span></div>
               <h3>Reunimos datos abiertos</h3>
-              <p>Producción agrícola oficial, clima, precios, aptitud de suelos y el índice El Niño / La Niña, unificados por municipio.</p>
+              <p>Producción agrícola oficial, clima y aptitud del suelo, unificados por municipio. También el índice de El Niño / La Niña y los precios, que se consultan aparte.</p>
             </div>
             <div className="step">
               <div className="step-head"><div className="step-num">2</div><span className="step-pill">Modelo</span></div>
               <h3>Un modelo aprende del pasado</h3>
-              <p>Un modelo de aprendizaje automático (XGBoost) aprende de las cosechas registradas{desde && ` de ${desde} a ${hasta}`} y antes de usarse se prueba con años que no vio.</p>
+              <p>Un modelo de aprendizaje automático (XGBoost) aprende de las cosechas registradas{desde && ` de ${desde} a ${hasta}`}. Para medirlo, se entrena solo con los años anteriores al que pronostica.</p>
             </div>
             <div className="step">
               <div className="step-head"><div className="step-num">3</div><span className="step-pill">Decisión</span></div>
               <h3>Tú decides con más información</h3>
-              <p>Recibes el rendimiento esperado, su rango estimado, qué tan estable ha sido el cultivo y recomendaciones de siembra.</p>
+              <p>Recibes el rendimiento esperado, su rango estimado, qué tan estable ha sido el cultivo y qué tener en cuenta sobre el suelo y la lluvia.</p>
             </div>
           </div>
           <div className="sources-strip">

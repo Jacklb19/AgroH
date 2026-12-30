@@ -38,11 +38,11 @@ export const PARA_QUIEN = [
   },
   {
     icon: "building", titulo: "Gobernaciones y alcaldías",
-    texto: "Decidir a qué municipios llevar primero la asistencia técnica, con la evidencia a la vista.",
+    texto: "Ver en qué municipios y cultivos se espera una caída y decidir cuáles revisar primero, con la evidencia a la vista.",
   },
   {
     icon: "book", titulo: "Investigación y política pública",
-    texto: "Una base de datos abierta y reproducible para estudios agronómicos y decisiones basadas en evidencia.",
+    texto: "Datos públicos ya reunidos y un proceso reproducible para estudios agronómicos y decisiones basadas en evidencia.",
   },
 ];
 
