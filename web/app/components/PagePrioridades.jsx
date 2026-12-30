@@ -35,8 +35,9 @@ function Balance({ conteo: { revisar, monitorear, sin_evidencia, total }, filas 
         )}
       </p>
       <p className="body-text">
-        Es un orden, no un puntaje ni una alerta: primero los que cumplen la regla y después los de mayor caída esperada. La
-        regla está pendiente de validar con un técnico.
+        Es un orden, no un puntaje ni una alerta: primero los que cumplen la regla y después los de mayor caída esperada.
+        {monitorear > 0 && ` Una caída mayor puede quedar en «${STATES.monitorear.label}» si su rango es tan ancho que incluye la referencia.`}
+        {" "}La regla está pendiente de validar con un técnico.
         {sin_evidencia > 0 && ` Otros ${fmtNum(sin_evidencia, 0)} no aparecen porque les falta evidencia.`}
       </p>
     </>
@@ -69,9 +70,9 @@ function Fila({ f }) {
         <Dato nombre="Área cosechada">
           {f.area ? <><strong>{numero(f.area.ha)} ha</strong><small>en {f.area.anio}</small></> : <small>Sin dato</small>}
         </Dato>
-        <Dato nombre="Sequía observada">
+        <Dato nombre="Lluvia reciente (SPI-3)">
           {f.sequia
-            ? <><strong>{f.sequia.clase}</strong><small>SPI-3 {signed(f.sequia.spi_3)}, {mesDe(f.sequia.anio, f.sequia.mes)}</small></>
+            ? <><strong>{f.sequia.clase}</strong><small>{signed(f.sequia.spi_3)} en {mesDe(f.sequia.anio, f.sequia.mes)}</small></>
             : <small>Sin dato</small>}
         </Dato>
       </dl>
@@ -165,9 +166,9 @@ export default function PagePrioridades() {
               ? <button type="button" className="btn-outline" onClick={() => ponerDireccion({ ...filtros, limite: MAXIMO })}>Ver hasta {MAXIMO}</button>
               : !consulta.datos && <Estado consulta={consulta} cargando="Cargando más pronósticos…" fallo="No pudimos cargar el resto de la lista." />)}
             <p className="fine-print">
-              La referencia es el último rendimiento observado que aceptó el modelo. {porQueAnio(modelo.datos)} El área y la sequía son
-              contexto: no cambian el orden ni entran en la regla. La sequía es la del último mes con datos, no la del año
-              pronosticado; el SPI-3 compara la lluvia de tres meses con la habitual, y los valores negativos indican menos lluvia.
+              La referencia es el último rendimiento observado que aceptó el modelo. {porQueAnio(modelo.datos)} El área y la lluvia
+              reciente son contexto: no cambian el orden ni entran en la regla. La lluvia es la del último mes con datos, no la del
+              año pronosticado; el SPI-3 compara la de tres meses con la habitual, y los valores negativos indican menos lluvia.
             </p>
             <Source>Evaluaciones Agropecuarias Municipales (EVA), UPRA · CHIRPS v3.0 · pronósticos de Alpa</Source>
           </>

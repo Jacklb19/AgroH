@@ -92,7 +92,7 @@ const SPEC = {
         q("anio", "Año del pronóstico; si falta, todos", ANIO), q("limite", "Cuántas filas", { ...entero, minimum: 1, maximum: 100, default: 20 }),
       ],
       responses: {
-        "200": con("Un pronóstico neutral por fila. Es un orden, no un puntaje: el área y la sequía son contexto y no lo cambian", objeto({
+        "200": con("Un pronóstico neutral por fila. Es un orden, no un puntaje: el área y la lluvia reciente son contexto y no lo cambian", objeto({
           fromDB: DE_BD,
           conteo: {
             ...objeto({ revisar: entero, monitorear: entero, sin_evidencia: entero, total: entero }),
@@ -105,7 +105,7 @@ const SPEC = {
             area: { ...oNulo(objeto({ ha: numero, anio: entero })), description: "Área cosechada más reciente de ese cultivo en el municipio" },
             sequia: {
               ...oNulo(objeto({ spi_3: numero, clase: texto, anio: entero, mes: entero })),
-              description: "Sequía observada en el último mes cargado (SPI-3: lluvia de tres meses frente a lo normal)",
+              description: "Lluvia reciente en el último mes cargado (SPI-3: lluvia de tres meses frente a lo normal); clase va de sequía extrema a muy húmedo",
             },
             prioridad_revision: ref("PrioridadRevision"),
           })),

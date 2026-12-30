@@ -5,7 +5,7 @@ import { REVISAR, evidenciaCompleta, evidenciaDe, prioridadDe } from "@/lib/evid
 import { REFERENCIA, REFERENCIA_ANIO, ULTIMO_REAL, VERSION_ACTIVA, VERSION_JSON, titulo, ultimoReal } from "@/lib/modelo";
 
 /* $1 = departamento, $2 = cultivo, $3 = año (null: todos), $4 = límite. "revisar" es null si falta la referencia o el rango.
-   El área y la sequía se buscan solo para las filas que se devuelven. */
+   El área y la lluvia reciente se buscan solo para las filas que se devuelven. */
 const SQL = `
   WITH regla AS (
     SELECT x.*, ${REVISAR("x.high", "x.referencia")} AS revisar

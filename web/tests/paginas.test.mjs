@@ -272,6 +272,9 @@ test("«Qué revisar primero» ordena, filtra, abre el pronóstico y dice cuánd
   await escribir(p, "#p-depto", "73");
   assert.equal(await p.evaluar(() => location.search), "?departamento=73&anio=2027");
   assert.match(await texto(p, ".prior-balance"), /^1 pronóstico de \d+ cumple la regla/);
+  assert.match(await texto(p, "main"), /Una caída mayor puede quedar en «Monitorear» si su rango es tan ancho que incluye la referencia\./);
+  assert.match(await texto(p, ".prior-datos > :last-child"), /^Lluvia reciente \(SPI-3\)/i);
+  assert.doesNotMatch(await texto(p, "main"), /sequía observada/i);
   assert.match(await texto(p, ".prior-fila"), /Maíz en Saldaña[\s\S]*Priorizar revisión[\s\S]*4,50 t\/ha[\s\S]*en 2025[\s\S]*−31,1 %/);
   await revisar(p, "prioridades filtradas");
 

@@ -74,9 +74,9 @@ La prioridad ordena qué revisar primero. No es una alerta agronómica ni una re
 | `filas[]` | `municipio`, `cultivo`, `anio`, `yhat`, `low`, `high`, `ultimo_real` y `prioridad_revision`, igual que en `/api/prediccion` |
 | `filas[].cambio_pct` | cambio esperado frente a `referencia_t_ha`, en % |
 | `filas[].area` | área cosechada más reciente: `{ ha, anio }` o `null` |
-| `filas[].sequia` | sequía observada en el último mes cargado: `{ spi_3, clase, anio, mes }` o `null` |
+| `filas[].sequia` | lluvia reciente (SPI-3) en el último mes cargado: `{ spi_3, clase, anio, mes }` o `null` |
 
-**Es un orden, no un puntaje.** Primero van los que cumplen la regla de `revisar` y después los de mayor caída esperada. El área y la sequía son contexto: ni cambian el orden ni entran en la regla. Los pronósticos sin evidencia suficiente se cuentan, pero no aparecen en `filas`. Si `conteo.revisar` es 0, la interfaz lo dice y muestra los que más bajarían.
+**Es un orden, no un puntaje.** Primero van los que cumplen la regla de `revisar` y después los de mayor caída esperada. El área y la lluvia reciente son contexto: ni cambian el orden ni entran en la regla. Los pronósticos sin evidencia suficiente se cuentan, pero no aparecen en `filas`. Si `conteo.revisar` es 0, la interfaz lo dice y muestra los que más bajarían.
 
 ## Otras rutas
 
