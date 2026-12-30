@@ -29,12 +29,11 @@ Los números cambian un poco de un equipo a otro, porque dependen de las version
 
 ## 2. Subir la imagen y los datos
 
-Desde un commit ya subido y con el CI en verde. Antes, inicia sesión en SWR con el comando de *SWR > Generate Login Command*. `<organizacion>` y `<bucket>` son los que usaste en Terraform (`organizacion_swr` y `bucket`).
+Desde un commit ya subido y con el CI en verde. Si hay cambios sin guardar, la imagen no se construye. Antes, inicia sesión en SWR con el comando de *SWR > Generate Login Command* y configura `obsutil` con `obsutil config -interactive`, que pide las claves sin dejarlas en el historial. `<organizacion>` y `<bucket>` son los que usaste en Terraform (`organizacion_swr` y `bucket`).
 
 ```bash
-git status --short                                # no debe salir nada
-commit=$(git rev-parse HEAD) fecha=$(date +%F)
-docker buildx build -f infra/modelarts/Dockerfile --provenance=false --platform linux/amd64 --build-arg COMMIT_CODIGO=$commit \
+commit=$(git rev-parse HEAD) fecha=$(date +%F-%H%M)
+[ -z "$(git status --porcelain)" ] && docker buildx build -f infra/modelarts/Dockerfile --provenance=false --platform linux/amd64 --build-arg COMMIT_CODIGO=$commit \
   -t swr.sa-brazil-1.myhuaweicloud.com/<organizacion>/alpa-modelo:$commit --output=type=image,push=true,oci-mediatypes=false .
 obsutil cp datos_modelo obs://<bucket>/datos/$fecha/ -r -f -flat
 obsutil ls obs://<bucket>/datos/$fecha/          # los .parquet y procedencia.json, sin subcarpetas
@@ -48,9 +47,13 @@ El bucket no debe estar cifrado y tiene que estar en la misma región: [ModelArt
 
 ## 3. Crear el trabajo
 
-La primera vez, ModelArts pide autorización para leer OBS y SWR. La concede una persona con permisos en la cuenta.
+Antes de la primera vez, una persona con permisos en la cuenta autoriza a ModelArts a leer OBS y SWR, en la consola: [*Permission Management > Add Agency*](https://support.huaweicloud.com/intl/en-us/usermanual-standard-modelarts/umn-standard-modelarts-0003.html).
 
-**Con la API**, que es el camino recomendado porque no depende de la versión de la consola: completa los valores entre `< >` de `infra/modelarts/trabajo.json` y envíalo a [`POST /v2/{project_id}/training-jobs`](https://support.huaweicloud.com/intl/en-us/api-modelarts/CreateTrainingJob.html). Los tipos de máquina disponibles salen de `GET /v2/{project_id}/training-job-flavors?flavor_type=CPU`: elige uno de CPU con 4 vCPU o más. El trabajo se detiene solo a la hora.
+**Con la API**, que es el camino recomendado porque no depende de la versión de la consola:
+
+1. Completa los valores entre `< >` de `infra/modelarts/trabajo.json`. Los tipos de máquina salen de `GET /v2/{project_id}/training-job-flavors?flavor_type=CPU`: elige uno de CPU con 4 vCPU o más. El trabajo se detiene solo a la hora.
+2. Abre API Explorer desde la [página de `CreateTrainingJob`](https://support.huaweicloud.com/intl/en-us/api-modelarts/CreateTrainingJob.html), con la sesión de la consola iniciada. Usa esa sesión para autenticarse, así que no hay que copiar claves.
+3. Elige la región `sa-brazil-1` y pega el contenido de `trabajo.json` como cuerpo. El `project_id` está en *My Credentials*, en la fila de esa región.
 
 **En la consola**, Huawei está cambiando la pantalla por regiones. En la nueva se entra por *Model Build > Training*. Estos campos son los de la anterior (*Model Training > Training Jobs*, o el botón *Old Version*):
 
@@ -77,7 +80,7 @@ python -m models.versiones listar
 
 Antes de publicar, abre `version_modelarts/version.json`:
 
-- `ejecucion` tiene el nombre de la instancia de ModelArts. Lo escribe el propio entrenamiento y no se puede poner a mano. Si dice `ensayo-local`, es la carpeta equivocada; si está vacío, ModelArts no entregó `MA_CURRENT_INSTANCE_NAME` y hay que revisar `infra/modelarts/entrenar.py`.
+- `ejecucion` tiene el nombre de la instancia de ModelArts. Lo escribe el propio entrenamiento y `publicar` no permite cambiarlo. Si dice `ensayo-local`, es la carpeta equivocada; si está vacío, ModelArts no entregó `MA_CURRENT_INSTANCE_NAME` y hay que revisar `infra/modelarts/entrenar.py`.
 - En `metricas`, el `rmse` de `modelo` debe ser menor que el de `referencias.anio_anterior`.
 
 Publicar valida unidades, claves, vacíos y rangos; si algo está mal no escribe nada y sigue activa la versión anterior. Para volver atrás: `python -m models.versiones activar <id>`.

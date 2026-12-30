@@ -39,7 +39,7 @@ Debe dar 4,75 · 4,50 · 6,04 · 5,11 · 5,13 · 4,68 · 5,13 de 2019 a 2025. En
 
 ```bash
 python -m models.versiones exportar datos_modelo
-python -m models.train_pronostico --datos datos_modelo --salida version_modelo
+python -m models.train_pronostico --datos datos_modelo --salida ensayo_local
 ```
 
 Muestra el error del modelo, de la última cifra y de la mediana histórica con los mismos casos, y la cobertura del rango. Deben coincidir con [Modelo de pronóstico](modelo_pronostico.md) salvo diferencias mínimas entre equipos. No escribe en la base.

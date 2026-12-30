@@ -57,7 +57,7 @@ test("no se crea una copia sin modelo activo, con conversaciones o con el volcad
 test("si la copia no abre se informa, no deja restos y la siguiente consulta lo intenta de nuevo", async () => {
   await (await globalThis._alpaPool)?.close();
   globalThis._alpaPool = undefined;
-  const temporales = () => readdirSync(tmpdir()).filter((n) => n.startsWith("alpa-")).sort();
+  const temporales = () => readdirSync(tmpdir()).filter((n) => /^alpa-[A-Za-z0-9]{6}$/.test(n)).sort();
   const antes = temporales();
   writeFileSync(archivo, "no es una copia");
   const { consultar } = await import("../lib/db.js");

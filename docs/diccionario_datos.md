@@ -291,7 +291,7 @@ Uso del suelo según el Censo Nacional Agropecuario de 2014, en hectáreas.
 | `fecha_corte` | DATE | Sí | Fecha de la información más reciente que usó el modelo (no es el año pronosticado) |
 | `fuentes` | JSONB | Sí | Lista de `{nombre, fecha_disponible, referencia}`; la base rechaza listas incompletas |
 | `commit_codigo` | VARCHAR(40) | Sí | Commit del código que entrenó la versión |
-| `ejecucion` | VARCHAR(200) | Sí | Instancia de ModelArts que la entrenó. Vacío: se entrenó en un equipo |
+| `ejecucion` | VARCHAR(200) | Sí | Instancia de ModelArts que la entrenó. Vacío: se entrenó en un equipo. `ensayo-local`: prueba de la imagen de ModelArts en un equipo |
 
 ---
 
