@@ -1,8 +1,10 @@
 /* Textos editoriales de la web. No llevan años, conteos ni métricas: esos salen de la API (ver lecturas.js) o de
    lluvia_enso.json. */
 
-export const REPO_URL = "https://github.com/Jacklb19/AgroH";
-export const DOCS_URL = `${REPO_URL}/tree/main/docs`;
+/* Rama del repositorio a la que apuntan los enlaces. Se fija al construir la web, con NEXT_PUBLIC_RAMA. */
+const RAMA = process.env.NEXT_PUBLIC_RAMA || "main";
+export const REPO_URL = `https://github.com/Jacklb19/AgroH/tree/${RAMA}`;
+export const DOCS_URL = `${REPO_URL}/docs`;
 
 /* Video explicativo de Inicio. Mientras sea null la sección no aparece. Para publicarlo, copia los archivos a
    web/public/video/ e indica aquí sus direcciones:

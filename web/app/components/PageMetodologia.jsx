@@ -145,7 +145,7 @@ export default function PageMetodologia() {
       <section className="section page-top">
         <div className="container">
           <SectionHead principal eyebrow="Cómo funciona" tone="blue" title="Del dato público al pronóstico, paso a paso">
-            Todo el proceso es abierto y reproducible: las fuentes, el código y las métricas se pueden auditar.
+            Todo el proceso es público y reproducible: las fuentes, el código y las métricas se pueden auditar.
           </SectionHead>
           <ol className="process">
             {proceso(metricas?.anios_datos ?? [], aniosDePrueba(metricas)).map((p, i) => {
@@ -319,17 +319,17 @@ export default function PageMetodologia() {
       {/* ── Sostenibilidad + detalle técnico ─────────────────── */}
       <section className="section section-gray">
         <div className="container">
-          <SectionHead eyebrow="Abierto y sostenible" title="Hecho para durar más allá del equipo original" />
+          <SectionHead eyebrow="Público y sostenible" title="Hecho para durar más allá del equipo original" />
           <div className="grid-3">
             <div className="audience-card">
               <span className="icon-chip"><Icon.code size={18} /></span>
-              <h3>Código abierto</h3>
-              <p>El pipeline de datos, los modelos y esta web están en GitHub. El pronóstico se reentrena con un solo comando.</p>
+              <h3>Código público</h3>
+              <p>El pipeline de datos, los modelos y esta web están en GitHub, todavía sin una licencia de uso. El pronóstico se reentrena con un solo comando.</p>
             </div>
             <div className="audience-card">
               <span className="icon-chip"><Icon.database size={18} /></span>
               <h3>Solo datos públicos</h3>
-              <p>No depende de datos privados. Cualquier entidad puede replicarlo si cita las fuentes y respeta sus licencias.</p>
+              <p>No depende de datos privados. Cualquier entidad puede descargarlos si cita las fuentes y respeta sus licencias.</p>
             </div>
             <div className="audience-card">
               <span className="icon-chip"><Icon.layers size={18} /></span>
