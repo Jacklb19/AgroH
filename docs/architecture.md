@@ -64,10 +64,13 @@ Recibe la pregunta y elige entre unas pocas consultas preparadas: pronóstico, c
 |---|---|---|
 | Local | `npm run dev` | `docker compose up -d db` |
 | Integración continua | GitHub Actions: compila y prueba con PostgreSQL 15, 16 y 17 | contenedor por ejecución |
-| Demo actual | Vercel | Supabase |
+| Demo del equipo | Vercel | Supabase |
+| Demo sin servidor de base | Vercel ([guía](alpa/vercel.md)) | Copia de solo lectura dentro de la web |
 | Objetivo para el concurso | Huawei Cloud: ECS con HTTPS | RDS privada, con TLS verificado |
 
-El despliegue en Huawei Cloud está preparado y ensayado en local, pero **no se ha ejecutado en la nube**: falta la cuenta del equipo.
+El entrenamiento corre en cualquier equipo con Python, o en [ModelArts](alpa/modelarts.md) a partir de archivos en OBS, sin tocar la base.
+
+El despliegue y el entrenamiento en Huawei Cloud están preparados y ensayados en local, pero **no se han ejecutado en la nube**: falta la cuenta del equipo.
 
 ## Versiones
 

@@ -36,8 +36,8 @@ ESQUEMA_BASE = Path(__file__).resolve().parent / "schema.sql"
 INCLUIDAS_EN_BASE = (0, 1, 2)
 CANDADO = 7_240_602            # clave arbitraria del candado consultivo
 ESPERA_BLOQUEO = "10s"         # si otra sesión tiene las tablas ocupadas, se desiste en vez de frenar a la web
-CLAVES_ROL = {"alpa_web": "ALPA_WEB_PASSWORD", "alpa_carga": "ALPA_CARGA_PASSWORD"}
-# Roles cuyos permisos decide R__2_permisos.sql; los de cualquier otro (p. ej. el de Power BI) se conservan.
+CLAVES_ROL = {"alpa_web": "ALPA_WEB_PASSWORD", "alpa_carga": "ALPA_CARGA_PASSWORD", "alpa_tableros": "ALPA_TABLEROS_PASSWORD"}
+# Roles cuyos permisos decide R__2_permisos.sql; los de cualquier otro se conservan.
 ROLES_ADMINISTRADOS = [*CLAVES_ROL, "anon", "authenticated"]
 
 _VERSIONADA = re.compile(r"^(\d{3})_[a-z0-9_]+\.sql$")
@@ -130,7 +130,7 @@ def _faltan_permisos(conn) -> bool:
     return conn.execute(text("""
         SELECT EXISTS (
             SELECT 1 FROM unnest(CAST(:roles AS text[])) AS n(rol) LEFT JOIN pg_roles r ON r.rolname = n.rol
-            WHERE r.oid IS NULL OR NOT has_table_privilege(r.oid, 'dim_municipio', 'SELECT')
+            WHERE r.oid IS NULL OR NOT has_table_privilege(r.oid, 'v_municipio', 'SELECT')
         ) OR EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_roles r ON r.rolname = ANY (CAST(:roles AS text[]))
             WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r' AND c.relrowsecurity

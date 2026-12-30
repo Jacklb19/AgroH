@@ -41,7 +41,7 @@ from extract.extract_produccion import extract_produccion
 from extract.extract_sipsa import extract_abastecimiento, extract_precios_diarios, extract_precios_mensuales
 from load import load_dimensions as dim
 from load import load_facts as fact
-from load.db import get_engine, init_schema
+from load.db import MINIMO, get_engine, init_schema
 from load.fuentes import registrar
 
 console = Console(legacy_windows=False)
@@ -60,8 +60,8 @@ def _periodo(df: pd.DataFrame) -> str:
 class Carga:
     """Una ejecución. Lo que comparten varios pasos se descarga una sola vez."""
 
-    def __init__(self, engine):
-        self.engine = engine
+    def __init__(self, engine, minimo: float = MINIMO):
+        self.engine, self.minimo = engine, minimo
 
     @cached_property
     def divipola(self) -> pd.DataFrame:
@@ -93,7 +93,7 @@ class Carga:
         dim.load_dim_region_natural(self.engine)
         dim.load_dim_tiempo(self.engine, oni)
         dim.load_dim_municipio(self.engine, self.divipola, self.cabeceras["altitud"])
-        fact.load_fact_alerta_enso(self.engine, oni)
+        fact.load_fact_alerta_enso(self.engine, oni, self.minimo)
         registrar(self.engine, "gdxc-w37w", self.divipola, "División vigente", ["id_municipio"])
         registrar(self.engine, "GLO-90", self.cabeceras, "2021", ["id"], date(2021, 1, 1))
         registrar(self.engine, "ONI", oni, _periodo(oni), MES)
@@ -102,14 +102,14 @@ class Carga:
         """Producción agrícola (EVA)"""
         eva = extract_produccion()
         dim.load_dim_cultivo(self.engine, catalogo_cultivos(eva))
-        fact.load_fact_produccion(self.engine, agregar_produccion(eva))
+        fact.load_fact_produccion(self.engine, agregar_produccion(eva), self.minimo)
         registrar(self.engine, "uejq-wxrr", eva, _periodo(eva))
 
     def clima(self):
         """Clima mensual de cada municipio"""
         chirps = extract_chirps(self.cabeceras, date(REFERENCIA[0], 1, 1), self.ultimo_mes.start_time.date())
         clima = clima_completo(self.cabeceras, self.normales, self.nasa, YEAR_START)
-        fact.load_fact_clima_municipio(self.engine, clima.merge(lluvia_municipal(chirps, YEAR_START), on=["id", *MES]))
+        fact.load_fact_clima_municipio(self.engine, clima.merge(lluvia_municipal(chirps, YEAR_START), on=["id", *MES]), self.minimo)
         registrar(self.engine, "CHIRPS", chirps, _periodo(chirps), ["id", *MES])
         registrar(self.engine, "nsz2-kzcq", self.normales, "1991-2020", ["id_estacion", "variable"])
         # Una fila por variable, mes y celda de la malla.
@@ -132,8 +132,8 @@ class Carga:
         chirps = extract_chirps(puntos, date(CLIMA_YEAR_START, 1, 1), self.ultimo_mes.start_time.date())
         clima = clima_completo(puntos, self.normales, self.nasa, CLIMA_YEAR_START).rename(columns={"id": "id_estacion"})
         medida = limpiar_lluvia(lluvia, chirps)
-        fact.load_fact_clima_mensual(self.engine, medida.merge(clima, on=["id_estacion", *MES]))
-        registrar(self.engine, "s54a-sgyg", lluvia, _periodo(lluvia), ["id_estacion", *MES])
+        fact.load_fact_clima_mensual(self.engine, medida.merge(clima, on=["id_estacion", *MES]), self.minimo)
+        registrar(self.engine, "s54a-sgyg", lluvia, _periodo(medida), ["id_estacion", "sensor", *MES])
 
     def precios(self):
         """Precios mayoristas y abastecimiento (SIPSA)"""
@@ -145,8 +145,8 @@ class Carga:
         dim.load_dim_central_abastos(self.engine, catalogo_mercados(
             pd.concat([precios["mercado"], toneladas["mercado"]]), Municipios(self.divipola)))
         dim.load_dim_producto_mayorista(self.engine, pd.concat([precios[columnas], toneladas[columnas]]))
-        fact.load_fact_precios_mayoristas(self.engine, precios)
-        fact.load_fact_abastecimiento(self.engine, toneladas)
+        fact.load_fact_precios_mayoristas(self.engine, precios, self.minimo)
+        fact.load_fact_abastecimiento(self.engine, toneladas, self.minimo)
         fact.retirar_productos_de_dim_cultivo(self.engine)
         registrar(self.engine, "SIPSA", pd.concat([diarios, mensuales]), _periodo(precios))
         registrar(self.engine, "SIPSA-A", abasto, _periodo(toneladas))
@@ -154,19 +154,19 @@ class Carga:
     def insumos(self):
         """Precios de insumos (IPIA)"""
         insumos = extract_insumos()
-        fact.load_fact_precios_insumos(self.engine, insumos)
+        fact.load_fact_precios_insumos(self.engine, insumos, self.minimo)
         registrar(self.engine, "gwbi-fnzs", insumos, _periodo(insumos), ["nombre_insumo", *MES])
 
     def suelo(self):
         """Aptitud del suelo (UPRA)"""
         aptitud = extract_aptitud()
-        fact.load_fact_aptitud_suelo(self.engine, aptitud)
+        fact.load_fact_aptitud_suelo(self.engine, aptitud, self.minimo)
         registrar(self.engine, "SIPRA", aptitud, "Mapas vigentes", ["id_municipio", "cultivo"])
 
     def censo(self):
         """Censo Nacional Agropecuario 2014"""
         censo = extract_cna()
-        fact.load_fact_censo_agropecuario(self.engine, censo)
+        fact.load_fact_censo_agropecuario(self.engine, censo, self.minimo)
         registrar(self.engine, "CNA-2014", censo, "2014", ["id_municipio"], date(2014, 12, 31))
 
     def pronostico(self):
@@ -183,11 +183,11 @@ PASOS = {
 }
 
 
-def ejecutar(mode: str = "all", engine=None) -> bool:
+def ejecutar(mode: str = "all", engine=None, minimo: float = MINIMO) -> bool:
     """Corre los pasos y devuelve True si todos terminaron bien."""
     engine = engine or get_engine()
     init_schema(engine)
-    carga, fallos = Carga(engine), 0
+    carga, fallos = Carga(engine, minimo), 0
     for paso in [p for grupo, pasos in PASOS.items() if mode in (grupo, "all") for p in pasos]:
         inicio = time.monotonic()
         try:
@@ -205,11 +205,16 @@ def main():
     parser = argparse.ArgumentParser(description="Carga de datos y entrenamiento de Alpa")
     parser.add_argument("--once", action="store_true", help="ejecuta una vez y termina")
     parser.add_argument("--mode", choices=[*PASOS, "all"], default="all", help="qué parte ejecutar")
+    parser.add_argument("--aceptar-menos", action="store_true",
+                        help="reemplaza una tabla aunque la carga traiga muchas menos filas. Solo para la primera carga sobre una "
+                             "base de una versión anterior, que tenía datos simulados")
     args = parser.parse_args()
+    if args.aceptar_menos and not args.once:
+        parser.error("--aceptar-menos solo se usa con --once.")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
                         handlers=[logging.FileHandler(LOGS_DIR / "etl_run.log", encoding="utf-8")])
     if args.once:
-        sys.exit(0 if ejecutar(args.mode) else 1)
+        sys.exit(0 if ejecutar(args.mode, minimo=0 if args.aceptar_menos else MINIMO) else 1)
 
     from apscheduler.schedulers.blocking import BlockingScheduler
 

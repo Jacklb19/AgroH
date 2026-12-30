@@ -1,4 +1,5 @@
 """Precios mayoristas del SIPSA por mes, producto y mercado, y su relación con los cultivos de la EVA."""
+import logging
 import re
 from datetime import date
 
@@ -6,6 +7,8 @@ import pandas as pd
 
 from clean.clean_municipios import Municipios
 from utils.texto import clave
+
+logger = logging.getLogger(__name__)
 
 LLAVE = ["producto", "mercado", "anio", "mes"]
 PRECIOS = ["precio_min", "precio_max", "precio_promedio"]
@@ -35,6 +38,19 @@ CULTIVO_POR_PREFIJO = {
 }
 # Ni lo importado ni lo procesado refleja el precio de una cosecha del país.
 AJENO = re.compile(r"\b(IMPORTAD[AO]|ENLATAD[AO]|ECUATORIAN[AO]|PERUAN[AO])\b")
+# Lo que el SIPSA mide y no es un cultivo de la EVA: carnes, pescados, lácteos, procesados y grupos como "Frutas otras".
+SIN_CULTIVO = {
+    "ACEITE", "ACEITES", "AGUA", "ALAS", "ALMEJAS", "ATUN", "AVENA", "AZUCAR", "BAGRE", "BASA", "BEBIDAS", "BLANQUILLO",
+    "BOCACHICO", "BOCADILLO", "CACHAMA", "CAFE", "CALAMAR", "CAMARON", "CAPAZ", "CARNE", "CARNES", "CAZUELA", "CEBOLLA PUERRO",
+    "CEBOLLIN", "CERDO", "CEREALES", "CERVEZAS", "CHOCOLATE", "CIDRA", "COLOR", "CONDIMENTOS", "CONFITERIA", "CONSERVAS",
+    "CORVINA", "CREMAS", "CUCHUCO", "FECULA", "FRUTAS", "GALLETAS", "GALLINA", "GASEOSAS", "GELATINA", "GRANOS", "GRASAS",
+    "HARINA", "HARINAS", "HIERBAS", "HORTALIZAS", "HUEVO", "HUEVOS", "JUGO", "KIWI", "LACTEOS", "LANGOSTINO", "LECHE", "LENTEJA",
+    "LOMITOS", "MANTECA", "MANZANA ROYAL", "MARGARINA", "MARISCOS", "MAYONESA", "MENUDENCIAS", "MERLUZA", "MOJARRA", "MOSTAZA",
+    "MUSLOS", "NICURO", "PALMITOS", "PANELA", "PARGO", "PASABOCAS", "PASTAS", "PECHUGA", "PESCADO", "PESCADOS", "PIERNA",
+    "PIERNAS", "POLLO", "PROCESADOS", "PRODUCTOS", "QUESO", "QUESOS", "RABADILLAS", "RES", "ROBALO", "SAL", "SALMON", "SALSA",
+    "SALSAS", "SARDINAS", "SIERRA", "SOPA", "TILAPIA", "TOYO", "TRUCHA", "TUBERCULOS", "VERDURAS", "VINAGRE",
+}
+MES_PARCIAL = 0.5     # de las toneladas de un mes corriente; por debajo, el DANE publicó el mes a medias
 
 # Mercados cuya ciudad tiene homónimos y no traen el departamento, o usan un nombre corto.
 MERCADO_AMBIGUO = {"GRANADA": "50313", "SAN MARTIN": "50689", "SAN VICENTE": "05674", "VILLANUEVA": "85440"}
@@ -46,12 +62,23 @@ def nombre_producto(original: str) -> str:
     return " ".join(original.replace("*", " ").split())
 
 
+def _prefijos(producto: str) -> list[str]:
+    """Las tres, las dos y la primera palabra del producto."""
+    palabras = clave(nombre_producto(producto)).replace(",", " ").split()
+    return [" ".join(palabras[:n]) for n in (3, 2, 1)]
+
+
 def cultivo_de(producto: str) -> str | None:
     """Cultivo de la EVA al que corresponde un producto del SIPSA, o None si no es una cosecha del país."""
-    palabras = clave(nombre_producto(producto)).replace(",", " ").split()
-    if AJENO.search(" ".join(palabras)):
+    if AJENO.search(clave(producto)):
         return None
-    return next((CULTIVO_POR_PREFIJO[p] for n in range(3, 0, -1) if (p := " ".join(palabras[:n])) in CULTIVO_POR_PREFIJO), None)
+    return next((CULTIVO_POR_PREFIJO[p] for p in _prefijos(producto) if p in CULTIVO_POR_PREFIJO), None)
+
+
+def sin_clasificar(productos) -> list[str]:
+    """Productos que no están ni entre los cultivos ni entre lo que se excluye a propósito."""
+    return sorted(p for p in productos
+                  if cultivo_de(p) is None and not AJENO.search(clave(p)) and SIN_CULTIVO.isdisjoint(_prefijos(p)))
 
 
 def municipio_de(mercado: str, municipios: Municipios) -> str:
@@ -75,7 +102,10 @@ def normalizar_sipsa(*tablas: pd.DataFrame, antes_de: date) -> list[pd.DataFrame
 
 
 def _con_cultivo(df: pd.DataFrame) -> pd.DataFrame:
-    """Solo lo que corresponde a un cultivo de la EVA."""
+    """Solo lo que corresponde a un cultivo de la EVA. Un producto nuevo queda fuera, con un aviso."""
+    if nuevos := sin_clasificar(df["producto"].unique()):
+        logger.warning("SIPSA: productos sin clasificar, no se cargan: %s. Agrégalos a CULTIVO_POR_PREFIJO o a SIN_CULTIVO.",
+                       ", ".join(nuevos))
     df = df.assign(cultivo=df["producto"].map({p: cultivo_de(p) for p in df["producto"].unique()}))
     return df.dropna(subset=["cultivo"])
 
@@ -96,7 +126,15 @@ def unir_precios(diarios: pd.DataFrame, mensuales: pd.DataFrame) -> pd.DataFrame
 
 
 def resumir_abastecimiento(df: pd.DataFrame) -> pd.DataFrame:
-    """Toneladas por producto, mercado y mes."""
+    """
+    Toneladas por producto, mercado y mes. Se omiten los meses que el DANE entrega a medias: abril de 2024 trae 19.544 t
+    frente a unas 480.000 habituales, y en un gráfico parecería un desplome.
+    """
+    total = df.groupby(["anio", "mes"])["toneladas"].sum()
+    parciales = total[total < MES_PARCIAL * total.median()].index
+    if len(parciales):
+        logger.warning("SIPSA: meses de abastecimiento a medias, no se cargan: %s", ", ".join(f"{a}-{m:02d}" for a, m in parciales))
+        df = df[~pd.MultiIndex.from_frame(df[["anio", "mes"]]).isin(parciales)]
     return _con_cultivo(df).groupby([*LLAVE, "cultivo"], as_index=False)["toneladas"].sum()
 
 

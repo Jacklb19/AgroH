@@ -120,6 +120,9 @@ def test_los_escenarios_parten_del_mismo_valor_central(version):
     assert efecto["El Niño"].abs().max() > 0
     # El efecto no depende del horizonte: con menos años, el modelo a dos años lo confundía con el año.
     np.testing.assert_allclose(efecto.xs(2026, level="anio"), efecto.xs(2027, level="anio"), atol=1e-6)
+    # El rango se mueve con su valor central.
+    superior = f.pivot(index=["nombre_normalizado", "id_municipio", "anio"], columns="escenario", values="limite_superior")
+    np.testing.assert_allclose(np.log(superior.div(superior["Neutral"], axis=0)), efecto, atol=1e-6)
     neutral = f[f["escenario"] == "Neutral"]["shap_top"].map(json.loads)
     assert not any(x["feature"] == "oni" for factores in neutral for x in factores)
 
@@ -132,6 +135,9 @@ def test_las_metricas_son_del_ultimo_anio_y_en_los_mismos_casos(version):
     assert 0.2 < m["cifras_repetidas"] < 0.5
     assert m["actualizadas"]["modelo"]["n"] == round(m["modelo"]["n"] * (1 - m["cifras_repetidas"]))
     assert m["actualizadas"]["cobertura_rango_90"] > 0.75
+    assert m["con_descartadas"]["modelo"]["n"] >= m["modelo"]["n"]
+    # A un año se calibra desde 2022. A dos, el primer año con qué calibrar es 2024: entonces se conocía el error de 2022.
+    assert [(c["horizonte"], c["anio"]) for c in m["cobertura_por_anio"]] == [(1, 2023), (1, 2024), (1, 2025), (2, 2024), (2, 2025)]
     assert sum(x["peso"] for x in m["importancia"]) == pytest.approx(1, abs=0.01)
 
 

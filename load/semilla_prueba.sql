@@ -61,7 +61,10 @@ VALUES ('xgboost_pronostico', '2026-12-01T00:00:00Z', TRUE, '2026-08-28',
       "modelo": {"n": 20, "mae": 0.5, "rmse": 0.7, "r2": 0.9, "error_relativo_mediano": 0.05},
       "referencias": {"anio_anterior": {"n": 20, "mae": 0.6, "rmse": 0.9, "r2": 0.85, "error_relativo_mediano": 0.06},
                       "modelo_mismas_filas": {"n": 20, "mae": 0.5, "rmse": 0.7, "r2": 0.9, "error_relativo_mediano": 0.05},
+                      "mediana_historica": {"n": 20, "mae": 0.75, "rmse": 1.0, "r2": 0.82, "error_relativo_mediano": 0.08},
                       "promedio_historico": {"n": 20, "mae": 0.8, "rmse": 1.1, "r2": 0.8, "error_relativo_mediano": 0.09}},
+      "cobertura_por_anio": [{"horizonte": 1, "anio": 2024, "n": 20, "cobertura": 0.88, "cobertura_actualizadas": 0.8},
+                             {"horizonte": 1, "anio": 2025, "n": 20, "cobertura": 0.9, "cobertura_actualizadas": 0.85}],
       "importancia": [{"feature": "y_lag1", "peso": 0.5}, {"feature": "y_hist_mean", "peso": 0.3}, {"feature": "oni", "peso": 0.1}]}');
 
 -- La referencia es el último rendimiento observado; Ibagué no tiene historia y queda sin ella.

@@ -4,7 +4,7 @@
 
 Proyecto del equipo **SUMAK**, Universidad Cooperativa de Colombia, para la Huawei ICT Competition (Innovación).
 
-**[Ver la demo](https://agro-h2.vercel.app/)**
+**[Ver la demo](https://alpa-colombia.vercel.app)**
 
 ---
 
@@ -19,7 +19,7 @@ Proyecto del equipo **SUMAK**, Universidad Cooperativa de Colombia, para la Huaw
 | | |
 |---|---|
 | **Pronostica** | Rendimiento de 2026 y 2027 para 16.269 combinaciones de municipio y cultivo, con un rango del 90 % |
-| **Prioriza** | Marca «revisar» cuando ni el extremo alto del rango alcanza el último rendimiento conocido |
+| **Prioriza** | Ordena los pronósticos por la caída esperada y marca «revisar» cuando ni el extremo alto del rango alcanza el último rendimiento conocido. Es una regla exigente: hoy la cumplen 11 de 32.538 |
 | **Muestra la evidencia** | Versión del modelo, fecha de corte de los datos y cada fuente con su enlace |
 | **Reúne el contexto** | Lluvia y sequía mes a mes, aptitud del suelo, precios mayoristas e insumos de cada municipio |
 | **Responde preguntas** | Un asistente que consulta la base y no contesta lo que no está en ella |
@@ -97,6 +97,8 @@ El asistente necesita una clave de Anthropic o de Groq en `web/.env.local`. Todo
 | [Base de datos](docs/alpa/base-de-datos.md) | Migraciones, roles, TLS y actualización |
 | [Contrato de la API](docs/alpa/contrato-api.md) | Rutas del pronóstico, evidencia y prioridad |
 | [Despliegue en Huawei Cloud](docs/alpa/despliegue.md) | Servidor, base privada, publicación, vuelta atrás y cierre |
+| [Entrenar en ModelArts](docs/alpa/modelarts.md) | Imagen, trabajo, publicación y evidencia |
+| [Publicar en Vercel](docs/alpa/vercel.md) | Demo con una copia de los datos, sin servidor de base |
 | [Tableros de Power BI](web/POWERBI_INTEGRATION.md) | Vistas, relaciones y medidas |
 | [Guía de validación](docs/validation_guide.md) | Cómo comprobar cada afirmación de este README |
 | [Conclusiones](docs/conclusiones.md) | Hallazgos, límites y trabajo futuro |

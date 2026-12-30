@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 HOSTS_LOCALES = {"localhost", "127.0.0.1", "::1"}
 MODOS_SSL = ("disable", "require", "verify-ca", "verify-full")
 FILAS_POR_LOTE = 2000
+# Parte de las filas anteriores que debe traer una carga. Con menos, lo más probable es una descarga incompleta.
+MINIMO = 0.8
 
 
 class ErrorConfig(RuntimeError):
@@ -120,18 +122,19 @@ def upsert(engine, table: str, df, conflict_cols: list):
     logger.info("%s: %d filas insertadas/actualizadas", table, len(filas))
 
 
-def reemplazar(engine, table: str, df, donde: str = "TRUE", valores: tuple = (), minimo: float = 0.8):
+def reemplazar(engine, table: str, df, donde: str = "TRUE", valores: tuple = (), minimo: float = MINIMO):
     """
     Cambia las filas de `table` que cumplen `donde` por las de `df`, en una sola transacción: quien consulta ve la
     carga anterior o la nueva, nunca una mezcla.
 
-    Si `df` trae menos del `minimo` de las filas que había, lo más probable es una descarga incompleta: no cambia nada.
+    Si `df` trae menos del `minimo` de las filas que había, no cambia nada.
     """
     filas = _filas(df)
     with engine.begin() as conn, conn.connection.driver_connection.cursor() as cur:
         cur.execute(f"LOCK TABLE {table} IN SHARE ROW EXCLUSIVE MODE")
         cur.execute(f"DELETE FROM {table} WHERE {donde}", valores)
         if not filas or len(filas) < minimo * cur.rowcount:
-            raise ErrorCarga(f"{table}: la carga trae {len(filas)} filas y hay {cur.rowcount}; no se reemplaza nada.")
+            raise ErrorCarga(f"{table}: la carga trae {len(filas)} filas y hay {cur.rowcount}; no se reemplaza nada. "
+                             "Si es a propósito, repite con --aceptar-menos.")
         execute_values(cur, f"INSERT INTO {table} ({', '.join(df.columns)}) VALUES %s", filas, page_size=FILAS_POR_LOTE)
     logger.info("%s: %d filas cargadas", table, len(filas))

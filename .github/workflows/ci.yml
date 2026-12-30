@@ -109,3 +109,11 @@ jobs:
           tf init -backend=false -input=false
           tf validate
           tf test
+
+  modelarts:
+    name: Imagen de entrenamiento
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash infra/pruebas/modelarts.sh

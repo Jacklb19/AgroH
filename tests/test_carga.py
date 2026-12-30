@@ -8,7 +8,7 @@ from load import load_facts as fact
 from load import semilla_prueba
 from load.db import ErrorCarga, reemplazar
 from load.fuentes import procedencia, registrar
-from validate.auditar_nulos import auditar
+from validate.auditar_nulos import LLAVES, auditar, meses_con_huecos, repetidas
 
 pytestmark = pytest.mark.db
 
@@ -34,6 +34,17 @@ def test_reemplazar_protege_de_una_descarga_incompleta(sembrada):
     with pytest.raises(ErrorCarga, match="no se reemplaza nada"):
         reemplazar(sembrada, "fact_produccion_agricola", pd.DataFrame({"id_municipio": ["73268"], "id_cultivo": [1], "id_tiempo": [1]}))
     assert _uno(sembrada, "SELECT COUNT(*) FROM fact_produccion_agricola") == antes
+
+
+def test_ninguna_tabla_acepta_una_carga_a_medias_por_defecto(sembrada):
+    """La aptitud, los insumos y la lluvia de estaciones aceptaban cualquier cantidad de filas."""
+    insumos = pd.DataFrame({"anio": [2025], "mes": [1], "tipo_insumo": ["Fertilizantes"], "nombre_insumo": ["Urea"], "indice": [100.0]})
+    antes = _uno(sembrada, "SELECT COUNT(*) FROM fact_precios_insumos")
+    with pytest.raises(ErrorCarga, match="aceptar-menos"):
+        fact.load_fact_precios_insumos(sembrada, insumos)
+    assert _uno(sembrada, "SELECT COUNT(*) FROM fact_precios_insumos") == antes
+    fact.load_fact_precios_insumos(sembrada, insumos, minimo=0)
+    assert 0 < _uno(sembrada, "SELECT COUNT(*) FROM fact_precios_insumos") < antes
 
 
 def test_la_produccion_reemplaza_solo_los_anios_que_trae(sembrada):
@@ -89,6 +100,9 @@ def test_los_tableros_no_tienen_huecos_inesperados(sembrada):
     assert vistas["filas"].min() > 0, f"Vistas vacías: {set(vistas.loc[vistas['filas'] == 0, 'relacion'])}"
     malos = r[r["inesperados"] > 0]
     assert malos.empty, malos[["relacion", "columna", "inesperados"]].to_string()
+    assert set(LLAVES) == set(vistas["relacion"])
+    assert repetidas(sembrada) == {}
+    assert meses_con_huecos(sembrada).empty
 
 
 def test_la_auditoria_detecta_un_hueco(sembrada):
@@ -96,3 +110,14 @@ def test_la_auditoria_detecta_un_hueco(sembrada):
         conn.execute(text("UPDATE dim_estacion_ideam SET altitud_msnm = NULL WHERE id_estacion = 'SINT-01'"))
     r = auditar(sembrada).set_index(["relacion", "columna"])
     assert r.loc[("dim_estacion_ideam", "altitud_msnm"), "inesperados"] == 1
+
+
+def test_la_auditoria_detecta_un_mes_que_falta_y_filas_repetidas(sembrada):
+    """Contar nulos no basta: un mes sin filas se ve en un gráfico como un desplome, y una fila repetida se suma dos veces."""
+    with sembrada.begin() as conn:
+        conn.execute(text("DELETE FROM fact_clima_municipio WHERE id_tiempo = (SELECT id_tiempo FROM dim_tiempo WHERE anio = 2026 AND mes = 5)"))
+        conn.execute(text("UPDATE dim_estacion_ideam SET nombre_estacion = 'La misma'"))
+    huecos = meses_con_huecos(sembrada)
+    assert set(zip(huecos["vista"], huecos["mes"], huecos["problema"])) == {
+        ("v_clima_municipal", "2026-05", "sin datos"), ("v_alertas_climaticas", "2026-05", "sin datos")}
+    assert repetidas(sembrada) == {"v_monitor_climatico": 11}

@@ -9,6 +9,8 @@
 DROP VIEW IF EXISTS v_dashboard_agro;
 DROP VIEW IF EXISTS v_monitor_climatico;
 DROP VIEW IF EXISTS v_predicciones_modelo;
+DROP VIEW IF EXISTS v_metricas_modelo;
+DROP VIEW IF EXISTS v_cobertura_modelo;
 DROP VIEW IF EXISTS v_alertas_climaticas;
 DROP VIEW IF EXISTS v_clima_municipal;
 DROP VIEW IF EXISTS v_pronosticos;
@@ -138,7 +140,8 @@ JOIN v_enso_mensual n ON n.id_tiempo = fc.id_tiempo;
 
 -- 3 · Real vs. predicho de la versión activa del pronóstico ──────────────
 -- Backtest: predicción hecha sin conocer ese año, con su valor real. Años siguientes: escenario neutral, y el real
--- queda vacío porque todavía no ocurre.
+-- queda vacío porque todavía no ocurre. metricas_json trae solo el error del último año: completo se repetía en cada fila y
+-- la vista pesaba 290 MB. El detalle está en v_metricas_modelo y v_cobertura_modelo.
 CREATE VIEW v_predicciones_modelo AS
 SELECT m.codigo_divipola,
        m.nombre_municipio,
@@ -154,7 +157,8 @@ SELECT m.codigo_divipola,
        GREATEST(p.limite_inferior, 0::double precision) AS intervalo_confianza_inferior,
        GREATEST(p.limite_superior, 0::double precision) AS intervalo_confianza_superior,
        mv.nombre_modelo,
-       mv.metricas_json,
+       jsonb_build_object('n', mv.metricas_json->'modelo'->'n', 'mae', mv.metricas_json->'modelo'->'mae',
+                          'rmse', mv.metricas_json->'modelo'->'rmse', 'r2', mv.metricas_json->'modelo'->'r2') AS metricas_json,
        mv.fecha_entrenamiento,
        p.tipo,
        mv.id_version,
@@ -164,6 +168,41 @@ JOIN model_version mv ON mv.id_version = p.id_version AND mv.activo AND mv.nombr
 JOIN v_municipio m ON m.codigo_divipola = p.id_municipio
 JOIN dim_cultivo c ON c.id_cultivo = p.id_cultivo
 WHERE p.tipo = 'backtest' OR p.escenario = 'Neutral';
+
+-- Error del modelo y de dos métodos sencillos, medido en los mismos casos del último año con dato.
+CREATE VIEW v_metricas_modelo AS
+SELECT v.id_version,
+       (v.metricas_json->'anios_datos'->>1)::int AS anio_evaluado,
+       b.anios_adelante,
+       b.casos_evaluados,
+       x.metodo,
+       (x.m->>'n')::int                AS numero_casos,
+       (x.m->>'mae')::double precision  AS mae_t_ha,
+       (x.m->>'rmse')::double precision AS rmse_t_ha,
+       (x.m->>'r2')::double precision   AS r2
+FROM model_version v
+CROSS JOIN LATERAL (VALUES
+    (1, 'Todas las cifras', v.metricas_json->'referencias' || jsonb_build_object('modelo', v.metricas_json->'modelo')),
+    (1, 'Solo las que cambiaron', v.metricas_json->'actualizadas'),
+    (1, 'Con las descartadas por la limpieza', v.metricas_json->'con_descartadas'),
+    (2, 'Todas las cifras', v.metricas_json->'a_dos_anios')) AS b(anios_adelante, casos_evaluados, medidas)
+CROSS JOIN LATERAL (VALUES
+    ('Modelo Alpa', b.medidas->'modelo'),
+    ('Repetir la última cifra', b.medidas->'anio_anterior'),
+    ('Mediana histórica', b.medidas->'mediana_historica')) AS x(metodo, m)
+WHERE v.activo AND v.nombre_modelo = 'xgboost_pronostico' AND x.m->>'n' IS NOT NULL;
+
+-- Cuántas veces el valor real cayó dentro del rango del 90 %, en cada año de validación.
+CREATE VIEW v_cobertura_modelo AS
+SELECT v.id_version,
+       (c->>'horizonte')::int                          AS anios_adelante,
+       (c->>'anio')::int                               AS anio,
+       (c->>'n')::int                                  AS numero_casos,
+       (c->>'cobertura')::double precision              AS cobertura,
+       (c->>'cobertura_actualizadas')::double precision AS cobertura_solo_las_que_cambiaron
+FROM model_version v
+CROSS JOIN LATERAL jsonb_array_elements(COALESCE(v.metricas_json->'cobertura_por_anio', '[]')) AS c
+WHERE v.activo AND v.nombre_modelo = 'xgboost_pronostico';
 
 -- 4 · Sequía y exceso de lluvia, mes a mes ───────────────────────────────
 -- Sale del Índice Estandarizado de Precipitación (OMM), no de un modelo: compara los últimos tres meses con lo que llovió

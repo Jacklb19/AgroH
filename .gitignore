@@ -212,3 +212,8 @@ infra/ecs/.candado
 infra/ecs/despliegues.log
 infra/ecs/rds-ca.pem
 /ca.pem
+
+# Carpetas del entrenamiento en ModelArts (docs/alpa/modelarts.md)
+/datos_modelo/
+/ensayo_local/
+/version_modelarts/

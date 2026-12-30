@@ -4,7 +4,7 @@ Los tableros leen las **vistas** de PostgreSQL, nunca las tablas. Las vistas ya 
 
 ## 1. Conectar
 
-En Power BI Desktop: **Obtener datos → Base de datos PostgreSQL**, modo **Importar**. Usa el rol `alpa_web`, que solo puede leer (`docs/alpa/base-de-datos.md` dice cómo habilitarlo). La contraseña se escribe en la ventana de Power BI; no la guardes en el `.pbix` ni en el repositorio.
+En Power BI Desktop: **Obtener datos → Base de datos PostgreSQL**, modo **Importar**. Usa el rol `alpa_tableros`, que solo lee las vistas (`docs/alpa/base-de-datos.md` dice cómo habilitarlo). El de la web no sirve: cancela las consultas de más de 20 segundos e importar una vista grande tarda más. La contraseña se escribe en la ventana de Power BI; no la guardes en el `.pbix` ni en el repositorio.
 
 Si el tablero ya existía, después de migrar y recargar la base usa **Actualizar**. Las cuatro vistas anteriores conservan sus nombres y columnas.
 
@@ -16,7 +16,7 @@ Para los colores del proyecto: **Vista → Temas → Examinar temas** y elige `w
 |---|---|
 | Producción | `v_dashboard_agro` |
 | Pronóstico | `v_pronosticos` |
-| Calidad del modelo | `v_predicciones_modelo` |
+| Calidad del modelo | `v_metricas_modelo`, `v_cobertura_modelo`, `v_predicciones_modelo` |
 | Clima y sequía | `v_clima_municipal`, `v_alertas_climaticas`, `v_enso_mensual` |
 | Lluvia medida por el IDEAM | `v_monitor_climatico` |
 | Mercado | `v_precios_mayoristas`, `v_abastecimiento` |
@@ -43,14 +43,20 @@ DIVIDE ( SUM ( v_dashboard_agro[produccion_total_ton] ), SUM ( v_dashboard_agro[
 Pronóstico t/ha =            -- un municipio y un cultivo a la vez
 CALCULATE ( AVERAGE ( v_pronosticos[rendimiento_predicho] ), v_pronosticos[escenario] = "Neutral" )
 
-Error medio t/ha =
-CALCULATE ( AVERAGE ( v_predicciones_modelo[error_absoluto] ), v_predicciones_modelo[tipo] = "backtest" )
+Error medio t/ha =           -- 2025, la cifra que publica el proyecto; sin el filtro de año promedia 2023 a 2025
+CALCULATE ( AVERAGE ( v_predicciones_modelo[error_absoluto] ),
+            v_predicciones_modelo[tipo] = "backtest", v_predicciones_modelo[anio] = 2025 )
 
 Lluvia frente a lo normal % =
 DIVIDE ( SUM ( v_clima_municipal[precipitacion_mm] ), SUM ( v_clima_municipal[precipitacion_normal_mm] ) ) - 1
 
-Municipios en sequía =
-CALCULATE ( DISTINCTCOUNT ( v_clima_municipal[codigo_divipola] ), v_clima_municipal[spi_3] <= -1 )
+Municipios en sequía =       -- del último mes visible; sin ese filtro cuenta toda la historia
+VAR mes = MAX ( v_clima_municipal[fecha] )
+RETURN CALCULATE ( DISTINCTCOUNT ( v_clima_municipal[codigo_divipola] ),
+                   v_clima_municipal[spi_3] <= -1, v_clima_municipal[fecha] = mes )
+
+Lluvia del año (mm por municipio) =     -- un año a la vez
+AVERAGEX ( VALUES ( v_dashboard_agro[codigo_divipola] ), CALCULATE ( MAX ( v_dashboard_agro[precipitacion_mm_total] ) ) )
 ```
 
 ## 5. Evitar errores frecuentes
@@ -58,6 +64,7 @@ CALCULATE ( DISTINCTCOUNT ( v_clima_municipal[codigo_divipola] ), v_clima_munici
 | Vista | Cuidado |
 |---|---|
 | `v_dashboard_agro` | Con `estado_cosecha = "Sin cosecha"` el rendimiento es 0, como lo publica la EVA. La medida de arriba lo maneja; un promedio no |
+| `v_dashboard_agro` | El clima del año se repite en cada cultivo del municipio. **No lo sumes ni lo promedies:** en 2025 la suma sale 14 veces mayor. Usa la medida de arriba o `v_clima_municipal` |
 | `v_pronosticos` | Trae tres filas por municipio, cultivo y año, una por escenario. Filtra siempre `escenario` |
 | `v_pronosticos` | No sumes ni compares t/ha de cultivos distintos: el tomate rinde muchas veces más que el café |
 | `v_precios_insumos` | Es un índice (enero de 2021 = 100), no pesos. Los `total_…` son índices de grupo: no los mezcles con los insumos |
@@ -65,6 +72,10 @@ CALCULATE ( DISTINCTCOUNT ( v_clima_municipal[codigo_divipola] ), v_clima_munici
 | `v_predicciones_modelo` | `rendimiento_real` y `error_absoluto` están vacíos en los años por venir. Para medir el error, filtra `tipo = "backtest"` |
 | `v_clima_municipal` | Es una estimación en la cabecera, no una medición. `docs/alpa/datos.md` trae el error |
 | `v_precios_mayoristas` | Es el precio en la central de abastos, no el que recibe quien produce |
+| `v_precios_mayoristas` | Grafica **por producto**. El promedio por cultivo salta cuando faltan productos: abril de 2023, agosto y diciembre de 2024, y abril de 2025 |
+| `v_abastecimiento` | Faltan meses enteros (2021 y otros 15). Un total anual solo se compara entre años con los mismos meses. [Lista completa](../docs/alpa/datos.md#precios-y-abastecimiento) |
+| `v_monitor_climatico` | Faltan 10 meses en los que el IDEAM perdió lecturas. Para una serie sin cortes, `v_clima_municipal` |
+| Todas las que tienen región | Es la del departamento completo: Pasto aparece en Pacífico |
 | `v_censo_agropecuario` | Es de 2014 |
 
 ## 6. Mostrarlos en la página

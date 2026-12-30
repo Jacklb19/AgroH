@@ -10,7 +10,7 @@ Licencia Creative Commons Atribución-CompartirIgual 4.0. `datos.gov.co/d/<id>` 
 |---|---|---|---|---|---|
 | Evaluaciones Agropecuarias Municipales (EVA) | UPRA | [`uejq-wxrr`](https://www.datos.gov.co/d/uejq-wxrr) | municipio y cultivo, anual | 2019-2025 | `fact_produccion_agricola` |
 | División político-administrativa (DIVIPOLA) | DANE | [`gdxc-w37w`](https://www.datos.gov.co/d/gdxc-w37w) | 1.122 municipios y áreas no municipalizadas | vigente | `dim_municipio` |
-| Precipitación de estaciones automáticas | IDEAM | [`s54a-sgyg`](https://www.datos.gov.co/d/s54a-sgyg) | estación, cada pocos minutos | 2018-2026 | `fact_clima_mensual` |
+| Precipitación de estaciones automáticas | IDEAM | [`s54a-sgyg`](https://www.datos.gov.co/d/s54a-sgyg) | estación, cada pocos minutos | 2018-2026, [con meses que faltan](alpa/datos.md#lluvia-medida-en-estaciones) | `fact_clima_mensual` |
 | Catálogo nacional de estaciones | IDEAM | [`hp9r-jxuu`](https://www.datos.gov.co/d/hp9r-jxuu) | 9.935 estaciones | vigente | `dim_estacion_ideam` |
 | Normales climatológicas | IDEAM | [`nsz2-kzcq`](https://www.datos.gov.co/d/nsz2-kzcq) | estación y mes | 1991-2020 | `fact_clima_municipio` |
 | Índice de precios de insumos agrícolas (IPIA) | UPRA | [`gwbi-fnzs`](https://www.datos.gov.co/d/gwbi-fnzs) | insumo, mensual, nacional | 2018-12 a 2026-10 | `fact_precios_insumos` |
@@ -20,7 +20,7 @@ Licencia Creative Commons Atribución-CompartirIgual 4.0. `datos.gov.co/d/<id>` 
 
 | Fuente | Entidad | Detalle | Periodo | Tabla | Condiciones |
 |---|---|---|---|---|---|
-| [SIPSA](https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa), precios mayoristas y abastecimiento | DANE | mercado y producto | 2020-02 a 2026-11 | `fact_precios_mayoristas`, `fact_abastecimiento` | Se puede usar y transformar [citando la fuente](https://www.dane.gov.co/index.php/terrminos-y-condiciones-dane) |
+| [SIPSA](https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa), precios mayoristas y abastecimiento | DANE | mercado y producto | 2020-02 a 2026-11, [con meses que faltan](alpa/datos.md#precios-y-abastecimiento) | `fact_precios_mayoristas`, `fact_abastecimiento` | Se puede usar y transformar [citando la fuente](https://www.dane.gov.co/index.php/terrminos-y-condiciones-dane) |
 | [Censo Nacional Agropecuario 2014](https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/censo-nacional-agropecuario-2014) | DANE | municipio | 2014 | `fact_censo_agropecuario` | Las mismas del DANE |
 | [Índice ONI](https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt) | NOAA | trimestre móvil | 1950-2026 | `fact_alerta_enso` | [Dominio público](https://www.weather.gov/disclaimer) |
 | [CHIRPS v3.0](https://doi.org/10.15780/G2JQ0P) | Climate Hazards Center, UC Santa Bárbara | malla de 0,05°, mensual | 1991-2026 | `fact_clima_municipio` | CC BY 4.0 |

@@ -321,6 +321,10 @@ PERMISOS = [
     ("alpa_carga", "TRUNCATE fact_produccion_agricola", False),
     ("alpa_carga", "DROP TABLE pred_pronostico", False),
     ("alpa_carga", "CREATE TABLE x (id INT)", False),
+    ("alpa_tableros", "SELECT * FROM v_dashboard_agro, v_metricas_modelo", True),
+    ("alpa_tableros", "SELECT * FROM fact_produccion_agricola", False),
+    ("alpa_tableros", "SELECT * FROM chat_message", False),
+    ("alpa_tableros", "DELETE FROM fact_produccion_agricola", False),
 ]
 
 
@@ -341,8 +345,9 @@ def test_permisos_de_los_roles(bd):
     for rol, sentencia, permitido in PERMISOS:
         assert puede(bd, rol, sentencia) is permitido, (rol, sentencia)
     with bd.connect() as conn:
-        limite = conn.exec_driver_sql("SELECT rolconfig FROM pg_roles WHERE rolname = 'alpa_web'").scalar()
-    assert "statement_timeout=20s" in limite
+        limites = dict(conn.exec_driver_sql("SELECT rolname, rolconfig::text FROM pg_roles WHERE rolname LIKE 'alpa_%%'").all())
+    assert "statement_timeout=20s" in limites["alpa_web"]
+    assert "statement_timeout=10min" in limites["alpa_tableros"]          # Power BI importa vistas enteras
 
 
 REPETIBLES = [n for n in NUEVAS if n.startswith("R__")]
