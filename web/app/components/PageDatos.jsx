@@ -10,6 +10,7 @@ import { Panel, Tabs } from "./Tabs";
 import { Estado, SectionHead, Source } from "./ui";
 import useConsulta from "./useConsulta";
 import { fmtNum } from "@/lib/format";
+import { CAMBIO_ESTABLE_PCT } from "@/lib/modelo";
 
 const BASE_PBI = "https://app.powerbi.com/view?r=eyJrIjoiYTU5ODY5MmMtNzVmNy00MTQ0LWFhODItZTg0ODIzNDI0MTk5IiwidCI6IjhkMzY4MzZlLTZiNzUtNGRlNi1iYWI5LTVmNGIxNzc1NDI3ZiIsImMiOjR9";
 
@@ -162,7 +163,7 @@ function ExplorarCultivo({ anio }) {
                     <span><i className="estable" /> Estable <strong>{fmtNum(cambios.estable, 0)}</strong></span>
                     <span><i className="baja" /> Baja <strong>{fmtNum(cambios.baja, 0)}</strong></span>
                   </div>
-                  <p className="panel-foot">Municipios según el cambio esperado frente a su último año registrado (±5 %).</p>
+                  <p className="panel-foot">Municipios según el cambio esperado frente a su último año registrado. Estable: hasta ±{CAMBIO_ESTABLE_PCT} %.</p>
                 </>
               ) : <p className="panel-foot">Ningún municipio tiene a la vez pronóstico y un año anterior con el cual compararlo.</p>}
               <h3 className="mini-title spaced">Mayor rendimiento esperado en {anio} (t/ha)</h3>
