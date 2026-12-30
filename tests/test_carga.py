@@ -1,4 +1,6 @@
 """La carga de datos contra un PostgreSQL real: qué pasa cuando algo llega mal, y que los tableros salgan completos."""
+from datetime import date
+
 import pandas as pd
 import pytest
 from sqlalchemy import text
@@ -70,7 +72,11 @@ def test_el_manifiesto_guarda_procedencia_y_calidad(sembrada, monkeypatch):
         f = conn.execute(text("SELECT * FROM fuente_dato WHERE id_fuente = 'ONI'")).mappings().one()
     assert (f["filas_origen"], f["es_sintetico"], len(f["sha256"])) == (3, False, 64)
     assert f["calidad"] == {"completitud_pct": {"mes": 100.0, "valor": 66.67}, "duplicados": 1}
-    assert procedencia(sembrada, ["ONI"])[0]["nombre"] == f["nombre"]
+    fuente = procedencia(sembrada, ["ONI"])[0]
+    assert (fuente["nombre"], fuente["fecha_es_consulta"]) == (f["nombre"], True)      # el ONI no declara versión
+    registrar(sembrada, "ONI", df, "2026", ["mes"], version=date(2026, 1, 15))
+    fuente = procedencia(sembrada, ["ONI"])[0]
+    assert (fuente["fecha_disponible"], fuente["fecha_es_consulta"]) == ("2026-01-15", False)
     with pytest.raises(ValueError, match="relleno"):         # una fuente sintética no respalda un modelo
         procedencia(sembrada, ["ONI", "relleno"])
 

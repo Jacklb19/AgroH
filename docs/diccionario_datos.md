@@ -289,7 +289,7 @@ Uso del suelo según el Censo Nacional Agropecuario de 2014, en hectáreas.
 | `metricas_json` | JSONB | Sí | Errores del modelo y de los métodos sencillos en los mismos casos, cobertura del rango, parámetros y peso de las variables |
 | `activo` | BOOLEAN | No | `TRUE` si es la versión que lee la web. Solo puede haber una por modelo |
 | `fecha_corte` | DATE | Sí | Fecha de la información más reciente que usó el modelo (no es el año pronosticado) |
-| `fuentes` | JSONB | Sí | Lista de `{nombre, fecha_disponible, referencia}`; la base rechaza listas incompletas |
+| `fuentes` | JSONB | Sí | Lista de `{nombre, fecha_disponible, referencia, fecha_es_consulta}`; la base rechaza listas sin los tres primeros. `fecha_es_consulta` es verdadero si la fuente no declara versión y la fecha es la de la descarga |
 | `commit_codigo` | VARCHAR(40) | Sí | Commit del código que entrenó la versión |
 | `ejecucion` | VARCHAR(200) | Sí | Instancia de ModelArts que la entrenó. Vacío: se entrenó en un equipo. `ensayo-local`: prueba de la imagen de ModelArts en un equipo |
 

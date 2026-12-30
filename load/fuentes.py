@@ -88,11 +88,16 @@ def registrar(engine, id_fuente: str, df: pd.DataFrame, periodo: str, llave: lis
 
 
 def procedencia(engine, ids: list[str]) -> list[dict]:
-    """Fuentes con el formato de model_version.fuentes."""
-    df = pd.read_sql("SELECT id_fuente, nombre, referencia, fecha_disponible FROM fuente_dato WHERE NOT es_sintetico", engine)
+    """
+    Fuentes con el formato de model_version.fuentes. `fecha_es_consulta` dice que la fuente no declara versión: la fecha es
+    la de la descarga, no la de publicación.
+    """
+    df = pd.read_sql("SELECT id_fuente, nombre, referencia, fecha_disponible, fecha_version = fecha_descarga AS consulta"
+                     " FROM fuente_dato WHERE NOT es_sintetico", engine)
     df = df[df["id_fuente"].isin(ids)]
     faltan = sorted(set(ids) - set(df["id_fuente"]))
     if faltan:
         raise ValueError(f"Faltan en fuente_dato las fuentes {', '.join(faltan)}. Carga los datos antes de entrenar.")
-    return [{"nombre": f.nombre, "referencia": f.referencia, "fecha_disponible": f"{f.fecha_disponible:%Y-%m-%d}"}
+    return [{"nombre": f.nombre, "referencia": f.referencia, "fecha_disponible": f"{f.fecha_disponible:%Y-%m-%d}",
+             "fecha_es_consulta": bool(f.consulta)}
             for f in df.itertuples()]
