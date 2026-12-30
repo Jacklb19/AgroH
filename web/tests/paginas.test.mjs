@@ -1,4 +1,4 @@
-/* Las cinco páginas en un navegador real contra la web construida: con la semilla sintética, con la base migrada pero
+/* Las páginas en un navegador real contra la web construida: con la semilla sintética, con la base migrada pero
    vacía y con la base caída. Sin Chrome ni Edge se omite, salvo en CI. */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -9,7 +9,7 @@ import { consultar } from "../lib/db.js";
 import { RAIZ_WEB, arrancarWeb, proveedorFalso } from "./apoyo.mjs";
 import { EJECUTABLE, abrirNavegador } from "./navegador.mjs";
 
-const PAGINAS = ["/", "/prediccion", "/datos", "/asistente", "/metodologia"];
+const PAGINAS = ["/", "/prioridades", "/prediccion", "/datos", "/asistente", "/metodologia"];
 /* Base migrada y sin datos. Sin DB_VACIA se crea con load.migrate, que necesita Python con requirements.txt, y se borra
    al terminar. */
 const PROPIA = !process.env.DB_VACIA;
@@ -172,6 +172,26 @@ test("la consulta queda en la dirección: recargar o compartir muestra el mismo 
   await p.ir(`${web.datos.url}/prediccion?municipio=73671&cultivo=9999&anio=2028`);
   assert.match(await texto(p, ".result-card"), /Sin pronóstico para esta combinación/);
   assert.deepEqual(p.errores, []);
+  await p.cerrar();
+});
+
+test("«Qué revisar primero» ordena, filtra, abre el pronóstico y dice cuándo no hay ninguno", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/prioridades");
+  assert.match(await texto(p, ".prior-balance"), /^6 pronósticos de 30 cumplen la regla/);
+  assert.match(await texto(p, "main"), /Es un orden, no un puntaje ni una alerta/);
+  await escribir(p, "#p-anio", "2027");
+  await escribir(p, "#p-depto", "73");
+  assert.equal(await p.evaluar(() => location.search), "?departamento=73&anio=2027");
+  assert.match(await texto(p, ".prior-balance"), /^1 pronóstico de \d+ cumple la regla/);
+  assert.match(await texto(p, ".prior-fila"), /Maíz en Saldaña[\s\S]*Priorizar revisión[\s\S]*4,50 t\/ha[\s\S]*en 2025[\s\S]*−31,1 %/);
+  await revisar(p, "prioridades filtradas");
+
+  await pulsar(p, ".prior-fila a");
+  assert.equal(await p.evaluar(() => location.pathname + location.search), "/prediccion?municipio=73671&cultivo=1&anio=2027");
+  assert.equal(await texto(p, ".forecast-review-status"), "Priorizar revisión");
+
+  await p.ir(`${web.datos.url}/prioridades?departamento=05&anio=2027`);
+  assert.match(await texto(p, ".prior-balance"), /^El único pronóstico con ese filtro no cumple la regla[\s\S]*los que más bajarían/);
   await p.cerrar();
 });
 

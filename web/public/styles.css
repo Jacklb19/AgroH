@@ -914,6 +914,33 @@ a:hover .arrow, button:hover .arrow { transform: translateX(3px); }
 .map-loading { min-height: 260px; padding: 16px; display: grid; align-items: center; font-size: 13px; color: var(--ink-600); text-align: center; }
 .map-loading .notice-bar { margin: 0; text-align: left; }
 
+/* Qué revisar primero */
+.prior-filtros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 18px 20px; margin-bottom: 24px; }
+.prior-filtros .field { min-width: 0; }
+.prior-balance { font-size: 17px; line-height: 1.55; color: var(--ink-800); max-width: 860px; margin-bottom: 6px; }
+.prior-balance + .body-text { max-width: 860px; }
+.prior-lista { list-style: none; margin: 22px 0 18px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.prior-fila {
+  --tone: var(--green-700); --tone-bg: var(--green-50);
+  display: grid; grid-template-columns: minmax(0, 250px) minmax(0, 1fr) auto; gap: 8px 24px; align-items: center;
+  padding: 16px 20px; background: white; border: 1px solid var(--ink-200); border-left: 4px solid var(--green-600); border-radius: var(--radius);
+}
+.prior-fila.revisar { --tone: var(--amber-700); --tone-bg: var(--amber-50); border-left-color: var(--amber-600); }
+.prior-quien h2 { font-size: 16px; line-height: 1.3; }
+.prior-quien p { font-size: 13px; color: var(--ink-600); }
+.prior-quien .prior-estado { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--tone-bg); color: var(--tone); font-size: 12.5px; font-weight: 700; }
+.prior-datos { margin: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.prior-datos dt { font-size: 12px; color: var(--ink-600); }
+.prior-datos dd { margin: 2px 0 0; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.prior-datos dd > * { display: block; }
+.prior-datos small, .data-table td small { display: block; font-size: 12px; color: var(--ink-600); line-height: 1.4; }
+.prior-nota { grid-column: 2 / -1; font-size: 12.5px; color: var(--ink-600); line-height: 1.5; }
+.prior-fila .link-arrow { margin: 0; white-space: nowrap; grid-column: 3; grid-row: 1; }
+
+.buscar-cultivo { max-width: 320px; }
+.hero-confianza { font-size: 13.5px; line-height: 1.6; color: rgba(255, 255, 255, 0.86); max-width: 560px; margin-bottom: 28px; }
+.hero-confianza a { color: white; text-decoration: underline; }
+
 @media (max-width: 1100px) {
   .explore-grid { grid-template-columns: 1fr; }
 }
@@ -967,8 +994,11 @@ a:focus-visible, button:focus-visible, summary:focus-visible, video:focus-visibl
 }
 
 /* ════════════ Responsive ════════════ */
+@media (max-width: 1120px) {
+  .nav-links, .nav-cta { display: none; }
+  .nav-hamburger { display: flex; }
+}
 @media (max-width: 1100px) {
-  .nav-link { padding: 8px 10px; }
   .grid-4 { grid-template-columns: repeat(2, 1fr); }
   .process { grid-template-columns: repeat(2, 1fr); }
   .process-step::after { display: none; }
@@ -980,9 +1010,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible, video:focus-visibl
 }
 
 @media (max-width: 900px) {
-  .nav-links, .nav-cta { display: none; }
-  .nav-hamburger { display: flex; }
-
   .section { padding: 64px 0; }
   .section.page-top { padding-top: 44px; }
 
@@ -1066,4 +1093,17 @@ a:focus-visible, button:focus-visible, summary:focus-visible, video:focus-visibl
 
   .footer-grid { grid-template-columns: 1fr; gap: 24px; }
   .footer-bottom { flex-direction: column; }
+}
+
+@media (max-width: 1100px) {
+  .prior-fila { grid-template-columns: minmax(0, 1fr) auto; }
+  .prior-datos, .prior-nota { grid-column: 1 / -1; }
+  .prior-fila .link-arrow { grid-column: 2; align-self: start; }
+}
+@media (max-width: 640px) {
+  .prior-filtros { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
+  .prior-fila { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
+  .prior-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prior-datos > :last-child { grid-column: 1 / -1; }
+  .prior-fila .link-arrow { grid-column: 1; grid-row: auto; }
 }

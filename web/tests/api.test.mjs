@@ -79,7 +79,7 @@ test("los cuatro municipios del piloto cubren cada estado", async () => {
   assert.deepEqual(await Promise.all(["73268", "73671", "73275", "73001"].map(nivel)), ["monitorear", "revisar", "sin_datos", "sin_evidencia"]);
 });
 
-test("la prioridad usa la referencia que guardó el modelo, no el último valor de la EVA", async () => {
+test("la prioridad y los cambios usan la referencia que guardó el modelo, no el último valor de la EVA", async () => {
   /* Arroz en Saldaña: 7.400 t en 200 ha son 37 t/ha, un error de reporte que el entrenador descarta. */
   const fijar = (ha, t) => consultar(`
     UPDATE fact_produccion_agricola f SET area_cosechada_ha = $1, produccion_total_ton = $2
@@ -91,6 +91,14 @@ test("la prioridad usa la referencia que guardó el modelo, no el último valor 
     assert.deepEqual(cuerpo.ultimo_real, { anio: 2025, valor: 37 });
     const { nivel, referencia_t_ha, referencia_anio } = cuerpo.prioridad_revision;
     assert.deepEqual([nivel, referencia_t_ha, referencia_anio], ["monitorear", 8, 2025]);
+
+    const cambio = -5;     // 7,6 frente a 8; frente a 37 daría −79,5 %
+    const { filas } = (await pedir("/api/comparativo?muni=73671&cultivo=2&anio=2027")).cuerpo;
+    const actual = filas.find((f) => f.actual);
+    assert.deepEqual([actual.cambio_pct, actual.referencia_t_ha, actual.ultimo_real], [cambio, 8, { anio: 2025, valor: 37 }]);
+    const { cuerpo: lista } = await pedir("/api/prioridades?departamento=73&cultivo=2&anio=2027");
+    const fila = lista.filas.find((f) => f.municipio.id === "73671");
+    assert.deepEqual([fila.cambio_pct, fila.ultimo_real], [cambio, { anio: 2025, valor: 37 }]);
   } finally {
     await fijar(1000, 8000);
   }
@@ -107,8 +115,46 @@ test("la entrada inválida es 400 y explica el motivo", async () => {
     assert.equal(r.estado, 400, JSON.stringify(cuerpo));
     assert.ok(r.cuerpo.error);
   }
-  for (const ruta of ["/api/cultivos?muni=999", "/api/cultivos?muni=", "/api/comparativo?muni=73268", "/api/mapa?anio=x", "/api/clima/actual?id=1"]) {
+  for (const ruta of ["/api/cultivos?muni=999", "/api/cultivos?muni=", "/api/comparativo?muni=73268", "/api/mapa?anio=x", "/api/clima/actual?id=1",
+    "/api/prioridades?departamento=5", "/api/prioridades?departamento=73268", "/api/prioridades?cultivo=x", "/api/prioridades?anio=1999",
+    "/api/prioridades?limite=0", "/api/prioridades?limite=101"]) {
     assert.equal((await pedir(ruta)).estado, 400, ruta);
+  }
+});
+
+test("prioridades: primero los que cumplen la regla y luego los que más bajarían", async () => {
+  const pedirLista = async (filtro = "") => (await pedir(`/api/prioridades${filtro}`)).cuerpo;
+  const { conteo, filas } = await pedirLista("?anio=2027");
+  assert.deepEqual(conteo, { revisar: 2, monitorear: 7, sin_evidencia: 1, total: 10 });
+  assert.deepEqual(filas.slice(0, 2).map((f) => [f.municipio.id, f.cultivo.nombre, f.prioridad_revision.nivel]),
+    [["73671", "Maíz", "revisar"], ["63001", "Café", "revisar"]]);
+  const cambios = filas.slice(2).map((f) => f.cambio_pct);
+  assert.deepEqual(cambios, cambios.toSorted((a, b) => a - b));
+  assert.ok(filas.every((f) => f.anio === 2027 && (f.high < f.prioridad_revision.referencia_t_ha) === (f.prioridad_revision.nivel === "revisar")));
+
+  /* Cada fila dice lo mismo que su pronóstico. */
+  const [primera] = filas;
+  const { cuerpo } = await pedir("/api/prediccion", { id_municipio: "73671", id_cultivo: primera.cultivo.id, anio: 2027 });
+  for (const campo of ["municipio", "cultivo", "anio", "yhat", "low", "high", "ultimo_real", "prioridad_revision"]) assert.deepEqual(primera[campo], cuerpo[campo], campo);
+  assert.equal(primera.cambio_pct, -31.1);
+  assert.ok(primera.area.ha > 0 && primera.area.anio === 2025);
+
+  assert.deepEqual((await pedirLista()).conteo, { revisar: 6, monitorear: 21, sin_evidencia: 3, total: 30 });
+  assert.equal((await pedirLista("?limite=1")).filas.length, 1);
+  const sinPrioritarios = await pedirLista("?departamento=05&anio=2027");
+  assert.deepEqual([sinPrioritarios.conteo.revisar, sinPrioritarios.filas.length], [0, 1]);
+  assert.deepEqual(await pedirLista("?departamento=99"), { fromDB: true, conteo: { revisar: 0, monitorear: 0, sin_evidencia: 0, total: 0 }, filas: [] });
+});
+
+test("prioridades: una versión sin fecha de corte no prioriza nada", async () => {
+  const [{ corte }] = await consultar("SELECT fecha_corte::text AS corte FROM model_version WHERE activo");
+  const fijar = (v) => consultar("UPDATE model_version SET fecha_corte = $1 WHERE activo", [v], { reintentar: false });
+  await fijar(null);
+  try {
+    assert.deepEqual((await pedir("/api/prioridades?anio=2027")).cuerpo,
+      { fromDB: true, conteo: { revisar: 0, monitorear: 0, sin_evidencia: 10, total: 10 }, filas: [] });
+  } finally {
+    await fijar(corte);
   }
 });
 
@@ -184,7 +230,7 @@ test("un error en la consulta no se anuncia como una caída de la base", async (
 
 test("cada ruta responde lo que describe el OpenAPI", async () => {
   for (const ruta of ["/api/health", "/api/resumen", "/api/municipios", "/api/cultivos?muni=05059", "/api/cultivo", "/api/cultivo?id=1&anio=2027",
-    "/api/comparativo?muni=73268&cultivo=1&anio=2027", "/api/comparativo?muni=73268&cultivo=1&anio=2100", "/api/mapa?anio=2027", "/api/mapa?anio=2100"]) {
+    "/api/comparativo?muni=73268&cultivo=1&anio=2027", "/api/comparativo?muni=73268&cultivo=1&anio=2100", "/api/mapa?anio=2027", "/api/mapa?anio=2100", "/api/prioridades"]) {
     assert.equal((await pedir(ruta)).estado, 200, ruta);
   }
   assert.equal((await pedir("/api/recomendacion", { ...PILOTO, id_cultivo: 9999 })).cuerpo.sin_datos, true);
@@ -195,6 +241,7 @@ test("si PostgreSQL cae responde 503 y se recupera sin reiniciar la web", async 
   bd.cortar();
   try {
     await cumpleEjemplo("prediccion-falla-bd.json");
+    assert.equal((await pedir("/api/prioridades")).estado, 503);
     const catalogo = await pedir("/api/catalogo");
     assert.deepEqual([catalogo.estado, catalogo.cabeceras.get("cache-control")], [200, "no-store"]);
     assert.ok(catalogo.cuerpo.length > 0 && catalogo.cuerpo.every((f) => f.titulo && f.uri && f.filas === null));

@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 
 const LINKS = [
   { href: "/",            label: "Inicio" },
+  { href: "/prioridades", label: "Qué revisar primero" },
   { href: "/prediccion",  label: "Predicción" },
   { href: "/datos",       label: "Explorar datos" },
   { href: "/asistente",   label: "Asistente" },

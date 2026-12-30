@@ -22,6 +22,7 @@ export default function Footer() {
           </div>
           <div className="footer-col">
             <h2>Plataforma</h2>
+            <Link href="/prioridades">Qué revisar primero</Link>
             <Link href="/prediccion">Predicción</Link>
             <Link href="/datos">Explorar datos</Link>
             <Link href="/asistente">Asistente</Link>

@@ -37,6 +37,12 @@ function faltantes(evidencia) {
   return falta;
 }
 
+/* La regla de prioridadDe() en SQL, con las cifras redondeadas como las publica la API. */
+export const REVISAR = (high, referencia) => `ROUND(${high}::numeric, 2) < ROUND(${referencia}::numeric, 2)`;
+
+/* Con la evidencia incompleta ningún pronóstico de esa versión tiene prioridad. */
+export const evidenciaCompleta = (evidencia) => faltantes(evidencia).length === 0;
+
 /* revisar: ni el límite superior del pronóstico alcanza la referencia. monitorear: hay evidencia y no se cumple lo
    anterior. sin_evidencia: falta algún insumo, y el motivo dice cuál.
    referencia: { valor, anio } guardada por el entrenador. No se deduce de la historia, que incluye los valores de la EVA

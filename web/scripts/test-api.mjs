@@ -43,7 +43,7 @@ const esFecha = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "");
 
 async function conBaseCaida() {
   for (const [ruta, cuerpo] of [
-    ["/api/health"], ["/api/modelo"], ["/api/municipios"], [`/api/cultivos?muni=${MUNICIPIO}`],
+    ["/api/health"], ["/api/modelo"], ["/api/municipios"], ["/api/prioridades"], [`/api/cultivos?muni=${MUNICIPIO}`],
     ["/api/prediccion", { id_municipio: MUNICIPIO, id_cultivo: 1, anio: 2027 }],
   ]) {
     await probar(`${ruta} responde 503 sin detalles internos`, async () => {
@@ -117,6 +117,13 @@ async function conBaseDisponible() {
       const d = await pedir("/api/prediccion", { cuerpo: { ...piloto, ...malo }, estado: 400 });
       afirmar(d.error, "falta el motivo");
     }
+  });
+
+  await probar("GET /api/prioridades pone primero los que cumplen la regla", async () => {
+    const { conteo, filas } = await pedir("/api/prioridades?limite=100");
+    const revisar = filas.map((f) => f.high < f.prioridad_revision.referencia_t_ha);
+    afirmar(revisar.lastIndexOf(true) + 1 === Math.min(conteo.revisar, 100), "el orden o el conteo no corresponden a la regla");
+    return `${conteo.revisar} de ${conteo.total} para revisar primero`;
   });
 
   const forma = (ruta, valida, opciones) => probar(`${opciones ? "POST" : "GET"} ${ruta.split("?")[0]}`, async () => {

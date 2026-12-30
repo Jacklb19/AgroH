@@ -56,11 +56,27 @@ Lo que la versión no registró llega como `null` o lista vacía.
 
 `referencia_t_ha` es el último rendimiento observado que el modelo aceptó y que ya se conocía en la fecha de corte, y `referencia_anio` su año. La guarda el entrenador en `pred_pronostico`; la API no la deduce. Puede ser distinta de `ultimo_real`, que es el último valor de la EVA tal como se publicó, aunque el modelo lo haya descartado por parecer un error de reporte.
 
+**Todo cambio esperado se calcula frente a `referencia_t_ha`**, en esta ruta y en `/api/prioridades`, `/api/comparativo`, `/api/mapa` y `/api/cultivo`. Compararlo con una cifra descartada daría cambios absurdos. Sin referencia no hay cambio.
+
 `referencia_anio` puede ser de varios años atrás si el municipio dejó de reportar ese cultivo. Por eso aparece también en `motivo` y la interfaz debe mostrarlo.
 
 **Condición para que haya prioridad:** el entrenador tiene que guardar `fecha_corte` y `fuentes` en `model_version`, y `referencia_t_ha` y `referencia_anio` en `pred_pronostico`. En una versión que no los tenga, todos los pronósticos responden `sin_evidencia`.
 
 La prioridad ordena qué revisar primero. No es una alerta agronómica ni una recomendación, y **la regla está pendiente de validar con un técnico** antes de presentarla como definitiva.
+
+## Qué revisar primero: `GET /api/prioridades`
+
+`?departamento=<dos dígitos>&cultivo=<id_cultivo>&anio=<año>&limite=<1 a 100>`, todos opcionales. Sin `anio` busca en todos los años con pronóstico y sin `limite` devuelve veinte filas. Un parámetro inválido responde 400.
+
+| Campo | Contenido |
+|---|---|
+| `conteo` | cuántos pronósticos neutrales hay con ese filtro: `revisar`, `monitorear`, `sin_evidencia` y `total` |
+| `filas[]` | `municipio`, `cultivo`, `anio`, `yhat`, `low`, `high`, `ultimo_real` y `prioridad_revision`, igual que en `/api/prediccion` |
+| `filas[].cambio_pct` | cambio esperado frente a `referencia_t_ha`, en % |
+| `filas[].area` | área cosechada más reciente: `{ ha, anio }` o `null` |
+| `filas[].sequia` | sequía observada en el último mes cargado: `{ spi_3, clase, anio, mes }` o `null` |
+
+**Es un orden, no un puntaje.** Primero van los que cumplen la regla de `revisar` y después los de mayor caída esperada. El área y la sequía son contexto: ni cambian el orden ni entran en la regla. Los pronósticos sin evidencia suficiente se cuentan, pero no aparecen en `filas`. Si `conteo.revisar` es 0, la interfaz lo dice y muestra los que más bajarían.
 
 ## Otras rutas
 

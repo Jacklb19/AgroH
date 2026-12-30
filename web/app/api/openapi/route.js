@@ -20,6 +20,7 @@ const objeto = (properties, opcionales = []) =>
 
 const DIVIPOLA = { ...texto, pattern: "^\\d{5}$", example: "73268", description: "Código DIVIPOLA de cinco dígitos, como texto" };
 const ANIO     = { ...entero, minimum: 2000, maximum: 2100, example: 2027 };
+const DEPTO    = { ...texto, pattern: "^\\d{2}$", example: "73", description: "Código DIVIPOLA del departamento, de dos dígitos, como texto" };
 const FECHA    = { ...texto, format: "date" };
 const DE_BD    = { ...cierto, description: "La respuesta salió de la base de datos" };
 
@@ -82,6 +83,34 @@ const SPEC = {
       responses: {
         "200": con("Pronóstico, o sin_datos: true si no hay para esa combinación", uno(ref("Prediccion"), ref("SinDatos"))),
         ...errores("400", "413"),
+      },
+    } },
+    "/prioridades": { get: {
+      tags: ["Pronóstico"], summary: "Qué pronósticos revisar primero: los que cumplen la regla de prioridad y luego los de mayor caída esperada",
+      parameters: [
+        q("departamento", "Departamento; si falta, todo el país", DEPTO), q("cultivo", "id_cultivo; si falta, todos", entero),
+        q("anio", "Año del pronóstico; si falta, todos", ANIO), q("limite", "Cuántas filas", { ...entero, minimum: 1, maximum: 100, default: 20 }),
+      ],
+      responses: {
+        "200": con("Un pronóstico neutral por fila. Es un orden, no un puntaje: el área y la sequía son contexto y no lo cambian", objeto({
+          fromDB: DE_BD,
+          conteo: {
+            ...objeto({ revisar: entero, monitorear: entero, sin_evidencia: entero, total: entero }),
+            description: "Pronósticos de cada prioridad con ese filtro; los que no tienen evidencia suficiente se cuentan, pero no aparecen en filas",
+          },
+          filas: lista(objeto({
+            municipio: ref("Municipio"), cultivo: ref("Cultivo"), anio: ANIO, yhat: numero, low: numero, high: numero,
+            cambio_pct: { ...nulo(numero), description: "Cambio esperado frente a la referencia, en %" },
+            ultimo_real: ref("UltimoReal"),
+            area: { ...oNulo(objeto({ ha: numero, anio: entero })), description: "Área cosechada más reciente de ese cultivo en el municipio" },
+            sequia: {
+              ...oNulo(objeto({ spi_3: numero, clase: texto, anio: entero, mes: entero })),
+              description: "Sequía observada en el último mes cargado (SPI-3: lluvia de tres meses frente a lo normal)",
+            },
+            prioridad_revision: ref("PrioridadRevision"),
+          })),
+        })),
+        ...errores("400"),
       },
     } },
     "/comparativo": { get: {
