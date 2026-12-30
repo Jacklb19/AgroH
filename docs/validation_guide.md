@@ -8,7 +8,7 @@ Cómo comprobar, desde cero, lo que afirma el proyecto. Primero sigue «Correrlo
 python -m validate.auditar_nulos
 ```
 
-Debe terminar con «No hay nulos inesperados». Lista cada vacío aceptado con su razón; las razones se explican en [Datos](alpa/datos.md#valores-vacíos).
+Debe terminar con «No hay huecos inesperados». Lista cada vacío aceptado con su razón; las razones se explican en [Datos](alpa/datos.md#valores-vacíos).
 
 Conteos para comparar, de la carga del 30 de diciembre de 2026. Una carga posterior tendrá más filas:
 
