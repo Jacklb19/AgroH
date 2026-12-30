@@ -25,7 +25,7 @@ bash infra/pruebas/modelarts.sh datos_modelo ensayo_local
 
 Entrena dos veces, una por cada forma de recibir las rutas, y comprueba que la versión diga con qué commit y dónde se hizo. Son unos cinco minutos. Si hay cambios sin guardar en el código de la imagen, se detiene: la versión diría un commit que no es.
 
-Los números cambian un poco de un equipo a otro, porque dependen de las versiones de las librerías y del procesador: en el ensayo, el maíz de El Espinal dio @@ENSAYO@@ t/ha para 2026 y la versión publicada dice 5,09. Vale la versión que se publica, con sus propias métricas.
+Los números cambian un poco de un equipo a otro, porque dependen de las versiones de las librerías y del procesador: en el ensayo, el maíz de El Espinal dio 5,10 t/ha para 2026 y la versión publicada dice 5,09. Vale la versión que se publica, con sus propias métricas.
 
 ## 2. Subir la imagen y los datos
 
