@@ -1,0 +1,48 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; color: #fff; } #mo-e { position: absolute; inset: 0; background: #0b3320; overflow: hidden; } #mo-e canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+    .mo-h { position: absolute; left: 110px; font-size: 70px; font-weight: 700; letter-spacing: -.035em; line-height: 1; } .mo-h small { display: block; margin-top: 12px; font-size: 32px; font-weight: 500; letter-spacing: 0; color: #a9d3bb; }
+    #mo-sal { left: 1500px; top: 372px; font-size: 176px; font-weight: 800; letter-spacing: -.05em; line-height: 1; color: #ffb545; } #mo-sal small { display: block; font-size: 38px; font-weight: 600; letter-spacing: 0; color: #fff; margin-top: 8px; }
+    #mo-num { left: 100px; top: 48px; font-size: 230px; font-weight: 800; letter-spacing: -.05em; line-height: 1; color: #ffb545; } #mo-num2 { left: 1010px; top: 92px; font-size: 60px; font-weight: 700; letter-spacing: -.03em; line-height: 1.12; }
+  </style>
+  <div id="root" class="lienzo" data-composition-id="modelo" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
+    <div id="mo-e">
+      <div id="mo-a" class="p" style="inset:0">
+        <div class="mo-h" id="mo-h1" style="top:104px"><div class="recorte"><span>Cosechas</span></div><small>EVA, de la UPRA</small></div><div class="mo-h" id="mo-h2" style="top:392px"><div class="recorte"><span>Clima</span></div><small>CHIRPS y NASA POWER</small></div><div class="mo-h" id="mo-h3" style="top:680px"><div class="recorte"><span>Suelo</span></div><small>Aptitud, de la UPRA</small></div>
+        <svg width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <g id="mo-g1"></g><path id="mo-l1" stroke="#6ec99a" stroke-width="8"/>
+          <g id="mo-ll"></g><path id="mo-te" stroke="#ffb545" stroke-width="7" d="M560 470C640 380 700 380 770 440S900 500 980 420"/>
+          <g id="mo-su"><path d="M550 700H990V740Q880 760 770 742T550 744Z" fill="#8a5a2b"/><path d="M550 744Q660 726 770 742T990 740V800Q880 820 770 802T550 806Z" fill="#a9713a"/><path d="M550 806Q660 786 770 802T990 800V850H550Z" fill="#c99257"/><path d="M640 700v-34M640 676q-20-4-24-22M640 676q20-4 24-22M770 700v-46M770 666q-24-4-30-26M770 666q24-4 30-26M900 700v-34M900 676q-20-4-24-22M900 676q20-4 24-22" stroke="#6ec99a" stroke-width="7"/></g>
+          <g id="mo-f" stroke="#2c6b49" stroke-width="7" stroke-dasharray="2 20"><path d="M560 190H1010C1110 190 1090 430 1170 460M560 478H1160M560 770H1010C1110 770 1090 530 1170 498M1392 478H1850"/></g><g stroke="#6ec99a" stroke-width="7"><path class="mo-c" d="M1010 190C1110 190 1090 430 1170 460"/><path class="mo-c" d="M1010 478H1160"/><path class="mo-c" d="M1010 770C1110 770 1090 530 1170 498"/><path class="mo-c2" d="M1392 478H1470"/></g>
+          <g id="mo-n"><rect x="1172" y="368" width="220" height="220" rx="44" fill="#fbfaf7"/><g stroke="#155436" stroke-width="8"><path d="M1282 412v34M1282 446l-52 40M1282 446l52 40M1230 486l-22 44M1230 486l22 44M1334 486l-22 44M1334 486l22 44"/></g><g fill="#22a35f"><circle cx="1282" cy="408" r="13"/><circle cx="1230" cy="486" r="12"/><circle cx="1334" cy="486" r="12"/><circle cx="1208" cy="532" r="11"/><circle cx="1252" cy="532" r="11"/><circle cx="1312" cy="532" r="11"/><circle cx="1356" cy="532" r="11" fill="#d97706"/></g></g>
+        </svg>
+        <div class="p" id="mo-nt" style="left:1132px;top:606px;width:300px;text-align:center;font-size:44px;font-weight:700">Modelo</div>
+        <div class="p" id="mo-sal">5,1<small>t/ha, maíz en El Espinal</small></div>
+      </div>
+      <canvas id="mo-c" width="1920" height="1080"></canvas><div class="p" id="mo-num">0</div><div class="p" id="mo-num2">combinaciones de<br>municipio y cultivo</div>
+    </div>
+  </div>
+  <script>
+    {
+      const s = A.escena("modelo", .45), tl = gsap.timeline({ paused: true }), q = x => document.querySelector(x), H = window.ESPINAL.historia, co = s.t("cosechas"), a19 = s.t("2019"), a25 = s.t("2025"), cl = s.t("clima"), su = s.t("suelo"), ce = s.t("eso"), mi = s.t("dieciseis");
+      A.rige(tl, 0, .6, k => (q("#mo-e").style.clipPath = `inset(${(1 - k) * 50}% 0 ${(1 - k) * 50}% 0)`), "expo.out");
+      const X = a => 570 + (a - 2019) * 70, Y = v => 270 - (v - 4.3) / 1.9 * 160; q("#mo-g1").innerHTML = H.map(h => `<g class="mo-y"><circle cx="${X(h.anio)}" cy="${Y(h.real)}" r="13" fill="#fbfaf7"/>${h.anio === 2019 || h.anio === 2025 ? `<text x="${X(h.anio)}" y="330" fill="#fff" font-family="Inter Tight" font-size="36" font-weight="700" text-anchor="middle">${h.anio}</text>` : ""}</g>`).join(""); q("#mo-l1").setAttribute("d", "M" + H.map(h => X(h.anio) + " " + Y(h.real)).join("L"));
+      // el nodo del modelo está desde el comienzo, vacío: «¿y cómo lo calcula?»
+      tl.fromTo("#mo-n", { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: .5, ease: "back.out(1.5)" }, .45); tl.fromTo("#mo-nt", { opacity: 0 }, { opacity: 1, duration: .3 }, .8);
+      tl.fromTo("#mo-f", { opacity: 0 }, { opacity: 1, duration: .4 }, .7); tl.to("#mo-f", { opacity: 0, duration: .3 }, ce);
+      A.sube(tl, "#mo-h1 span", co - 1.0, .5); tl.fromTo("#mo-h1 small", { opacity: 0 }, { opacity: 1, duration: .3 }, co - .6); tl.fromTo(".mo-y", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: .22, ease: "power2.out", stagger: (a25 - a19) / 6 }, a19 - .1); A.traza(tl, "#mo-l1", a19, a25 - a19 + .1, "none");
+      let g = ""; for (let i = 0; i < 12; i++) g += `<rect class="mo-b" x="${556 + i * 36}" y="${590 - 40 - A.azar(i + 3) * 70}" width="22" height="${40 + A.azar(i + 3) * 70}" rx="6" fill="#5b9bd5"/>`; q("#mo-ll").innerHTML = g;
+      A.sube(tl, "#mo-h2 span", cl - .2, .45); tl.fromTo("#mo-h2 small", { opacity: 0 }, { opacity: 1, duration: .25 }, cl + .1); tl.fromTo(".mo-b", { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: 1, duration: .3, ease: "power3.out", stagger: .025 }, cl - .1); A.traza(tl, "#mo-te", cl + .1, .5);
+      A.sube(tl, "#mo-h3 span", su - .2, .45); tl.fromTo("#mo-h3 small", { opacity: 0 }, { opacity: 1, duration: .25 }, su + .1); tl.fromTo("#mo-su", { clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0% 0 0 0)", duration: .5, ease: "power3.out" }, su - .1);
+      A.traza(tl, ".mo-c", ce - .55, .55, "power2.in"); tl.fromTo("#mo-n", { rotation: 0 }, { rotation: 0, duration: .01 }, ce); tl.to("#mo-n", { scale: 1.12, duration: .14, yoyo: true, repeat: 1, ease: "power2.out", transformOrigin: "50% 50%" }, ce); A.traza(tl, ".mo-c2", ce + .15, .2); tl.fromTo("#mo-sal", { opacity: 0, x: -50 }, { opacity: 1, x: 0, duration: .3, ease: "power3.out" }, ce + .3);
+      // ese resultado es un punto entre 16.269
+      const TOT = 16269, c = q("#mo-c").getContext("2d"), z0 = mi - 1.0, pas = 10.05, cols = 218, fil = Math.ceil(TOT / cols), ox = 100, oy = 318 - 14, pw = 1720 / cols, ph = 590 / fil, yo = 109 + 37 * cols, xo = ox + 109 * pw, yo2 = oy + 37 * ph;
+      const pinta = k => { c.clearRect(0, 0, 1920, 1080); if (k <= 0) return; c.fillStyle = "#0b3320"; c.globalAlpha = Math.min(1, k * 3); c.fillRect(0, 0, 1920, 1080); c.globalAlpha = 1; const z = Math.pow(60, 1 - A.sua(Math.min(1, k * 1.05))), cx = A.mez(1620, xo, A.sua(Math.min(1, k * 1.05))), cy = A.mez(470, yo2, A.sua(Math.min(1, k * 1.05)));
+        c.beginPath(); const lado = Math.min(4.4 * z, 300); for (let i = 0; i < TOT; i++) { if (i === yo) continue; const x = cx + ((i % cols) - 109) * pw * z, y = cy + (Math.floor(i / cols) - 37) * ph * z; if (x < -200 || x > 2120 || y < -200 || y > 1280) continue; if (z > 3) { c.moveTo(x + lado / 2, y); c.arc(x, y, lado / 2, 0, 7); } else c.rect(x - lado / 2, y - lado / 2, lado, lado); } c.fillStyle = "#6ec99a"; c.fill();
+        const r = Math.max(13, lado / 2); c.beginPath(); c.arc(cx, cy, r + 5, 0, 7); c.fillStyle = "#0b3320"; c.fill(); c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fillStyle = "#ffb545"; c.fill();
+        c.fillStyle = "#0b3320"; if (k > .6) { c.globalAlpha = A.lim((k - .6) / .2); c.fillRect(0, 0, 1920, 292); c.globalAlpha = 1; } };
+      A.rige(tl, z0, 1.5, pinta); tl.fromTo("#mo-num, #mo-num2", { opacity: 0 }, { opacity: 1, duration: .2 }, mi - .1); A.cuenta(tl, q("#mo-num"), 0, TOT, mi - .1, 1.1);
+      window.__timelines["modelo"] = tl;
+    }
+  </script>
+</template>

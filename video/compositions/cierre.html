@@ -1,0 +1,22 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; } #ci-luz { position: absolute; inset: 0; background: linear-gradient(180deg,#fbf3e2 0%,#fbf3e2 74%,rgba(251,243,226,.0) 100%); } #ci-as { position: absolute; left: 30px; bottom: -270px; width: 690px; } #ci-as img { display: block; width: 100%; }
+    #ci-m { left: 790px; top: 74px; display: flex; align-items: center; gap: 42px; } #ci-l, #ci-l svg { position: static; width: 208px; height: 208px; display: block; } #ci-n { font-size: 268px; font-weight: 800; letter-spacing: -.055em; line-height: 1; color: #0f3d24; }
+    #ci-s { left: 796px; top: 374px; font-size: 64px; font-weight: 700; letter-spacing: -.035em; line-height: 1.13; color: #155436; white-space: nowrap; } #ci-u { left: 796px; top: 566px; padding: 18px 38px 22px; border-radius: 18px; background: #155436; color: #fff; font-size: 60px; font-weight: 700; letter-spacing: -.025em; line-height: 1; } #ci-q { left: 798px; top: 700px; font-size: 40px; font-weight: 600; letter-spacing: -.01em; line-height: 1.24; color: #3a2a14; }
+  </style>
+  <div id="root" class="lienzo" data-composition-id="cierre" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
+    <div id="ci-luz"></div><div id="ci-as"><img src="assets/img/asesora.webp" alt="Ilustración de una asesora agrícola, de espaldas" /></div>
+    <div class="p" id="ci-m"><div id="ci-l"></div><div class="recorte" id="ci-n"><span id="ci-n1">Alpa</span></div></div>
+    <div class="p" id="ci-s"><span class="recorte"><span class="ci-r">Datos abiertos, para mirar primero</span></span><span class="recorte"><span class="ci-r">donde más importa</span></span></div>
+    <div class="p" id="ci-u">alpa-colombia.vercel.app</div><div class="p" id="ci-q">Equipo SUMAK<br>Universidad Cooperativa de Colombia</div>
+  </div>
+  <script>
+    {
+      const s = A.escena("cierre", .17), tl = gsap.timeline({ paused: true }), q = x => document.querySelector(x), a = s.t("Alpa"); q("#ci-l").innerHTML = A.LOGO;
+      tl.fromTo("#ci-as", { y: 1000 }, { y: 0, duration: 1.2, ease: "power3.out" }, .1); tl.fromTo("#ci-as img", { scale: 1, transformOrigin: "40% 100%" }, { scale: 1.06, duration: 12.5, ease: "none" }, 1.3); tl.fromTo("#ci-luz", { opacity: 0 }, { opacity: 1, duration: .8, ease: "power2.inOut" }, a - .7);
+      tl.fromTo("#ci-l", { scale: 0, rotation: -25 }, { scale: 1, rotation: 0, duration: .5, ease: "back.out(1.6)" }, a - .2); [["#ci-l .l1", .1, .2], ["#ci-l .l2", .25, .25], ["#ci-l .l3", .45, .4], ["#ci-l .l4", .55, .4]].forEach(([x, d, u]) => A.traza(tl, x, a + d, u, "power2.out")); A.sube(tl, "#ci-n1", a - .05, .55);
+      const R = document.querySelectorAll(".ci-r"); A.sube(tl, R[0], s.t("datos") - .15, .55); A.sube(tl, R[1], s.t("donde", 1) - .15, .5); tl.fromTo("#ci-u", { clipPath: "inset(0 100% 0 0 round 18px)" }, { clipPath: "inset(0 0% 0 0 round 18px)", duration: .55, ease: "power3.inOut" }, s.t("importa") + .35); tl.fromTo("#ci-q", { opacity: 0 }, { opacity: 1, duration: .4 }, s.t("importa") + .85);
+      window.__timelines["cierre"] = tl;
+    }
+  </script>
+</template>

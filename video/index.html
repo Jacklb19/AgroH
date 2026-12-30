@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Alpa: por dónde empezar</title>
+    <link rel="stylesheet" href="assets/lib/alpa.css" />
+    <script src="assets/lib/gsap.min.js"></script>
+    <script src="assets/datos/tiempos.js"></script>
+    <script src="assets/datos/anclas.js"></script>
+    <script src="assets/datos/espinal.js"></script>
+    <script src="assets/pagina/rects.js"></script>
+    <script src="assets/lib/alpa.js"></script>
+    <style>
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0e2e4f; }
+      #root > * { position: absolute; inset: 0; }
+      #root video { width: 1920px; height: 1080px; object-fit: cover; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="177.8" data-width="1920" data-height="1080">
+      <video id="v-mundo" class="clip" src="assets/video/mundo.mp4" muted playsinline data-start="0" data-duration="47.8" data-track-index="0" style="z-index:1"></video>
+      <video id="v-cierre" class="clip" src="assets/video/cierre.mp4" muted playsinline data-start="163.800" data-duration="14.000" data-track-index="0" style="z-index:12"></video>
+    <div id="relieve" class="clip" data-composition-id="relieve" data-composition-src="compositions/relieve.html" data-start="0.000" data-duration="8.303" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:3"></div>
+    <div id="seco" class="clip" data-composition-id="seco" data-composition-src="compositions/seco.html" data-start="7.733" data-duration="10.300" data-track-index="3" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:3"></div>
+    <div id="asesora" class="clip" data-composition-id="asesora" data-composition-src="compositions/asesora.html" data-start="18.033" data-duration="10.567" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:3"></div>
+    <div id="disperso" class="clip" data-composition-id="disperso" data-composition-src="compositions/disperso.html" data-start="28.600" data-duration="10.567" data-track-index="3" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:3"></div>
+    <div id="alpa" class="clip" data-composition-id="alpa" data-composition-src="compositions/alpa.html" data-start="39.167" data-duration="8.050" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:3"></div>
+    <div id="prioridades" class="clip" data-composition-id="prioridades" data-composition-src="compositions/prioridades.html" data-start="46.417" data-duration="11.733" data-track-index="3" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:4"></div>
+    <div id="pronostico" class="clip" data-composition-id="pronostico" data-composition-src="compositions/pronostico.html" data-start="57.450" data-duration="17.867" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:5"></div>
+    <div id="porque" class="clip" data-composition-id="porque" data-composition-src="compositions/porque.html" data-start="74.617" data-duration="8.533" data-track-index="3" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:6"></div>
+    <div id="datos" class="clip" data-composition-id="datos" data-composition-src="compositions/datos.html" data-start="82.400" data-duration="7.850" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:7"></div>
+    <div id="asistente" class="clip" data-composition-id="asistente" data-composition-src="compositions/asistente.html" data-start="89.500" data-duration="12.317" data-track-index="3" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:8"></div>
+    <div id="modelo" class="clip" data-composition-id="modelo" data-composition-src="compositions/modelo.html" data-start="101.017" data-duration="14.200" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:9"></div>
+    <div id="prueba" class="clip" data-composition-id="prueba" data-composition-src="compositions/prueba.html" data-start="114.467" data-duration="16.916" data-track-index="3" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+    <div id="limites" class="clip" data-composition-id="limites" data-composition-src="compositions/limites.html" data-start="130.583" data-duration="18.967" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:11"></div>
+    <div id="recorrido" class="clip" data-composition-id="recorrido" data-composition-src="compositions/recorrido.html" data-start="148.750" data-duration="15.567" data-track-index="3" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:12"></div>
+    <div id="cierre" class="clip" data-composition-id="cierre" data-composition-src="compositions/cierre.html" data-start="163.797" data-duration="14.003" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:13"></div>
+      <div id="subtitulos" class="clip" data-composition-id="subtitulos" data-composition-src="compositions/subtitulos.html" data-start="0" data-duration="177.8" data-track-index="5" data-track-kind="captions" data-width="1920" data-height="1080" style="z-index:50"></div>
+      <audio id="mezcla" src="assets/audio/mezcla.wav" data-start="0" data-duration="177.8" data-track-index="10" data-volume="1"></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

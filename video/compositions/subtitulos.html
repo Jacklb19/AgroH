@@ -1,0 +1,95 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; font-family: "Inter Tight", sans-serif; }
+    .sb { position: absolute; left: 0; right: 0; bottom: 62px; text-align: center; opacity: 0; }
+    .sb span { display: inline-block; padding: 11px 30px 14px; border-radius: 14px; background: rgba(5, 26, 18, .90); color: #fff; font-size: 46px; font-weight: 600; line-height: 1.16; letter-spacing: -.01em; }
+  </style>
+  <div id="root" data-composition-id="subtitulos" data-width="1920" data-height="1080" data-layout-allow-overlap>
+    <div class="sb" id="sb0"><span>Colombia siembra desde la orilla del mar</span></div>
+    <div class="sb" id="sb1"><span>hasta la montaña fría.</span></div>
+    <div class="sb" id="sb2"><span>Y el clima no le llega igual a todos.</span></div>
+    <div class="sb" id="sb3"><span>Hoy El Niño está activo.</span></div>
+    <div class="sb" id="sb4"><span>En noviembre, 675 de los 1.122 municipios</span></div>
+    <div class="sb" id="sb5"><span>completaron tres meses con lluvias</span></div>
+    <div class="sb" id="sb6"><span>por debajo de lo normal.</span></div>
+    <div class="sb" id="sb7"><span>Ahora ponte en el lugar de quien asesora</span></div>
+    <div class="sb" id="sb8"><span>a los productores, en una alcaldía</span></div>
+    <div class="sb" id="sb9"><span>o en una secretaría de agricultura.</span></div>
+    <div class="sb" id="sb10"><span>—No puedo visitar todo a la vez.</span></div>
+    <div class="sb" id="sb11"><span>La información existe, pero está regada:</span></div>
+    <div class="sb" id="sb12"><span>la producción en un portal,</span></div>
+    <div class="sb" id="sb13"><span>la lluvia en otro, los precios en otro.</span></div>
+    <div class="sb" id="sb14"><span>Y cada uno con sus propios</span></div>
+    <div class="sb" id="sb15"><span>códigos y nombres.</span></div>
+    <div class="sb" id="sb16"><span>Para eso hicimos Alpa:</span></div>
+    <div class="sb" id="sb17"><span>un solo lugar que reúne</span></div>
+    <div class="sb" id="sb18"><span>los datos públicos del campo,</span></div>
+    <div class="sb" id="sb19"><span>y ayuda a decidir qué revisar primero.</span></div>
+    <div class="sb" id="sb20"><span>Todo empieza con una lista.</span></div>
+    <div class="sb" id="sb21"><span>Arriba quedan los casos en los que</span></div>
+    <div class="sb" id="sb22"><span>ni el valor más alto del pronóstico</span></div>
+    <div class="sb" id="sb23"><span>alcanza el último rendimiento conocido.</span></div>
+    <div class="sb" id="sb24"><span>Son muy pocos,</span></div>
+    <div class="sb" id="sb25"><span>y ahí conviene mirar primero.</span></div>
+    <div class="sb" id="sb26"><span>Luego eliges un municipio y un cultivo.</span></div>
+    <div class="sb" id="sb27"><span>Maíz en El Espinal, Tolima:</span></div>
+    <div class="sb" id="sb28"><span>para 2026 se esperan</span></div>
+    <div class="sb" id="sb29"><span>5,1 toneladas por hectárea,</span></div>
+    <div class="sb" id="sb30"><span>dentro de un rango de 4,4 a 6,4.</span></div>
+    <div class="sb" id="sb31"><span>En 2025 fueron 5,1.</span></div>
+    <div class="sb" id="sb32"><span>Aquí basta con monitorear.</span></div>
+    <div class="sb" id="sb33"><span>Y no tienes que creerle a ciegas:</span></div>
+    <div class="sb" id="sb34"><span>Alpa muestra qué movió el resultado,</span></div>
+    <div class="sb" id="sb35"><span>y de dónde salió cada dato,</span></div>
+    <div class="sb" id="sb36"><span>con su fuente y su fecha.</span></div>
+    <div class="sb" id="sb37"><span>También están los precios mayoristas,</span></div>
+    <div class="sb" id="sb38"><span>los insumos, la lluvia, la sequía,</span></div>
+    <div class="sb" id="sb39"><span>y los tableros para explorar el país.</span></div>
+    <div class="sb" id="sb40"><span>—¿Qué rendimiento se espera</span></div>
+    <div class="sb" id="sb41"><span>para maíz en El Espinal?</span></div>
+    <div class="sb" id="sb42"><span>El asistente está hecho para entender</span></div>
+    <div class="sb" id="sb43"><span>preguntas así, y responder</span></div>
+    <div class="sb" id="sb44"><span>con esos mismos datos.</span></div>
+    <div class="sb" id="sb45"><span>Y si algo no está,</span></div>
+    <div class="sb" id="sb46"><span>decirlo, no inventarlo.</span></div>
+    <div class="sb" id="sb47"><span>¿Y cómo lo calcula?</span></div>
+    <div class="sb" id="sb48"><span>El modelo aprende de las cosechas</span></div>
+    <div class="sb" id="sb49"><span>de 2019 a 2025,</span></div>
+    <div class="sb" id="sb50"><span>del clima y del suelo de cada municipio.</span></div>
+    <div class="sb" id="sb51"><span>Con eso pronostica más de</span></div>
+    <div class="sb" id="sb52"><span>dieciséis mil combinaciones</span></div>
+    <div class="sb" id="sb53"><span>de municipio y cultivo.</span></div>
+    <div class="sb" id="sb54"><span>Para probarlo, lo entrenamos</span></div>
+    <div class="sb" id="sb55"><span>con los años anteriores</span></div>
+    <div class="sb" id="sb56"><span>y lo comparamos con 2025.</span></div>
+    <div class="sb" id="sb57"><span>Frente a repetir la última cifra,</span></div>
+    <div class="sb" id="sb58"><span>el error cuadrático bajó un 11 %,</span></div>
+    <div class="sb" id="sb59"><span>porque evita errores grandes.</span></div>
+    <div class="sb" id="sb60"><span>Y el rango contuvo el valor real</span></div>
+    <div class="sb" id="sb61"><span>en casi el 97 % de los casos.</span></div>
+    <div class="sb" id="sb62"><span>También decimos lo que no logra.</span></div>
+    <div class="sb" id="sb63"><span>En error promedio, todavía no le gana</span></div>
+    <div class="sb" id="sb64"><span>a repetir el dato anterior.</span></div>
+    <div class="sb" id="sb65"><span>No ve una granizada ni una plaga.</span></div>
+    <div class="sb" id="sb66"><span>Y con siete años de cosechas,</span></div>
+    <div class="sb" id="sb67"><span>no puede medir cuánto pega El Niño.</span></div>
+    <div class="sb" id="sb68"><span>Alpa ordena qué revisar:</span></div>
+    <div class="sb" id="sb69"><span>no es una alerta oficial,</span></div>
+    <div class="sb" id="sb70"><span>ni reemplaza a quien conoce la finca.</span></div>
+    <div class="sb" id="sb71"><span>Por dentro es un solo recorrido:</span></div>
+    <div class="sb" id="sb72"><span>datos abiertos, limpieza, modelo,</span></div>
+    <div class="sb" id="sb73"><span>API y página.</span></div>
+    <div class="sb" id="sb74"><span>La arquitectura para Huawei Cloud</span></div>
+    <div class="sb" id="sb75"><span>ya está preparada.</span></div>
+    <div class="sb" id="sb76"><span>Ensayamos en local</span></div>
+    <div class="sb" id="sb77"><span>el despliegue y el entrenamiento,</span></div>
+    <div class="sb" id="sb78"><span>y falta llevarlos a la nube.</span></div>
+    <div class="sb" id="sb79"><span>Nadie puede adivinar una cosecha.</span></div>
+    <div class="sb" id="sb80"><span>Pero sí podemos saber por dónde empezar.</span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    [[1.4, 3.361], [3.381, 4.765], [4.785, 7.423], [8.14, 10.063], [10.083, 14.409], [14.429, 16.313], [16.333, 17.952], [18.375, 20.105], [20.125, 22.028], [22.048, 24.09], [24.352, 26.817], [29.152, 31.324], [31.344, 33.343], [33.363, 35.343], [35.363, 37.401], [37.421, 38.887], [39.563, 41.322], [41.342, 42.611], [42.631, 44.149], [44.169, 46.75], [47.212, 48.98], [49.0, 50.557], [50.577, 52.595], [52.615, 55.057], [55.077, 55.807], [55.827, 57.735], [58.108, 60.905], [60.925, 62.905], [62.925, 64.482], [64.502, 66.501], [66.521, 70.136], [70.156, 73.097], [73.117, 74.987], [75.252, 76.982], [77.002, 78.905], [78.925, 81.001], [81.021, 82.833], [83.048, 84.701], [84.721, 87.336], [87.356, 89.667], [90.235, 91.397], [91.417, 93.133], [93.365, 95.009], [95.029, 96.624], [96.644, 98.47], [98.49, 99.567], [99.587, 101.456], [101.879, 103.205], [103.225, 104.686], [104.706, 107.205], [107.225, 110.109], [110.129, 111.436], [111.456, 112.993], [113.013, 114.863], [115.167, 116.493], [116.513, 117.667], [117.687, 119.652], [120.129, 121.974], [121.994, 124.378], [124.398, 125.897], [125.917, 127.974], [127.994, 130.787], [131.394, 133.374], [133.394, 135.413], [135.433, 137.028], [137.048, 138.836], [138.856, 140.759], [140.779, 143.124], [143.144, 145.278], [145.298, 146.47], [146.49, 149.071], [149.615, 151.951], [151.971, 154.624], [154.644, 156.013], [156.24, 157.855], [157.875, 159.374], [159.394, 160.163], [160.183, 161.797], [161.817, 163.744], [164.496, 166.822], [166.842, 169.5]].forEach(([a, b], i) => { tl.set("#sb" + i, { opacity: 1 }, a); tl.set("#sb" + i, { opacity: 0 }, b); });
+    window.__timelines["subtitulos"] = tl;
+  </script>
+</template>

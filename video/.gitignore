@@ -1,0 +1,9 @@
+# Se regeneran con las herramientas (ver README.md)
+node_modules/
+.hyperframes/
+renders/
+salida/
+__pycache__/
+assets/video/
+assets/pagina/*.jpg
+assets/audio/*.wav

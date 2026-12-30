@@ -1,0 +1,12 @@
+@font-face{font-family:"Inter Tight";src:url("../fonts/InterTight.woff2") format("woff2");font-weight:400 800}
+@font-face{font-family:"JetBrains Mono";src:url("../fonts/JetBrainsMono.woff2") format("woff2");font-weight:400 700}
+:root{--v9:#062818;--v8:#0f3d24;--v7:#155436;--v6:#1a7a4a;--v5:#22a35f;--v3:#6ec99a;--v1:#d6ecdf;--v0:#ecf7f0;--a7:#b45309;--a6:#d97706;--a4:#f59e0b;--a1:#fde6c4;--r:#c81e1e;--z9:#0a2540;--z8:#133a5e;--z7:#1e4d7b;--z6:#2b6cb0;--tinta:#111827;--gris:#4b5563;--linea:#e5e7eb;--papel:#fbfaf7}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#0e2e4f}
+.lienzo{position:absolute;inset:0;overflow:hidden;font-family:"Inter Tight",sans-serif;color:var(--tinta);letter-spacing:-.015em;font-variant-numeric:tabular-nums}
+.lienzo .p{position:absolute}
+.lienzo .m{font-family:"JetBrains Mono",monospace;letter-spacing:0}
+.lienzo svg{position:absolute;overflow:visible}
+.lienzo .fuente{position:absolute;font-size:28px;font-weight:500;letter-spacing:0;color:var(--gris)}
+.lienzo .recorte{display:block;overflow:hidden;padding:0 .1em .12em 0;margin:0 -.1em -.12em 0}
+.lienzo .recorte>*{display:inline-block}

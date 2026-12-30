@@ -1,0 +1,30 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; }
+    .re-r { position: absolute; white-space: nowrap; transform-origin: 50% 100%; }
+    .re-r b { display: block; font-weight: 600; font-size: 44px; color: #fff; text-shadow: 0 2px 10px rgba(6,30,40,.55); }
+    #re-pico b { color: #0f3d24; text-shadow: none; } #re-pico i { display: block; width: 4px; height: 74px; margin: 8px auto 0; background: #0f3d24; transform-origin: 50% 0; }
+    .re-g b { font-size: 50px; font-weight: 700; text-shadow: 0 0 16px rgba(6,30,40,.9), 0 2px 5px rgba(6,30,40,.8); }
+  </style>
+  <div id="root" class="lienzo" data-composition-id="relieve" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
+    <div class="p" id="re-m"><div class="re-r" id="re-mar" style="left:0;top:0"><b style="font-style:italic">Mar Caribe</b></div></div>
+    <div class="p" id="re-p"><div class="re-r" id="re-pico" style="left:-330px;width:660px;bottom:0;text-align:center"><b>Sierra Nevada de Santa Marta</b><i></i></div></div>
+    <div class="p" id="re-g0"><div class="re-r re-g" id="re-g0i"><b>Caribe</b></div></div>
+    <div class="p" id="re-g1"><div class="re-r re-g" id="re-g1i"><b>Andina</b></div></div>
+    <div class="p" id="re-g2"><div class="re-r re-g" id="re-g2i"><b>Pacífica</b></div></div>
+    <div class="p" id="re-g3"><div class="re-r re-g" id="re-g3i"><b>Orinoquía</b></div></div>
+    <div class="p" id="re-g4"><div class="re-r re-g" id="re-g4i"><b>Amazonía</b></div></div>
+  </div>
+  <script>
+    {
+      const s = A.escena("relieve"), tl = gsap.timeline({ paused: true }), L = ANCLAS.mundo.lug, q = x => document.querySelector(x);
+      A.sigue(tl, q("#re-m"), L["Mar Caribe"], 0, 0, 5.6, 0, -230, -10); A.sigue(tl, q("#re-p"), L["Pico"], 0, 0, 6.2, 0, 0, -6);
+      tl.fromTo("#re-mar", { clipPath: "inset(-10% 100% -10% 0%)" }, { clipPath: "inset(-10% 0% -10% 0%)", duration: .7, ease: "power2.inOut" }, s.t("orilla") - .1);
+      tl.to("#re-mar", { opacity: 0, duration: .3 }, 4.9);
+      tl.fromTo("#re-pico i", { scaleY: 0 }, { scaleY: 1, duration: .35, ease: "power3.out" }, s.t("montaña") - .15); tl.fromTo("#re-pico b", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .3, ease: "power2.out" }, s.t("montaña"));
+      tl.to("#re-pico", { opacity: 0, duration: .25 }, 5.0);
+      ["r-Caribe", "r-Andina", "r-Pacífica", "r-Orinoquía", "r-Amazonía"].forEach((n, i) => { A.sigue(tl, q("#re-g" + i), L[n], 0, 5.6, 2.7, 0, [-80, -84, -210, -110, -110][i], -34, 1580); tl.fromTo(`#re-g${i}i`, { opacity: 0, scale: .7 }, { opacity: 1, scale: 1, duration: .28, ease: "back.out(2)" }, i < 4 ? s.t("clima") + .35 + i * .13 : 7.3); tl.to(`#re-g${i}i`, { opacity: 0, duration: .2 }, 8.05); });
+      tl.set({}, {}, 8.3); window.__timelines["relieve"] = tl;
+    }
+  </script>
+</template>

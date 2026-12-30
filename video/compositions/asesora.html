@@ -1,0 +1,27 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; }
+    #as-f { left: 40px; bottom: -250px; width: 640px; } #as-f img { display: block; width: 100%; }
+    .as-l { position: absolute; transform: none; white-space: nowrap; padding: 5px 16px 8px; border-radius: 9px; background: #fbfaf7; color: #0f3d24; font-size: 34px; font-weight: 700; box-shadow: 0 3px 0 rgba(6,40,24,.35); }
+    #as-cielo { position: absolute; left: 0; top: 0; width: 1920px; height: 250px; background: linear-gradient(180deg,#efdfc1 62%,rgba(239,223,193,0)); }
+    #as-t { right: 90px; top: 40px; -webkit-text-stroke: 12px #efdfc1; paint-order: stroke fill; text-align: right; font-size: 58px; font-weight: 700; line-height: 1.14; color: #0f3d24; letter-spacing: -.025em; }
+    #as-q { right: 90px; top: 34px; -webkit-text-stroke: 16px #efdfc1; paint-order: stroke fill; font-size: 124px; font-weight: 800; letter-spacing: -.045em; line-height: 1; color: #0f3d24; white-space: nowrap; }
+  </style>
+  <div id="root" class="lienzo" data-composition-id="asesora" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
+    <div id="as-cielo"></div><div id="as-lugares"></div>
+    <div class="p" id="as-t"><div class="recorte"><span id="as-t1">Quien asesora a los productores</span></div><div class="recorte" style="font-weight:500;font-size:46px"><span id="as-t2">en una alcaldía</span><span id="as-t3" style="margin-left:.28em">o una secretaría de agricultura</span></div></div>
+    <div class="p" id="as-q"><span class="recorte"><span class="as-w">¿Por</span> <span class="as-w">dónde</span> <span class="as-w">empiezo?</span></span></div>
+    <div class="p" id="as-f"><img src="assets/img/asesora.webp" alt="Ilustración de una asesora agrícola, de espaldas" /></div>
+  </div>
+  <script>
+    {
+      const s = A.escena("asesora"), tl = gsap.timeline({ paused: true }), L = ANCLAS.mundo.lug, c = document.querySelector("#as-lugares"), nv = s.t("No"), pd = s.t("Por", 0);
+      const N = ["Espinal", "Guamo", "Saldaña", "Flandes", "Purificación", "San Luis"];
+      N.forEach((n, i) => { const d = document.createElement("div"); d.className = "p"; d.innerHTML = `<div class="as-l">${n === "Espinal" ? "El Espinal" : n}</div>`; c.append(d); const h = d.firstChild; A.sigue(tl, d, L[n], 0, nv - .4, 5, s.ini, 24, [-34, -4, -40, -40, -26, 0][i]); tl.fromTo(h, { scale: 0, transformOrigin: "0% 50%" }, { scale: 1, duration: .26, ease: "back.out(2.2)" }, nv + .05 + i * .16); });
+      tl.fromTo("#as-f", { y: 900 }, { y: 0, duration: 1.15, ease: "power3.out" }, 1.35); tl.fromTo("#as-f img", { scale: 1, transformOrigin: "40% 100%" }, { scale: 1.055, duration: 8.6, ease: "none" }, 1.9);
+      A.sube(tl, "#as-t1", s.t("asesora"), .5); tl.fromTo("#as-cielo", { opacity: 0 }, { opacity: 1, duration: .5 }, s.t("asesora") + .1); tl.to("#as-cielo", { opacity: 0, duration: .4 }, nv + .1); A.sube(tl, "#as-t2", s.t("alcaldía") - .15, .45); A.sube(tl, "#as-t3", s.t("secretaría") - .15, .45); tl.to("#as-t", { opacity: 0, duration: .3 }, nv - .1);
+      A.sube(tl, ".as-w", pd - .06, .42, .17, "power3.out"); tl.to("#as-f", { y: 1000, duration: .6, ease: "power2.in" }, 10.05); tl.to("#as-q, #as-lugares", { opacity: 0, duration: .25 }, 10.25);
+      window.__timelines["asesora"] = tl;
+    }
+  </script>
+</template>

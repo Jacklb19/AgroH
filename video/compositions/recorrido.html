@@ -1,0 +1,37 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; } #rc-e { position: absolute; inset: 0; overflow: hidden; background: #cfe3dc; } #rc-w { position: absolute; left: 0; top: 0; width: 1920px; height: 1760px; }
+    .rc-l { position: absolute; top: 768px; width: 360px; margin-left: -180px; text-align: center; font-size: 54px; font-weight: 700; letter-spacing: -.03em; color: #fff; line-height: 1; }
+    .rc-t { position: absolute; font-weight: 700; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; color: #fff; }
+    .rc-s { position: absolute; top: 1096px; width: 326px; height: 250px; border-radius: 24px; border: 4px dashed #d9b98f; background: #3d2510; color: #fff; padding: 30px 28px; } .rc-s b { display: block; font-size: 58px; font-weight: 700; letter-spacing: -.03em; line-height: 1; } .rc-s span { display: block; margin-top: 16px; font-size: 38px; font-weight: 500; line-height: 1.16; letter-spacing: -.01em; color: #f0dcc0; }
+    .rc-x { position: absolute; top: 1366px; width: 326px; height: 62px; border-radius: 31px; font-size: 34px; font-weight: 700; text-align: center; line-height: 58px; } .rc-si { background: #6ec99a; color: #062818; } .rc-no { background: #f0dcc0; color: #3d2510; }
+  </style>
+  <div id="root" class="lienzo" data-composition-id="recorrido" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
+    <div id="rc-e"><div id="rc-w">
+      <svg width="1920" height="1760" viewBox="0 0 1920 1760" style="left:0;top:0" fill="none" stroke-linecap="round"><path d="M0 520Q300 440 620 500T1240 470T1920 510V760H0Z" fill="#a9cdbb"/><path d="M0 600Q420 540 900 590T1920 580V760H0Z" fill="#86b89f"/><path d="M0 690Q480 672 960 690T1920 688V1760H0Z" fill="#8a5a2b"/><path d="M0 716Q480 700 960 716T1920 712V1760H0Z" fill="#6d431d"/><path d="M0 930Q480 900 960 930T1920 922V1760H0Z" fill="#532f12"/>
+        <path id="rc-r" d="M290 862H1710" stroke="#ffc46b" stroke-width="9"/><g id="rc-n"></g>
+        <g id="rc-p"></g></svg>
+      <div class="rc-t" id="rc-un" style="left:100px;top:84px;font-size:120px;letter-spacing:-.05em;color:#0f3d24"><span class="recorte"><span id="rc-u1">Un solo recorrido</span></span></div>
+      <div class="rc-l" style="left:290px"><span class="recorte"><span class="rc-li">Datos abiertos</span></span></div><div class="rc-l" style="left:645px"><span class="recorte"><span class="rc-li">Limpieza</span></span></div><div class="rc-l" style="left:1000px"><span class="recorte"><span class="rc-li">Modelo</span></span></div><div class="rc-l" style="left:1355px"><span class="recorte"><span class="rc-li">API</span></span></div><div class="rc-l" style="left:1710px"><span class="recorte"><span class="rc-li">Página</span></span></div>
+      <div class="rc-t" style="left:100px;top:964px;font-size:76px"><span class="recorte"><span id="rc-h">Arquitectura para Huawei Cloud</span></span></div><div class="rc-t" id="rc-h2" style="right:100px;top:984px;font-size:46px;font-weight:600;color:#ffc46b">Preparada, aún sin desplegar</div>
+      <div class="rc-s" style="left:100px"><b>ECS</b><span>Página<br>y API</span></div><div class="rc-s" style="left:449px"><b>RDS</b><span>Base<br>de datos</span></div><div class="rc-s" style="left:797px"><b>OBS</b><span>Archivos del entrenamiento</span></div><div class="rc-s" style="left:1145px"><b>ModelArts</b><span>Entrenar<br>el modelo</span></div><div class="rc-s" style="left:1494px"><b>CodeArts</b><span>Construir<br>y publicar</span></div>
+      <div class="rc-x rc-si" id="rc-x0" style="left:100px">Ensayado en local</div><div class="rc-x rc-si" id="rc-x1" style="left:449px">Ensayado en local</div><div class="rc-x rc-no" id="rc-x2" style="left:797px">Preparado</div><div class="rc-x rc-si" id="rc-x3" style="left:1145px">Ensayado en local</div><div class="rc-x rc-no" id="rc-x4" style="left:1494px">Preparado</div>
+    </div></div>
+  </div>
+  <script>
+    {
+      const s = A.escena("recorrido", .45), tl = gsap.timeline({ paused: true }), q = x => document.querySelector(x), X = [290, 645, 1000, 1355, 1710], G = [0, .2, .46, .72, 1], t = [s.t("datos"), s.t("limpieza"), s.t("modelo"), s.t("api"), s.t("pagina")], hu = s.t("Huawei"), de = s.t("despliegue"), en = s.t("entrenamiento"), nu = s.t("nube");
+      tl.fromTo("#rc-e", { yPercent: 100 }, { yPercent: 0, duration: .65, ease: "expo.out" }, 0);
+      A.sube(tl, "#rc-u1", s.t("dentro") - .3, .6);
+      q("#rc-p").innerHTML = X.map(x => `<g transform="translate(${x} 698) scale(.98)"></g>`).join(""); q("#rc-n").innerHTML = X.map(x => `<circle class="rc-c" cx="${x}" cy="862" r="19" fill="#ffc46b" stroke="#532f12" stroke-width="6"/>`).join(""); const P = [...q("#rc-p").children], li = document.querySelectorAll(".rc-li"), cc = document.querySelectorAll(".rc-c");
+      tl.fromTo("#rc-r", { strokeDasharray: 1420, strokeDashoffset: 1420 }, { strokeDashoffset: 1420, duration: .01 }, 0);
+      X.forEach((x, i) => { const a = t[i] - .15; A.sube(tl, li[i], a, .4); tl.fromTo(cc[i], { attr: { r: 0 } }, { attr: { r: 19 }, duration: .25, ease: "back.out(2.5)" }, a);
+        A.rige(tl, a, i ? .75 : .4, k => { const g = i ? G[i] * k : 0; P[i].innerHTML = k <= 0 ? "" : i ? (g >= .06 ? A.maiz(g) : "") : A.maiz(0); if (!i) P[i].style.opacity = k; }, "power3.out");
+        if (i) tl.fromTo("#rc-r", { strokeDashoffset: 1420 - (i - 1) * 355 }, { strokeDashoffset: 1420 - i * 355, duration: Math.min(.5, t[i] - t[i - 1]), ease: "power2.inOut", immediateRender: false }, a - .35); });
+      const b = hu - .75; tl.fromTo("#rc-w", { y: 0 }, { y: -630, duration: .95, ease: "expo.inOut" }, b); A.sube(tl, "#rc-h", b + .45, .5); tl.fromTo(".rc-s", { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: .35, ease: "power3.out", stagger: .07 }, b + .7); tl.fromTo("#rc-h2", { clipPath: "inset(-10% 100% -20% 0)" }, { clipPath: "inset(-10% 0% -20% 0)", duration: .45, ease: "power2.out" }, s.t("preparada") - .1);
+      const sel = (id, u) => tl.fromTo(id, { opacity: 0, scale: 1.5, rotation: -4 }, { opacity: 1, scale: 1, rotation: 0, duration: .22, ease: "power4.in" }, u - .2); sel("#rc-x0", de + .1); sel("#rc-x1", de + .28); sel("#rc-x3", en + .1); tl.fromTo("#rc-x2, #rc-x4", { opacity: 0 }, { opacity: 1, duration: .25, stagger: .1 }, en + .55);
+      tl.to("#rc-h2", { scale: 1.12, transformOrigin: "100% 50%", duration: .18, yoyo: true, repeat: 1, ease: "power2.out" }, nu - .1);
+      window.__timelines["recorrido"] = tl;
+    }
+  </script>
+</template>

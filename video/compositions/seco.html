@@ -1,0 +1,36 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; color: #fff; }
+    #se-oni { left: 110px; top: 92px; width: 700px; } #se-oni h2 { font-size: 76px; font-weight: 700; letter-spacing: -.025em; line-height: 1; }
+    #se-esc { position: relative; height: 26px; margin-top: 34px; border-radius: 13px; background: linear-gradient(90deg,#5b9bd5 0 42%,#cfd8e0 42% 58%,#f0a93f 58% 100%); transform-origin: 0 50%; }
+    #se-ag { position: absolute; top: -13px; left: 0; width: 14px; height: 52px; margin-left: -7px; border-radius: 7px; background: #fff; box-shadow: 0 0 0 5px #0e2e4f; }
+    .se-ej { display: flex; justify-content: space-between; margin-top: 18px; font-size: 32px; font-weight: 600; } .se-ej span:nth-child(1){color:#a9cdf0} .se-ej span:nth-child(3){color:#ffc46b}
+    #se-n { left: 100px; top: 408px; font-size: 270px; font-weight: 800; letter-spacing: -.05em; line-height: .95; color: #ffb545; }
+    #se-de { left: 112px; top: 676px; width: 760px; font-size: 52px; font-weight: 700; line-height: 1.12; } #se-que { left: 112px; top: 742px; width: 720px; font-size: 42px; font-weight: 500; line-height: 1.2; color: #dbe7f1; }
+    .se-c { position: absolute; padding: 12px 22px 14px; border-radius: 12px; background: #fbfaf7; color: #111827; font-size: 34px; font-weight: 600; white-space: nowrap; } .se-c b { display: block; font-size: 56px; font-weight: 800; color: #b45309; line-height: 1; letter-spacing: -.03em; }
+  </style>
+  <div id="root" class="lienzo" data-composition-id="seco" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
+    <div class="p" id="se-oni"><div class="recorte"><h2 id="se-t">El Niño: +<span id="se-v">0,00</span> °C</h2></div><div id="se-esc"><div id="se-ag"></div></div><div class="se-ej" id="se-ej"><span>La Niña</span><span>Neutral</span><span>El Niño</span></div><div id="se-f" style="margin-top:16px;font-size:30px;font-weight:500;color:#c4d5e4">Índice ONI de la NOAA, octubre de 2026</div></div>
+    <div class="p" id="se-n">0</div>
+    <div class="p" id="se-de"><div class="recorte"><span id="se-d1">de 1.122 municipios</span></div></div>
+    <div class="p" id="se-que"><span id="se-q1">con tres meses de lluvia por debajo de lo normal</span><div id="se-q2" style="margin-top:14px;font-size:30px;color:#c4d5e4">SPI-3 de −1 o menos, noviembre de 2026<br>Fuente: CHIRPS v3.0</div></div>
+    <div class="p" id="se-a0"><div class="se-c" id="se-c0" style="left:120px;top:-150px"><b>−18,8 %</b>de lluvia en la región Caribe</div></div>
+    <div class="p" id="se-a1"><div class="se-c" id="se-c1" style="left:170px;top:-10px"><b>−15,4 %</b>en la región Andina</div></div>
+    <div class="p" id="se-n0" style="right:70px;top:64px;font-size:32px;font-weight:600;color:#e6eef5">Meses con El Niño, de 2007 a 2026</div>
+  </div>
+  <script>
+    {
+      const s = A.escena("seco"), tl = gsap.timeline({ paused: true }), M = ANCLAS.mundo, q = x => document.querySelector(x), n = s.t("Niño"), k = s.t("675");
+      A.sube(tl, "#se-t", n - .15, .5); tl.fromTo("#se-esc", { clipPath: "inset(-60% 100% -60% 0% round 13px)" }, { clipPath: "inset(-60% -4% -60% -4% round 13px)", duration: .5, ease: "power2.out" }, n);
+      A.rige(tl, n + .15, 1.15, v => { const o = 2.73 * v; q("#se-v").textContent = A.num(o, 2); q("#se-ag").style.left = 50 + o / 3.2 * 50 + "%"; }, "power3.out");
+      tl.fromTo("#se-ej span, #se-f", { opacity: 0 }, { opacity: 1, duration: .3, stagger: .06 }, n + .3);
+      tl.fromTo("#se-n", { opacity: 0 }, { opacity: 1, duration: .15 }, k - .1);
+      A.rige(tl, 0, 10.3, v => { const f = Math.round((s.ini + v * 10.3) * 30); q("#se-n").textContent = A.num(M.secos[Math.min(f, M.secos.length - 1)] || 0); });
+      A.sube(tl, "#se-d1", s.t("municipios") - .5, .45); tl.fromTo("#se-q1", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: .4, ease: "power3.out" }, s.t("tres")); tl.fromTo("#se-q2", { opacity: 0 }, { opacity: 1, duration: .3 }, s.t("tres") + .4);
+      const l = s.t("lluvias"); A.sigue(tl, q("#se-a0"), M.lug["r-Caribe"], 0, l - .3, 2.9, s.ini); A.sigue(tl, q("#se-a1"), M.lug["r-Andina"], 0, l - .3, 2.9, s.ini);
+      tl.fromTo("#se-c0", { scale: 0, transformOrigin: "0% 100%" }, { scale: 1, duration: .35, ease: "back.out(1.7)" }, l - .1); tl.fromTo("#se-c1", { scale: 0, transformOrigin: "0% 50%" }, { scale: 1, duration: .35, ease: "back.out(1.7)" }, l + .3); tl.fromTo("#se-n0", { opacity: 0 }, { opacity: 1, duration: .3 }, l + .6);
+      tl.to("#se-oni, #se-n, #se-de, #se-que", { x: -900, duration: .5, ease: "power3.in", stagger: .03 }, 9.72); tl.to("#se-c0, #se-c1, #se-n0", { opacity: 0, duration: .2 }, 9.75);
+      window.__timelines["seco"] = tl;
+    }
+  </script>
+</template>

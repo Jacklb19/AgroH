@@ -1,0 +1,22 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; } #pq-e { position: absolute; inset: 0; background: #fbfaf7; overflow: hidden; } #pq-pag { position: absolute; left: 0; top: 0; width: 1280px; transform-origin: 0 0; } #pq-pag img { display: block; }
+    .pq-a { position: absolute; border-radius: 7px; background: rgba(245,158,11,.30); transform-origin: 0 50%; mix-blend-mode: multiply; }
+  </style>
+  <div id="root" class="lienzo" data-composition-id="porque" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
+    <div id="pq-e"><div id="pq-pag"><img id="pq-img" src="assets/pagina/prediccion.jpg" alt="Explicación y fuentes del pronóstico" /><div class="pq-a" id="pq-a1"></div><div class="pq-a" id="pq-a2"></div><div class="pq-a" id="pq-a3"></div></div></div>
+  </div>
+  <script>
+    {
+      const s = A.escena("porque", .35), tl = gsap.timeline({ paused: true }), q = x => document.querySelector(x), R = A.pagina(q("#pq-img"), "prediccion"), P = R.porque, F = R.fuentes_titulo, L = R.lista, i = L.findIndex(l => l[0].startsWith("Evaluaciones")), li = L[i][1], a = L[i][2];
+      tl.fromTo("#pq-e", { yPercent: 100 }, { yPercent: 0, duration: .6, ease: "expo.out" }, 0);
+      const c1 = [P[0] - 8, P[1] - 66, 626], c2 = [F[0] - 16, F[1] - 40, 600], do1 = s.t("donde") - .45, mv = s.t("movio");
+      tl.fromTo("#pq-pag", A.enc([c1[0] - 60, c1[1] - 60, 740]), { ...A.enc(c1), duration: 2.6, ease: "power2.out" }, 0);
+      const h = (id, r) => Object.assign(q(id).style, { left: r[0] + "px", top: r[1] + "px", width: r[2] + "px", height: r[3] + "px" });
+      h("#pq-a1", [P[0] + 15, P[1] + 14, 150, 21]); tl.fromTo("#pq-a1", { scaleX: 0 }, { scaleX: 1, duration: .4, ease: "power2.inOut" }, mv - .15);
+      tl.fromTo("#pq-pag", A.enc(c1), { ...A.enc(c2), duration: .85, ease: "expo.inOut", immediateRender: false }, do1);
+      h("#pq-a2", [a[0] - 3, a[1] - 2, a[2] + 6, a[3] + 5]); h("#pq-a3", [a[0] + a[2] + 6, a[1] - 2, 224, a[3] + 5]); tl.fromTo("#pq-a2", { scaleX: 0 }, { scaleX: 1, duration: .35, ease: "power2.inOut" }, s.t("fuente") - .12); tl.fromTo("#pq-a3", { scaleX: 0 }, { scaleX: 1, duration: .3, ease: "power2.inOut" }, s.t("fecha") - .1);
+      window.__timelines["porque"] = tl;
+    }
+  </script>
+</template>

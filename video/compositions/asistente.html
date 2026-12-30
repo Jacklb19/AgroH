@@ -1,0 +1,32 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; } #at-e { position: absolute; inset: 0; background: #fbfaf7; overflow: hidden; } #at-pag { position: absolute; left: 0; top: 0; width: 1280px; transform-origin: 0 0; } #at-pag img { display: block; }
+    #at-tx { position: absolute; background: #fff; font-family: "Inter", sans-serif; font-size: 14px; letter-spacing: 0; color: #111827; white-space: nowrap; display: flex; align-items: center; } #at-cu { display: inline-block; width: 1.4px; height: 18px; background: #155436; margin-left: 1px; } #at-bo { position: absolute; border-radius: 8px; background: #155436; } #at-aro { position: absolute; border-radius: 14px; border: 3px solid #d97706; }
+    #at-d { position: absolute; inset: 0; background: #155436; color: #fff; } .at-c { position: absolute; font-weight: 700; letter-spacing: -.03em; line-height: 1.08; }
+    #at-p { left: 110px; top: 372px; width: 520px; padding: 40px 44px 46px; border-radius: 40px 40px 40px 8px; background: #fbfaf7; color: #111827; font-size: 54px; }
+  </style>
+  <div id="root" class="lienzo" data-composition-id="asistente" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
+    <div id="at-e"><div id="at-pag"><img id="at-img" src="assets/pagina/asistente.jpg" alt="Asistente de Alpa" /><div id="at-tx"><span id="at-q"></span><i id="at-cu"></i></div><div id="at-aro"></div></div>
+      <div id="at-d"><svg width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0" fill="none" stroke-linecap="round" stroke-linejoin="round"><path id="at-l1" d="M640 500H760C860 500 850 300 950 300H1010" stroke="#6ec99a" stroke-width="10"/><path id="at-l2" d="M640 500H760C860 500 850 690 950 690H1010" stroke="#f59e0b" stroke-width="10"/><circle id="at-n1" cx="1030" cy="300" r="20" fill="#6ec99a"/><circle id="at-n2" cx="1030" cy="690" r="20" fill="#f59e0b"/></svg>
+        <div class="at-c" id="at-p">La pregunta de quien consulta</div>
+        <div class="at-c" id="at-s1" style="left:1090px;top:206px;width:760px;font-size:44px;font-weight:600;color:#a9e0c3">Está en los datos</div><div class="at-c" id="at-s2" style="left:1090px;top:262px;width:760px;font-size:78px">Responde con la cifra y su fuente</div>
+        <div class="at-c" id="at-r1" style="left:1090px;top:596px;width:760px;font-size:44px;font-weight:600;color:#ffcf8a">No está en los datos</div><div class="at-c" id="at-r2" style="left:1090px;top:652px;width:760px;font-size:78px">Lo dice</div><div class="at-c" id="at-r3" style="left:1090px;top:740px;width:760px;font-size:78px">No lo inventa</div>
+      </div></div>
+  </div>
+  <script>
+    {
+      const s = A.escena("asistente", .4), tl = gsap.timeline({ paused: true }), q = x => document.querySelector(x), R = A.pagina(q("#at-img"), "asistente"), c = R.campo, h = R.hacer, Q = "¿Qué rendimiento se espera para maíz en El Espinal?", a0 = s.t("Que"), a1 = s.t("Espinal") + .35, as = s.t("asistente");
+      Object.assign(q("#at-tx").style, { left: c[0] + 12 + "px", top: c[1] + 5 + "px", width: 440 + "px", height: c[3] - 10 + "px" }); Object.assign(q("#at-aro").style, { left: h[0] - 5 + "px", top: h[1] - 5 + "px", width: h[2] + 10 + "px", height: h[3] + 10 + "px" });
+      tl.fromTo("#at-e", { xPercent: -100 }, { xPercent: 0, duration: .6, ease: "expo.out" }, 0);
+      const c1 = [c[0] - 26, c[1] - 172, 600], c2 = [0, 150, 1280], c3 = [h[0] - 26, h[1] - 24, 1000]; tl.fromTo("#at-pag", A.enc([c1[0], c1[1] - 12, 640]), { ...A.enc(c1), duration: 3.2, ease: "power1.out" }, 0);
+      A.rige(tl, a0 - .05, a1 - a0, k => (q("#at-q").textContent = Q.slice(0, Math.round(k * Q.length)))); A.rige(tl, 0, 4, k => (q("#at-cu").style.opacity = Math.floor(k * 8) % 2 && k < .2 ? 0 : 1));
+      tl.fromTo("#at-pag", A.enc(c1), { ...A.enc(c2), duration: .9, ease: "power3.inOut", immediateRender: false }, as - .55); tl.fromTo("#at-pag", A.enc(c2), { ...A.enc(c3), duration: 1.0, ease: "power3.inOut", immediateRender: false }, s.t("hecho") + .1); tl.fromTo("#at-aro", { opacity: 0 }, { opacity: 1, duration: .25 }, s.t("hecho") + .8);
+      const d = s.t("responder") - .5, da = s.t("datos"), no = s.t("no"), de = s.t("decirlo"), iv = s.t("inventarlo");
+      A.rige(tl, d, .6, k => { q("#at-d").style.clipPath = `polygon(0 0, ${k * 130}% 0, ${k * 130 - 30}% 100%, 0 100%)`; }, "power3.inOut");
+      tl.fromTo("#at-p", { scale: .7, opacity: 0, transformOrigin: "0% 100%" }, { scale: 1, opacity: 1, duration: .35, ease: "back.out(1.6)" }, d + .4);
+      A.traza(tl, "#at-l1", da - .75, .5, "power2.inOut"); tl.fromTo("#at-n1", { attr: { r: 0 } }, { attr: { r: 20 }, duration: .2, ease: "back.out(3)" }, da - .28); tl.fromTo("#at-s1", { opacity: 0 }, { opacity: 1, duration: .2 }, da - .25); tl.fromTo("#at-s2", { clipPath: "inset(-10% 100% -20% 0)" }, { clipPath: "inset(-10% 0% -20% 0)", duration: .5, ease: "power2.out" }, da - .1);
+      A.traza(tl, "#at-l2", no - .35, .4, "power2.inOut"); tl.fromTo("#at-n2", { attr: { r: 0 } }, { attr: { r: 20 }, duration: .2, ease: "back.out(3)" }, no + .03); tl.fromTo("#at-r1", { opacity: 0 }, { opacity: 1, duration: .2 }, no + .05); [["#at-r2", de], ["#at-r3", iv - .15]].forEach(([e, t]) => tl.fromTo(e, { clipPath: "inset(-10% 100% -20% 0)" }, { clipPath: "inset(-10% 0% -20% 0)", duration: .3, ease: "power2.out" }, t));
+      window.__timelines["asistente"] = tl;
+    }
+  </script>
+</template>
