@@ -2,7 +2,7 @@ import PageDatos from "../components/PageDatos";
 
 export const metadata = {
   title: "Explorar datos",
-  description: "Rendimiento, alertas climáticas y tableros de Power BI sobre el agro colombiano.",
+  description: "Precisión del modelo, rendimiento por cultivo, precios de insumos y tableros sobre el agro colombiano.",
 };
 
 export default function Page() {

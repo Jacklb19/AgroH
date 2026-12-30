@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "./icons";
 
-export const LINKS = [
+const LINKS = [
   { href: "/",            label: "Inicio" },
   { href: "/prediccion",  label: "Predicción" },
   { href: "/datos",       label: "Explorar datos" },
@@ -61,7 +61,8 @@ export default function Nav() {
       {open && (
         <nav className="nav-mobile" aria-label="Principal móvil">
           {LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className={`nav-mobile-link ${isActive(l.href) ? "active" : ""}`}>
+            <Link key={l.href} href={l.href} className={`nav-mobile-link ${isActive(l.href) ? "active" : ""}`}
+              aria-current={isActive(l.href) ? "page" : undefined}>
               {l.label}
             </Link>
           ))}

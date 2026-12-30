@@ -8,7 +8,7 @@ export const metadata = {
     template: "%s · Alpa",
   },
   description:
-    "Anticipa el rendimiento de un cultivo y su riesgo climático en cualquier municipio de Colombia, con datos abiertos del DANE, IDEAM, UPRA y NOAA.",
+    "Consulta el rendimiento esperado de un cultivo en los municipios de Colombia, su rango y la evidencia detrás, con datos abiertos de la UPRA, el IDEAM, el DANE y la NOAA.",
 };
 
 export default function RootLayout({ children }) {
