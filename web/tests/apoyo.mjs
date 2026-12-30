@@ -1,13 +1,42 @@
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import addFormats from "ajv-formats";
+import Ajv2020 from "ajv/dist/2020.js";
 
 export const RAIZ_WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const escuchar = (servidor) => new Promise((listo) => servidor.listen(0, "127.0.0.1", () => listo(servidor.address().port)));
+
+/* Compara respuestas reales con el OpenAPI publicado. Un campo que el OpenAPI no describe también es un error. */
+export function validadorOpenapi(spec) {
+  const cerrar = (nodo) => {
+    if (nodo === null || typeof nodo !== "object") return;
+    if (nodo.type === "object" && nodo.properties) nodo.additionalProperties ??= false;
+    Object.values(nodo).forEach(cerrar);
+  };
+  cerrar(spec);
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  addFormats(ajv);
+  ajv.addSchema(spec, "api");
+
+  const vistas = new Set();
+  return {
+    vistas,
+    validar(metodo, ruta, estado, cuerpo) {
+      const camino = ruta.replace(/^\/api|\?.*$/g, "");
+      const nombre = `${metodo} ${camino} ${estado}`;
+      assert.ok(spec.paths[camino]?.[metodo]?.responses[estado]?.content, `${nombre} no está en el OpenAPI`);
+      const cumple = ajv.getSchema(`api#/paths/${camino.replaceAll("/", "~1")}/${metodo}/responses/${estado}/content/application~1json/schema`);
+      assert.ok(cumple(cuerpo), `${nombre} no cumple el OpenAPI: ${ajv.errorsText(cumple.errors)}`);
+      vistas.add(`${camino} ${estado}`);
+    },
+  };
+}
 
 /* Imita la API de un proveedor de modelos: responde con cada elemento de `guion`, en orden (el último se repite), y
    guarda lo recibido. Un elemento es el cuerpo de una respuesta 200, { estado, cabeceras, cuerpo o texto } o

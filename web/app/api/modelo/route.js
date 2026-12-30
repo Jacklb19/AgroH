@@ -1,5 +1,6 @@
 import { redondear, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
+import { evidenciaDe } from "@/lib/evidencia";
 import { MODELO, VERSION_ACTIVA, VERSION_JSON } from "@/lib/modelo";
 
 const SQL = `
@@ -27,9 +28,10 @@ export const GET = ruta("modelo", async () => {
   if (!version) {
     return { fromDB: true, sin_modelo: true, error: `No hay una versión activa de ${MODELO}.` };
   }
+  const { fecha_corte, fuentes } = evidenciaDe(version);
   return {
     fromDB: true,
-    version: { id: version.id, fecha: version.fecha, fecha_corte: version.fecha_corte, fuentes: version.fuentes || [] },
+    version: { id: version.id, fecha: version.fecha, fecha_corte, fuentes },
     metricas: version.metricas,
     anios: anios || [],
     enso: enso && { ...enso, oni: redondear(enso.oni) },

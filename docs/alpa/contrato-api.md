@@ -15,7 +15,7 @@ Lo acuerdan producto (tarjeta de revisión), datos (versión y procedencia) y pl
 | Caso | HTTP | Cuerpo |
 |---|---|---|
 | Hay pronóstico | 200 | pronóstico, evidencia y prioridad |
-| Combinación válida sin pronóstico | 200 | `sin_datos: true` y `motivo` |
+| Combinación sin pronóstico, o municipio o cultivo que no existe | 200 | `sin_datos: true` y `motivo` |
 | Entrada inválida | 400 | `error` con el motivo |
 | PostgreSQL no disponible | 503 | `error` genérico y `request_id` |
 
@@ -58,6 +58,20 @@ Lo que la versión no registró llega como `null` o lista vacía.
 
 La prioridad ordena qué revisar primero. No es una alerta agronómica ni una recomendación, y **la regla está pendiente de validar con un técnico** antes de presentarla como definitiva.
 
+## Otras rutas
+
+**`GET /api/catalogo`** → `[{ id, titulo, entidad, uri, estrategico, filas, periodo, fecha_disponible }]`. Primero van las fuentes que el ETL registró en `fuente_dato`, donde `filas` son las descargadas de la fuente. Las que aún no estén allí salen de una lista fija, con las filas de su tabla y `periodo` y `fecha_disponible` en `null`. Los datos marcados como sintéticos no cuentan: una tabla que solo tenga de esos aparece con `filas: 0`. Con PostgreSQL caído responde 200 con la lista fija y `filas: null`, que significa «no se sabe», no cero.
+
+**`POST /api/chat`** con `{ messages }` → `{ reply }`, y `fuera_de_tema: true` si la pregunta no es del tema. El servidor **no guarda la conversación**: el navegador envía los mensajes anteriores en cada pregunta. Cada pregunta tiene 50 segundos en total (`CHAT_PLAZO_MS`); si el modelo de lenguaje no responde en ese tiempo, la respuesta es 502.
+
+**Límite del asistente.** `CHAT_LIMIT_IP_DIA` (20) es por visitante y `CHAT_LIMIT_GLOBAL_DIA` (500) es el total del día; con 0 el asistente queda cerrado. Las preguntas rechazadas por el límite de un visitante no gastan el total. El visitante se identifica solo por `x-real-ip`:
+
+- En Vercel lo escribe la plataforma. En la ECS lo sobrescribe el proxy, así que **el puerto de la web no debe quedar abierto a Internet sin él**: quien llegue directo podría inventarlo.
+- `x-forwarded-for` no se usa, porque el cliente puede añadirle valores.
+- Si no llega `x-real-ip`, todos los visitantes comparten un mismo cupo.
+
+**Retirada:** `POST /api/simular`. Sumaba efectos fijos que no salían del modelo y podían contradecirlo (con El Niño llevaba 0,5 t/ha a cero). El efecto de El Niño y La Niña está en `escenarios[]`.
+
 ## Ejemplos
 
 Con cifras inventadas, **no son evidencia del concurso**. Cada archivo trae la petición, el código HTTP y la respuesta exacta:
@@ -75,7 +89,7 @@ python -m load.semilla_prueba      # datos sintéticos; solo en una base local y
 cd web && npm ci && npm run dev
 ```
 
-La semilla trae los cuatro casos para maíz: Espinal (`monitorear`), Saldaña (`revisar`), Flandes (`sin_datos`) e Ibagué (`sin_evidencia`). Para ver el fallo de la base: `docker compose stop db`.
+La semilla trae los cuatro casos para maíz: Espinal (`monitorear`), Saldaña (`revisar`), Flandes (`sin_datos`) e Ibagué (`sin_evidencia`). Flandes no sale en la lista de la interfaz, que solo ofrece municipios con pronóstico: su caso se prueba llamando a la API. Para ver el fallo de la base: `docker compose stop db`.
 
 En la semilla son sintéticos todos los rendimientos, el clima, los precios y las métricas. Son reales los códigos, nombres y coordenadas aproximadas de los municipios.
 
