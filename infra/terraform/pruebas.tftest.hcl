@@ -40,6 +40,34 @@ run "la_base_solo_se_alcanza_desde_la_web" {
   }
 }
 
+# Lista cerrada: una regla nueva hace fallar la prueba hasta que alguien la revise y la agregue aquí.
+run "no_hay_mas_entradas_que_las_previstas" {
+  command = plan
+  assert {
+    condition = toset(flatten([
+      for f in fileset(path.module, "*.tf") : regexall("resource \"(huaweicloud_[a-z_]*(?:secgroup_rule|eip)[a-z_]*\" \"[a-z0-9_]+)\"", file(f))
+      ])) == toset([
+      "huaweicloud_networking_secgroup_rule\" \"web",
+      "huaweicloud_networking_secgroup_rule\" \"ssh",
+      "huaweicloud_networking_secgroup_rule\" \"postgres",
+      "huaweicloud_vpc_eip\" \"web",
+    ])
+    error_message = "Hay una regla de red o una IP pública que no está en la lista."
+  }
+  assert {
+    condition     = toset([for r in huaweicloud_networking_secgroup_rule.web : r.port_range_max]) == toset([80, 443])
+    error_message = "Internet solo debe entrar por los puertos 80 y 443."
+  }
+  assert {
+    condition     = alltrue([for r in huaweicloud_networking_secgroup_rule.web : r.port_range_min == r.port_range_max])
+    error_message = "Las reglas públicas deben abrir un solo puerto, no un rango."
+  }
+  assert {
+    condition     = toset([for r in huaweicloud_networking_secgroup_rule.ssh : r.remote_ip_prefix]) == toset(var.origenes_ssh)
+    error_message = "SSH debe aceptar solo a origenes_ssh."
+  }
+}
+
 run "ssh_no_se_abre_a_internet" {
   command = plan
   variables {

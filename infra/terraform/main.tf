@@ -88,7 +88,7 @@ data "huaweicloud_compute_flavors" "web" {
 }
 
 data "huaweicloud_images_image" "ubuntu" {
-  name_regex   = "^Ubuntu 24.04"
+  name_regex   = "^Ubuntu 24\\.04 server 64bit$" # sin las variantes con GPU, ARM o bare metal
   architecture = "x86"
   visibility   = "public"
   most_recent  = true
@@ -108,6 +108,10 @@ resource "huaweicloud_compute_instance" "web" {
   security_group_ids = [huaweicloud_networking_secgroup.web.id]
   system_disk_size   = var.servidor.disco_gb
   tags               = local.etiquetas
+
+  # La IP se asigna al crear el servidor porque el primer arranque ya descarga paquetes. No se libera si se recrea.
+  eip_id                    = huaweicloud_vpc_eip.web.id
+  delete_eip_on_termination = false
 
   network {
     uuid = huaweicloud_vpc_subnet.red.id
@@ -138,11 +142,6 @@ resource "huaweicloud_vpc_eip" "web" {
     charge_mode = "traffic"
   }
   tags = local.etiquetas
-}
-
-resource "huaweicloud_compute_eip_associate" "web" {
-  public_ip   = huaweicloud_vpc_eip.web.address
-  instance_id = huaweicloud_compute_instance.web.id
 }
 
 # ── PostgreSQL ───────────────────────────────────────────────────────
@@ -200,6 +199,7 @@ resource "huaweicloud_swr_repository" "web" {
 }
 
 # Privado y sin cifrado del servidor: ModelArts no admite buckets cifrados. No guarda datos personales.
+# force_destroy no serviría: el proveedor no borra las versiones anteriores. Cómo vaciarlo: docs/alpa/despliegue.md
 resource "huaweicloud_obs_bucket" "modelos" {
   bucket     = var.bucket
   acl        = "private"
