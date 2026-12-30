@@ -22,8 +22,8 @@ async def quieta(p, texto=None):
         await p.wait_for_timeout(300)
     raise RuntimeError(f"la página no se quedó quieta: {antes}")
 
-async def abrir(nav, ruta):
-    c = await nav.new_context(viewport={"width": ANCHO, "height": 720}, device_scale_factor=DSF, locale="es-CO", reduced_motion="reduce"); p = await c.new_page()
+async def abrir(nav, ruta, dsf=DSF):
+    c = await nav.new_context(viewport={"width": ANCHO, "height": 720}, device_scale_factor=dsf, locale="es-CO", reduced_motion="reduce"); p = await c.new_page()
     await p.goto(BASE + ruta, wait_until="networkidle", timeout=60000); await quieta(p); return p
 
 async def foto(p, n, y0, alto):
@@ -55,6 +55,14 @@ async def prediccion(nav):
     e = p.get_by_text("Rango estimado", exact=True).first; r["rango"] = await caja(e.locator("xpath=.."))
     e = p.get_by_text("Por qué este resultado", exact=True).first; r["porque"] = await caja(e.locator("xpath=.."))
 
+async def cerca(nav):
+    """El encabezado del resultado al doble de resolución, para el acercamiento a la cifra."""
+    p = await abrir(nav, "/prediccion", 2 * DSF); await p.get_by_role("button", name="Ver pronóstico").click(); await quieta(p, "Rango estimado")
+    await p.evaluate("()=>{window.scrollTo(0,0);document.querySelectorAll('header').forEach(h=>{if(getComputedStyle(h).position!=='static')h.style.position='relative'})}"); await p.wait_for_timeout(250)
+    m = await caja(p.locator("main h2, main h3").filter(has_text="Maíz").first); g = await caja(p.get_by_text("Rango estimado", exact=True).first); f = await caja(p.get_by_text(re.compile("^Rendimiento esperado en")).first)
+    x, y = round(m[0]) - 35, round(m[1]) - 31; w, h = round(g[0]) - 4 - x, round(f[1] + f[3]) + 36 - y
+    await p.screenshot(path=str(SAL / "prediccion-cerca.jpg"), type="jpeg", quality=93, full_page=True, clip={"x": x, "y": y, "width": w, "height": h}); R["prediccion-cerca"] = {"caja": [x, y, w, h], "cifra": await caja(p.get_by_text("5,1", exact=True).first)}
+
 async def datos(nav, i):
     p = await abrir(nav, "/datos"); t = p.get_by_role("tab"); n = await t.count()
     if i >= n: return
@@ -72,7 +80,7 @@ async def main():
         nav = await pw.chromium.launch(); sem = asyncio.Semaphore(3)
         async def turno(c):
             async with sem: await c
-        fallos = []; T = {"prioridades": lambda: prioridades(nav), "prediccion": lambda: prediccion(nav), "asistente": lambda: asistente(nav), **{f"datos-{i}": lambda i=i: datos(nav, i) for i in range(6)}}; T = {k: f() for k, f in T.items() if not ARG or k in ARG}
+        fallos = []; T = {"prioridades": lambda: prioridades(nav), "prediccion": lambda: prediccion(nav), "prediccion-cerca": lambda: cerca(nav), "asistente": lambda: asistente(nav), **{f"datos-{i}": lambda i=i: datos(nav, i) for i in range(6)}}; T = {k: f() for k, f in T.items() if not ARG or k in ARG}
         for t, e in zip(T, await asyncio.gather(*map(turno, T.values()), return_exceptions=True)):
             if e: fallos.append(t); print("falló", t, repr(e)[:300])
         await nav.close()

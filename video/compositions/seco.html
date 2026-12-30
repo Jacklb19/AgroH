@@ -12,7 +12,7 @@
     <div class="p" id="se-oni"><div class="recorte"><h2 id="se-t">El Niño: +<span id="se-v">0,00</span> °C</h2></div><div id="se-esc"><div id="se-ag"></div></div><div class="se-ej" id="se-ej"><span>La Niña</span><span>Neutral</span><span>El Niño</span></div><div id="se-f" style="margin-top:12px;font-size:40px;font-weight:500;color:#c4d5e4;letter-spacing:-.01em">Índice ONI de la NOAA, octubre de 2026</div></div>
     <div class="p" id="se-n">0</div>
     <div class="p" id="se-de"><div class="recorte"><span id="se-d1">de 1.122 municipios</span></div></div>
-    <div class="p" id="se-que"><span id="se-q1">con tres meses de lluvia<br>por debajo de lo normal</span><div id="se-q2" style="margin-top:12px;font-size:40px;letter-spacing:-.01em;color:#c4d5e4">SPI-3 de −1 o menos<br>Noviembre de 2026, CHIRPS v3.0</div></div>
+    <div class="p" id="se-que"><span id="se-q1">en sequía, según la lluvia<br>de los últimos tres meses</span><div id="se-q2" style="margin-top:12px;font-size:40px;letter-spacing:-.01em;color:#c4d5e4">SPI-3 de −1 o menos<br>Noviembre de 2026, CHIRPS v3.0</div></div>
   </div>
   <script>
     {
@@ -22,7 +22,7 @@
       tl.fromTo("#se-ej span, #se-f", { opacity: 0 }, { opacity: 1, duration: .3, stagger: .06 }, n + .3);
       tl.fromTo("#se-n", { opacity: 0 }, { opacity: 1, duration: .15 }, k - .1);
       A.rige(tl, 0, 10.3, v => { const f = Math.round((s.ini + v * 10.3) * 30); q("#se-n").textContent = A.num(M.secos[Math.min(f, M.secos.length - 1)] || 0); });
-      A.sube(tl, "#se-d1", s.t("municipios") - .5, .45); tl.fromTo("#se-q1", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: .4, ease: "power3.out" }, s.t("tres")); tl.fromTo("#se-q2", { opacity: 0 }, { opacity: 1, duration: .3 }, s.t("tres") + .4);
+      A.sube(tl, "#se-d1", s.t("municipios") - .5, .45); tl.fromTo("#se-q1", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: .4, ease: "power3.out" }, s.t("sequia") - .05); tl.fromTo("#se-q2", { opacity: 0 }, { opacity: 1, duration: .3 }, s.t("sequia") + .4);
       tl.to("#se-oni, #se-n, #se-de, #se-que", { x: -900, duration: .5, ease: "power3.in", stagger: .03 }, 9.72);
       window.__timelines["seco"] = tl;
     }

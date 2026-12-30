@@ -16,13 +16,13 @@ TEMPO = lambda esc: 1.04 if esc in ("relieve", "seco", "asesora", "disperso", "a
 # escena, toma, desde, hasta (segundos en la toma), pausa previa, texto (| separa los subtítulos)
 TRAMOS = [
  ("relieve", "narrador", 0.00, 6.14, 1.40, "Colombia siembra desde la orilla del mar|hasta la montaña fría.|Y el clima no le llega igual a todos."),
- ("seco", "narrador", 6.62, 16.51, .75, "Hoy El Niño está activo.|En noviembre, 675 de los 1.122 municipios|completaron tres meses con lluvias|por debajo de lo normal."),
+ ("seco", "narrador", 6.62, 16.51, .75, "Hoy El Niño está activo.|En noviembre, 675 de los 1.122 municipios|estaban en sequía, según la lluvia|de los últimos tres meses."),
  ("asesora", "narrador", 16.95, 22.65, .60, "Ahora ponte en el lugar de quien asesora|a los productores en una alcaldía|o en una secretaría de agricultura."),
  ("asesora", "asesora", 0.00, 3.98, .40, "—No puedo visitar todo a la vez.|—¿Por dónde empiezo?"),
  ("disperso", "narrador", 24.00, 34.13, .80, "La información existe, pero está regada:|la producción en un portal,|la lluvia en otro, los precios en otro.|Y cada uno con sus propios|códigos y nombres."),
  ("alpa", "narrador", 34.70, 41.91, .70, "Para eso hicimos Alpa:|un solo lugar que reúne|los datos públicos del campo|y ayuda a decidir qué revisar primero."),
  ("prioridades", "narrador", 42.40, 53.05, .60, "Todo empieza con una lista.|Arriba quedan los casos en los que|ni el valor más alto del pronóstico|alcanza el último rendimiento conocido.|Son muy pocos,|y ahí conviene mirar primero."),
- ("pronostico", "narrador", 53.44, 70.65, .55, "Luego eliges un municipio y un cultivo.|Maíz en El Espinal, Tolima:|para 2026 se esperan|5,1 toneladas por hectárea,|dentro de un rango de 4,4 a 6,4.|En 2025 fueron 5,1.|Aquí basta con monitorear."),
+ ("pronostico", "narrador", 53.44, 70.65, .55, "Luego eliges un municipio y un cultivo.|Maíz en El Espinal, Tolima:|para 2026 se esperan|5,1 toneladas por hectárea,|dentro de un rango de 4,4 a 6,3.|En 2025 fueron 5,1.|Aquí basta con monitorear."),
  ("porque", "narrador", 71.02, 78.57, .50, "Y no tienes que creerle a ciegas:|Alpa muestra qué movió el resultado|y de dónde salió cada dato,|con su fuente y su fecha."),
  ("datos", "narrador-2", 0.00, 7.10, .45, "También están los precios mayoristas,|los insumos, la lluvia, la sequía|y las gráficas para explorar el país."),
  ("asistente", "asesora", 5.22, 8.12, .60, "—¿Qué rendimiento se espera|para maíz en El Espinal?"),
@@ -33,6 +33,13 @@ TRAMOS = [
  ("limites", "narrador-2", 23.45, 32.40, .45, "Alpa ordena qué revisar,|con una regla que todavía|debe validar un técnico.|No es una alerta oficial|ni reemplaza a quien conoce la finca."),
  ("recorrido", "narrador-cierre", 0.00, 14.50, .75, "Por dentro es un solo recorrido:|datos abiertos, limpieza, modelo,|API y página.|La arquitectura para Huawei Cloud|ya está preparada.|Ensayamos en local|el despliegue y el entrenamiento,|y falta llevarlos a la nube."),
  ("cierre", "narrador-cierre", 15.30, 25.30, .90, "Nadie puede adivinar una cosecha.|Pero sí podemos saber por dónde empezar.|Alpa:|datos abiertos para mirar primero|donde más importa."),
+]
+
+# Frases regrabadas: toma, corte en silencio (desde, hasta), toma nueva, desde, hasta.
+# La frase nueva ocupa el mismo hueco que la vieja, así que nada más se mueve.
+PARCHES = [
+ ("narrador", 8.35, 16.70, "narrador-3", 1.85, 10.40),
+ ("narrador", 62.28, 65.85, "narrador-3", 17.90, 21.30),
 ]
 
 def llano(p):
@@ -72,9 +79,28 @@ def alinear(texto, palabras):
         else: i += 1
     return g, t
 
+def nivel(x):
+    """Volumen de lo hablado, sin contar los silencios."""
+    v = SR // 100; e = np.array([np.mean(x[i:i + v] ** 2) for i in range(0, len(x) - v, v)])
+    return np.sqrt(e[e > np.percentile(e, 95) * 10 ** -2.5].mean())
+
+def parchar(crudo, voces):
+    """Pone cada frase nueva en el sitio exacto de la vieja: mismo comienzo, misma duración y mismo volumen."""
+    for toma, c0, c1, nueva, d0, d1 in PARCHES:
+        A, B = bordes(crudo[toma], c0, c1); a, b = bordes(crudo[nueva], d0, d1); ritmo = (b - a) / (B - A)
+        sf.write(RAIZ / "assets/audio/_t.wav", crudo[nueva][a:b], SR)
+        x = ffmpeg(RAIZ / "assets/audio/_t.wav", f"rubberband=tempo={ritmo:.6f}")[: B - A]; x = np.pad(x, (0, B - A - len(x)))
+        x *= nivel(crudo[toma][A:B]) / nivel(x); f = int(.012 * SR); k = np.linspace(0, 1, f)
+        y = crudo[toma]; y[A:A + f] = y[A:A + f] * (1 - k) + x[:f] * k; y[B - f:B] = x[-f:] * (1 - k) + y[B - f:B] * k; y[A + f:B - f] = x[f:-f]
+        pasa = lambda s: A / SR + (s - a / SR) / ritmo
+        ws = [{"word": w["word"], "start": pasa(w["start"]), "end": pasa(w["end"])} for w in voces[nueva] if d0 < w["end"] - .08 and w["end"] < d1 + .1]
+        voces[toma] = [w for w in voces[toma] if w["end"] <= c0 + .05] + ws + [w for w in voces[toma] if w["start"] >= c1 - .05]
+        print(f"parche {nueva} en {A / SR:.2f}-{B / SR:.2f} s de {toma}, ritmo x{ritmo:.3f}:", "".join(w["word"] for w in ws))
+
 def main():
-    crudo = {n: ffmpeg(TOMAS / f"{n}.mp3", "anull") for n in {t[1] for t in TRAMOS}}
+    crudo = {n: ffmpeg(TOMAS / f"{n}.mp3", "anull") for n in {t[1] for t in TRAMOS} | {p[3] for p in PARCHES}}
     voces = {n: [p for s in json.load(open(TOMAS / f"{n}.json", encoding="utf8"))["segments"] for p in s["words"]] for n in crudo}
+    parchar(crudo, voces)
     pista, reloj, escenas, palabras, subt = [], 0.0, {}, [], []
     for esc, toma, desde, hasta, pausa, texto in TRAMOS:
         a, b = bordes(crudo[toma], desde, hasta)

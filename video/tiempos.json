@@ -300,120 +300,127 @@
   },
   {
    "p": "En",
-   "t": 10.083,
-   "f": 10.16,
+   "t": 10.048,
+   "f": 10.179,
    "e": "seco",
    "voz": "narrador"
   },
   {
    "p": "noviembre,",
-   "t": 10.16,
-   "f": 10.64,
+   "t": 10.179,
+   "f": 10.667,
    "e": "seco",
    "voz": "narrador"
   },
   {
    "p": "675",
-   "t": 10.64,
-   "f": 12.121,
+   "t": 10.667,
+   "f": 11.962,
    "e": "seco",
    "voz": "narrador"
   },
   {
    "p": "de",
-   "t": 12.121,
-   "f": 12.448,
+   "t": 11.962,
+   "f": 12.431,
    "e": "seco",
    "voz": "narrador"
   },
   {
    "p": "los",
-   "t": 12.448,
-   "f": 12.602,
+   "t": 12.431,
+   "f": 12.563,
    "e": "seco",
    "voz": "narrador"
   },
   {
    "p": "1.122",
-   "t": 12.602,
-   "f": 13.602,
+   "t": 12.563,
+   "f": 13.52,
    "e": "seco",
    "voz": "narrador"
   },
   {
    "p": "municipios",
-   "t": 13.602,
-   "f": 14.429,
+   "t": 13.52,
+   "f": 14.327,
    "e": "seco",
    "voz": "narrador"
   },
   {
-   "p": "completaron",
-   "t": 14.429,
-   "f": 15.006,
+   "p": "estaban",
+   "t": 14.327,
+   "f": 14.664,
    "e": "seco",
    "voz": "narrador"
   },
   {
-   "p": "tres",
-   "t": 15.006,
-   "f": 15.41,
+   "p": "en",
+   "t": 14.664,
+   "f": 14.852,
    "e": "seco",
    "voz": "narrador"
   },
   {
-   "p": "meses",
-   "t": 15.41,
-   "f": 15.794,
+   "p": "sequía,",
+   "t": 14.852,
+   "f": 15.265,
    "e": "seco",
    "voz": "narrador"
   },
   {
-   "p": "con",
-   "t": 15.794,
-   "f": 16.044,
+   "p": "según",
+   "t": 15.546,
+   "f": 15.79,
    "e": "seco",
    "voz": "narrador"
   },
   {
-   "p": "lluvias",
-   "t": 16.044,
-   "f": 16.333,
+   "p": "la",
+   "t": 15.79,
+   "f": 15.978,
    "e": "seco",
    "voz": "narrador"
   },
   {
-   "p": "por",
-   "t": 16.333,
-   "f": 16.583,
-   "e": "seco",
-   "voz": "narrador"
-  },
-  {
-   "p": "debajo",
-   "t": 16.583,
-   "f": 16.987,
+   "p": "lluvia",
+   "t": 15.978,
+   "f": 16.278,
    "e": "seco",
    "voz": "narrador"
   },
   {
    "p": "de",
-   "t": 16.987,
-   "f": 17.16,
+   "t": 16.278,
+   "f": 16.391,
    "e": "seco",
    "voz": "narrador"
   },
   {
-   "p": "lo",
-   "t": 17.16,
-   "f": 17.256,
+   "p": "los",
+   "t": 16.391,
+   "f": 16.522,
    "e": "seco",
    "voz": "narrador"
   },
   {
-   "p": "normal.",
-   "t": 17.256,
-   "f": 17.602,
+   "p": "últimos",
+   "t": 16.522,
+   "f": 16.785,
+   "e": "seco",
+   "voz": "narrador"
+  },
+  {
+   "p": "tres",
+   "t": 16.785,
+   "f": 17.179,
+   "e": "seco",
+   "voz": "narrador"
+  },
+  {
+   "p": "meses.",
+   "t": 17.179,
+   "f": 17.573,
    "e": "seco",
    "voz": "narrador"
   },
@@ -1336,56 +1343,56 @@
   },
   {
    "p": "dentro",
-   "t": 66.167,
-   "f": 66.525,
+   "t": 66.413,
+   "f": 66.585,
    "e": "pronostico",
    "voz": "narrador"
   },
   {
    "p": "de",
-   "t": 66.525,
-   "f": 66.733,
+   "t": 66.585,
+   "f": 66.814,
    "e": "pronostico",
    "voz": "narrador"
   },
   {
    "p": "un",
-   "t": 66.733,
-   "f": 66.827,
+   "t": 66.814,
+   "f": 66.89,
    "e": "pronostico",
    "voz": "narrador"
   },
   {
    "p": "rango",
-   "t": 66.827,
-   "f": 67.129,
+   "t": 66.89,
+   "f": 67.214,
    "e": "pronostico",
    "voz": "narrador"
   },
   {
    "p": "de",
-   "t": 67.129,
-   "f": 67.299,
+   "t": 67.214,
+   "f": 67.329,
    "e": "pronostico",
    "voz": "narrador"
   },
   {
    "p": "4,4",
-   "t": 67.299,
-   "f": 68.223,
+   "t": 67.329,
+   "f": 68.226,
    "e": "pronostico",
    "voz": "narrador"
   },
   {
    "p": "a",
-   "t": 68.223,
-   "f": 68.488,
+   "t": 68.226,
+   "f": 68.512,
    "e": "pronostico",
    "voz": "narrador"
   },
   {
-   "p": "6,4.",
-   "t": 68.488,
+   "p": "6,3.",
+   "t": 68.512,
    "f": 69.733,
    "e": "pronostico",
    "voz": "narrador"
@@ -3407,26 +3414,26 @@
   ],
   [
    8.14,
-   10.063,
+   10.028,
    "Hoy El Niño está activo.",
    "seco"
   ],
   [
-   10.083,
-   14.409,
+   10.048,
+   14.307,
    "En noviembre, 675 de los 1.122 municipios",
    "seco"
   ],
   [
-   14.429,
-   16.313,
-   "completaron tres meses con lluvias",
+   14.327,
+   16.258,
+   "estaban en sequía, según la lluvia",
    "seco"
   ],
   [
-   16.333,
-   17.952,
-   "por debajo de lo normal.",
+   16.278,
+   17.923,
+   "de los últimos tres meses.",
    "seco"
   ],
   [
@@ -3569,14 +3576,14 @@
   ],
   [
    64.186,
-   66.147,
+   66.393,
    "5,1 toneladas por hectárea,",
    "pronostico"
   ],
   [
-   66.167,
+   66.413,
    69.713,
-   "dentro de un rango de 4,4 a 6,4.",
+   "dentro de un rango de 4,4 a 6,3.",
    "pronostico"
   ],
   [

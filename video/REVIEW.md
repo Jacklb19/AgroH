@@ -34,10 +34,10 @@ principal de Alpa es el de un año normal, y los tres escenarios de ese caso dan
 
 | Qué | Resultado |
 |---|---|
-| Archivo | H.264 High, 1920 × 1080, 30 cuadros por segundo, 179,87 s, 38,8 MB, empieza a verse sin descargarse entero |
+| Archivo | H.264 High, 1920 × 1080, 30 cuadros por segundo, 179,87 s, 38,3 MB, empieza a verse sin descargarse entero |
 | Imagen | 5.396 cuadros de 5.396; ninguno en negro; se miró una hoja con un cuadro cada 2,4 s |
-| Volumen | −15,0 LUFS; pico real −2,8 dBTP; la música va unos 14 dB por debajo de la voz |
-| Voz frente al guion | transcripción automática del tramo regrabado: sin frases omitidas; 198 de 202 palabras emparejadas |
+| Volumen | −15,1 LUFS; pico real −2,7 dBTP; la música va unos 14 dB por debajo de la voz |
+| Voz frente al guion | transcripción automática del tramo regrabado: sin frases omitidas; 198 de 202 palabras emparejadas. Las dos frases corregidas se transcriben completas |
 | Subtítulos | 84 en pantalla, 61 en el `.vtt`; el más rápido va a 24 caracteres por segundo |
 | `hyperframes lint` y `check` | sin errores; quedan 11 avisos, revisados uno por uno |
 
@@ -49,13 +49,17 @@ al ritmo de la voz y una línea de la cuadrícula que pasa detrás de un «5,1»
 | Cifra | Video | Página o API |
 |---|---|---|
 | Pronósticos por revisar | 8 de 32.538 | igual; son 7 municipios, porque Curumaní sale en 2026 y en 2027 |
-| Maíz en El Espinal, 2026 | 5,09 (4,36 a 6,35); 2025: 5,13 | igual |
+| Maíz en El Espinal, 2026 | 5,1 (4,4 a 6,3); 2025: 5,1 | la API da 5,09 (4,36 a 6,35), pero la página escribe «4,4 a 6,4» |
 | Error cuadrático, Alpa y repetir la última cifra | 3,21 y 3,61 | igual |
 | Error promedio, Alpa y repetir la última cifra | 0,76 y 0,74 | igual |
 | Casos dentro del rango; donde la cifra cambió | 96,8 %; 92,7 % | igual |
 | Casos de prueba; combinaciones de municipio y cultivo | 15.355; 16.269 | igual |
 | ONI de octubre de 2026 | +2,73 °C | igual |
-| Municipios con tres meses de poca lluvia | 675 de 1.122 | la página no la trae; coincide con `README.md` y con los datos de lluvia |
+| Municipios en sequía (SPI-3 de −1 o menos) | 675 de 1.122 | la página no la trae; coincide con `README.md` y con los datos de lluvia |
+
+El máximo sin redondear es 6,3465, así que con un decimal es 6,3. La página llega a 6,4 porque la API redondea a 6,35 y la
+pantalla vuelve a redondear. Mientras no se corrija, el video se acerca a la cifra de 5,1 y no deja ver ese rango; el
+rango sale en la gráfica propia. No se cambió ninguna cifra de la captura: lo que va debajo del encabezado solo se tapa.
 
 ## Qué no se pudo comprobar
 
