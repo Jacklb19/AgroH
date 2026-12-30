@@ -54,13 +54,11 @@ function Evidence({ evidence, priority }) {
       <ul className="forecast-review-sources">
         {evidence.fuentes.map((source, index) => (
           <li key={`${source.referencia}-${index}`}>
-            <strong>{source.nombre}</strong>
-            {" · disponible desde el "}
-            <time dateTime={source.fecha_disponible}>{fechaDe(source.fecha_disponible)}</time>
-            {" · "}
             {/^https?:\/\//.test(source.referencia)
-              ? <a href={source.referencia} target="_blank" rel="noopener noreferrer">{source.referencia}</a>
-              : source.referencia}
+              ? <a href={source.referencia} target="_blank" rel="noopener noreferrer">{source.nombre}</a>
+              : <><strong>{source.nombre}</strong> ({source.referencia})</>}
+            {", disponible desde el "}
+            <time dateTime={source.fecha_disponible}>{fechaDe(source.fecha_disponible)}</time>
           </li>
         ))}
       </ul>

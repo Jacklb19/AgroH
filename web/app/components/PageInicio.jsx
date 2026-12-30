@@ -65,7 +65,7 @@ function PronosticoMapa({ consulta, anio }) {
           </div>
           <p className="hero-panel-note">
             {pct("estable") >= 60
-              ? `En el ${pct("estable")} % de los municipios se espera un rendimiento similar al último registrado (±${CAMBIO_ESTABLE_PCT} %).`
+              ? `${resumen.estable === resumen.total ? "En todos los municipios" : `En el ${pct("estable")} % de los municipios`} se espera un rendimiento similar al último registrado (±${CAMBIO_ESTABLE_PCT} %).`
               : `El rendimiento esperado sube en el ${pct("sube")} % de los municipios y baja en el ${pct("baja")} %, frente al último año registrado.`}
           </p>
         </>

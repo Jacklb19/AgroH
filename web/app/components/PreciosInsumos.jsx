@@ -61,15 +61,16 @@ function IndiceChart({ serie }) {
   );
 }
 
-/* Promedio anual más antiguo, promedio anual más alto y último mes de los fertilizantes; null si no hay dato. */
+/* Último mes de los fertilizantes y promedios del primer año y del más caro; null si no hay dato. Solo se promedian los
+   años con sus doce meses: la serie empieza en diciembre de 2018 y ese mes no representa el año. */
 function resumenDe(serie) {
   const conDato = serie.filter((d) => d.fertilizantes != null);
   if (!conDato.length) return null;
-  const promedios = [...new Set(conDato.map((d) => d.anio))].map((anio) => {
+  const promedios = [...new Set(conDato.map((d) => d.anio))].flatMap((anio) => {
     const v = conDato.filter((d) => d.anio === anio).map((d) => d.fertilizantes);
-    return { anio, v: v.reduce((s, x) => s + x, 0) / v.length };
+    return v.length === 12 ? [{ anio, v: v.reduce((s, x) => s + x, 0) / 12 }] : [];
   });
-  return { base: promedios[0], pico: promedios.reduce((a, p) => (p.v > a.v ? p : a)), ultimo: conDato.at(-1) };
+  return { base: promedios[0], pico: promedios.reduce((a, p) => (a && a.v >= p.v ? a : p), null), ultimo: conDato.at(-1) };
 }
 
 const cambio = (a, b) => `${signed(((a - b) / b) * 100, 0)} %`;
@@ -107,7 +108,7 @@ function Mayoristas({ periodo, ciudades, productos }) {
           </div>
           {encontrados.length > 0 && (
             <div className="table-scroll" tabIndex={0} role="group" aria-label="Tabla de precios mayoristas">
-              <table className="data-table compact">
+              <table className="data-table compact al-borde">
                 <thead><tr><th scope="col">Producto</th><th scope="col">Precio promedio (COP/kg)</th><th scope="col">Mínimo – máximo entre centrales</th><th scope="col">Centrales</th></tr></thead>
                 <tbody>
                   {visibles.map((p) => (
@@ -162,11 +163,13 @@ export default function PreciosInsumos() {
                 <div className="v">{fmtNum(resumen.ultimo.fertilizantes, 0)}</div>
                 <div className="l">Índice de fertilizantes en {mesDe(resumen.ultimo.anio, resumen.ultimo.mes)}</div>
               </div>
-              <div className="kpi">
-                <div className="v">{cambio(resumen.ultimo.fertilizantes, resumen.base.v)}</div>
-                <div className="l">Ese mes frente al promedio de {resumen.base.anio}</div>
-              </div>
-              {resumen.pico.anio !== resumen.base.anio && (
+              {resumen.base && (
+                <div className="kpi">
+                  <div className="v">{cambio(resumen.ultimo.fertilizantes, resumen.base.v)}</div>
+                  <div className="l">Ese mes frente al promedio de {resumen.base.anio}</div>
+                </div>
+              )}
+              {resumen.pico !== resumen.base && (
                 <div className="kpi">
                   <div className="v">{cambio(resumen.pico.v, resumen.base.v)}</div>
                   <div className="l">Promedio de {resumen.pico.anio}, el año más caro, frente al de {resumen.base.anio}</div>

@@ -69,7 +69,7 @@ function Precision({ consulta }) {
       {grupos.length > 0 && (
         <div className="table-scroll" tabIndex={0} role="group" aria-label="Comparación con métodos simples">
           <table className="data-table compact">
-            <thead><tr><th scope="col">Método</th><th scope="col">Error medio (t/ha)</th><th scope="col">Error grande · RMSE (t/ha)</th></tr></thead>
+            <thead><tr><th scope="col">Método</th><th scope="col">Error medio (t/ha)</th><th scope="col">Error grande, RMSE (t/ha)</th></tr></thead>
             {grupos.map((g) => (
               <tbody key={g.titulo}>
                 <tr className="grupo"><th scope="rowgroup" colSpan={3}>{g.titulo} · {plural(g.n, "caso", "casos")}</th></tr>
