@@ -1,16 +1,17 @@
 "use client";
-import { useEffect, useState } from "react";
+import { DOCS_URL, LIMITACIONES, PRUEBAS, REPO_URL, TRABAJO_FUTURO } from "./contenido";
 import { Icon } from "./icons";
-import { SectionHead } from "./ui";
+import { aniosDePrueba, balance, comparacion, enLista, fechaDe, numero, plural, sobreRepetidas } from "./lecturas";
+import { Estado, SectionHead } from "./ui";
+import useConsulta from "./useConsulta";
 import { fmtCompact, fmtNum } from "@/lib/format";
 import { labelFeature } from "@/lib/labels";
-import { ANOVA_TESTS, LIMITACIONES, TRABAJO_FUTURO, REPO_URL, DOCS_URL } from "@/lib/content";
-import anova from "@/public/anova_data.json";
 
-const PROCESO = [
+/* Los años salen de las métricas del modelo; si faltan, el texto se lee igual sin ellos. */
+const proceso = ([desde, hasta], prueba) => [
   {
     icon: "database", titulo: "Reunimos", tono: "blue",
-    texto: "Producción agrícola oficial de 2019 a 2024 (Encuesta Agropecuaria EVA), clima de estaciones del IDEAM, aptitud del suelo (UPRA), precios (DANE) y el índice El Niño / La Niña (NOAA).",
+    texto: `Producción agrícola oficial${desde ? ` de ${desde} a ${hasta}` : ""} (Evaluaciones Agropecuarias Municipales), clima (IDEAM, NASA POWER y CHIRPS), aptitud del suelo y precios de insumos (UPRA), precios mayoristas (DANE) y el índice de El Niño / La Niña (NOAA).`,
   },
   {
     icon: "filter", titulo: "Limpiamos y unimos", tono: "green",
@@ -18,138 +19,131 @@ const PROCESO = [
   },
   {
     icon: "cpu", titulo: "Entrenamos el modelo", tono: "amber",
-    texto: "XGBoost parte del rendimiento del año anterior en cada municipio y aprende cuánto suele cambiar según el cultivo, la región, el suelo y El Niño / La Niña.",
+    texto: "XGBoost parte del último rendimiento registrado en cada municipio y aprende cuánto suele cambiar según el cultivo, la región, el suelo y el área. El Niño y La Niña se calculan aparte, como escenarios.",
   },
   {
     icon: "checkCircle", titulo: "Validamos", tono: "violet",
-    texto: "Para 2022, 2023 y 2024, el modelo se entrena solo con los años anteriores y se compara con lo que realmente pasó. Así se simula predecir el futuro de verdad.",
+    texto: `Para ${prueba.length ? enLista(prueba) : "cada año de prueba"}, el modelo se entrena solo con los años anteriores y se compara con lo que realmente pasó. Así se simula predecir el futuro de verdad.`,
   },
 ];
 
 const VARIABLES = [
-  { icon: "calendar", t: "Historia del municipio", d: "Rendimiento de los años anteriores, su promedio, su variación y la tendencia reciente." },
-  { icon: "wheat",    t: "Cultivo y región",       d: "Rendimiento típico del cultivo en el país y en el departamento; región natural y ubicación." },
+  { icon: "calendar", t: "Historia del municipio", d: "Rendimiento de los años anteriores, su promedio y cuánto ha variado." },
+  { icon: "wheat",    t: "Cultivo y región",       d: "Cómo le va al cultivo en el país y en el departamento, y dónde queda el municipio." },
   { icon: "layers",   t: "Suelo",                  d: "Aptitud del suelo para el cultivo según la UPRA." },
-  { icon: "cloudRain",t: "Clima típico",           d: "Lluvia y temperatura habituales del municipio (donde hay estaciones)." },
-  { icon: "sun",      t: "El Niño / La Niña",      d: "Índice ONI del año pronosticado, usado como escenario." },
-  { icon: "trend",    t: "Escala de producción",   d: "Área cosechada el año anterior." },
+  { icon: "cloudRain",t: "Clima habitual",         d: "Lluvia y temperatura normales del municipio, no las de la próxima temporada." },
+  { icon: "sun",      t: "El Niño / La Niña",      d: "No entra en el pronóstico central: se suma aparte el efecto que tuvo en las cosechas registradas." },
+  { icon: "trend",    t: "Escala de producción",   d: "Área cosechada del último año registrado." },
 ];
 
-function AnovaCard({ test, row }) {
-  const [open, setOpen] = useState(false);
-  const p = row ? parseFloat(row["p-valor"]) : null;
+function AnovaCard({ prueba: { tono, titulo, pregunta, imagen, explicacion, datos, p, resultado } }) {
   return (
-    <article className={`anova-card ${test.tono}`}>
+    <article className={`anova-card ${tono}`}>
       <header>
-        <span className="anova-num">Prueba {test.id}</span>
-        <h3>{test.titulo}</h3>
-        <p className="anova-q">{test.pregunta}</p>
+        <h3>{titulo}</h3>
+        <p className="anova-q">{pregunta}</p>
       </header>
       <div className="anova-img">
-        <img src={`/images/${test.imagen}`} alt={`Diagrama de cajas: ${test.titulo}`} loading="lazy" />
+        <img src={`/images/${imagen}`} alt={`Diagrama de cajas de la lluvia por grupo. ${explicacion}`} loading="lazy" />
       </div>
       <div className="anova-body">
-        {row && <span className="sig-pill"><Icon.check size={12} /> Diferencia real confirmada</span>}
-        <p>{test.explicacion}</p>
-        <div className="anova-src">Datos: {test.fuente}</div>
-        {row && (
-          <>
-            <button className="btn-link" onClick={() => setOpen(!open)} aria-expanded={open}>
-              <Icon.chevron style={{ transform: open ? "rotate(180deg)" : "none" }} /> {open ? "Ocultar" : "Ver"} estadísticas
-            </button>
-            {open && (
-              <dl className="stats-grid">
-                <dt>Estadístico F</dt><dd>{fmtNum(parseFloat(row["F"]), 2)}</dd>
-                <dt>Valor p</dt><dd>{p < 0.0001 ? "< 0,0001" : row["p-valor"]}</dd>
-                <dt>Grupos comparados</dt><dd>{row["Grupos"]}</dd>
-                <dt>Registros</dt><dd>{parseInt(row["N total"], 10).toLocaleString("es-CO")}</dd>
-              </dl>
-            )}
-          </>
-        )}
+        <p>{explicacion}</p>
+        <div className="anova-src">Datos: {datos}</div>
+        <dl className="stats-grid">
+          <dt>Valor p</dt><dd>{p}</dd>
+          <dt>Estadístico F</dt><dd>{fmtNum(resultado.F, 2)}</dd>
+          <dt>Grupos comparados</dt><dd>{resultado.Grupos}</dd>
+        </dl>
       </div>
     </article>
   );
 }
 
-function Precision({ modelo }) {
-  if (!modelo) return <div className="panel-empty">Cargando métricas del modelo…</div>;
-  if (!modelo.metricas) return <div className="notice-bar"><Icon.alert size={15} /> Las métricas no están disponibles en este momento.</div>;
-  const m = modelo.metricas;
-  const r = m.referencias;
-  const filas = [
-    { l: "Modelo Alpa", d: r.modelo_mismas_filas, main: true },
-    { l: "Repetir el año anterior", d: r.anio_anterior },
-    { l: "Promedio histórico del municipio", d: r.promedio_historico },
-  ];
+function Precision({ consulta }) {
+  if (!consulta.datos) return <Estado consulta={consulta} cargando="Cargando métricas del modelo…" fallo="Las métricas no están disponibles." />;
+  const { metricas, version } = consulta.datos;
+  const m = metricas?.modelo;
+  if (!m) return <p className="panel-empty">Todavía no hay un modelo entrenado con métricas en la base de datos.</p>;
+  const grupos = comparacion(metricas);
+  const anios = aniosDePrueba(metricas);
+  const cambiaron = metricas.actualizadas?.modelo;
+  const entrenado = fechaDe(String(version.fecha).slice(0, 10));
   return (
     <>
       <div className="metric-tiles">
         <div className="metric-tile">
-          <div className="v">{fmtNum(m.modelo.r2, 2)}</div><div className="l">R²</div>
-          <p>El modelo explica el {fmtNum(m.modelo.r2 * 100, 0)} % de las diferencias de rendimiento entre municipios, cultivos y años.</p>
+          <div className="v">{numero(metricas.cobertura_rango_90 * 100)} %</div><div className="l">Aciertos del rango</div>
+          <p>Veces que el valor real cayó dentro del rango estimado que muestra la página (se busca el 90 %).</p>
         </div>
         <div className="metric-tile">
-          <div className="v">{fmtNum(m.modelo.error_relativo_mediano * 100, 1)} %</div><div className="l">Error típico</div>
-          <p>En la mitad de los casos, el pronóstico se desvió menos que esto del valor real.</p>
+          <div className="v">{fmtNum((cambiaron ?? m).error_relativo_mediano * 100, 1)} %</div><div className="l">Error típico</div>
+          <p>En la mitad de los casos{cambiaron && " en que la cifra cambió"}, el pronóstico se desvió menos que esto del valor real.</p>
         </div>
         <div className="metric-tile">
-          <div className="v">{fmtNum(m.cobertura_rango_90 * 100, 0)} %</div><div className="l">Rango confiable</div>
-          <p>Veces que el valor real cayó dentro del rango probable que muestra la página (se busca el 90 %).</p>
+          <div className="v">{fmtNum(m.r2, 2)}</div><div className="l">R²</div>
+          <p>
+            El modelo explica el {fmtNum(m.r2 * 100, 0)} % de las diferencias de rendimiento entre municipios y cultivos. Es alto en
+            parte porque cada cultivo tiene su propia escala.
+          </p>
         </div>
       </div>
-      <div className="table-scroll" style={{ marginTop: 14 }}>
-        <table className="data-table compact">
-          <thead><tr><th>Método</th><th>R²</th><th>Error medio (t/ha)</th><th>Error grande · RMSE (t/ha)</th></tr></thead>
-          <tbody>
-            {filas.map((f) => (
-              <tr key={f.l} className={f.main ? "current" : ""}>
-                <td><strong>{f.l}</strong></td>
-                <td className="num">{fmtNum(f.d.r2, 3)}</td>
-                <td className="num">{fmtNum(f.d.mae, 2)}</td>
-                <td className="num">{fmtNum(f.d.rmse, 2)}</td>
-              </tr>
+      {grupos.length > 0 && (
+        <div className="table-scroll" tabIndex={0} role="group" aria-label="Comparación con métodos simples">
+          <table className="data-table compact">
+            <thead><tr><th scope="col">Método</th><th scope="col">Error medio (t/ha)</th><th scope="col">Error grande · RMSE (t/ha)</th></tr></thead>
+            {grupos.map((g) => (
+              <tbody key={g.titulo}>
+                <tr className="grupo"><th scope="rowgroup" colSpan={3}>{g.titulo} · {plural(g.n, "caso", "casos")}</th></tr>
+                {g.filas.map((f) => (
+                  <tr key={f.metodo} className={f.propio ? "current" : ""}>
+                    <th scope="row">{f.metodo}</th>
+                    <td className="num">{fmtNum(f.mae, 2)}</td>
+                    <td className="num">{fmtNum(f.rmse, 2)}</td>
+                  </tr>
+                ))}
+              </tbody>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </table>
+        </div>
+      )}
       <p className="fine-print">
-        Backtest sobre {fmtNum(r.modelo_mismas_filas.n, 0)} casos de 2022 a 2024. Muchos municipios repiten su rendimiento de un año a otro,
-        por eso “repetir el año anterior” casi empata en error medio; el modelo reduce los errores grandes y es el único que entrega
-        rango probable y escenarios. Versión {modelo.version.id}, entrenada el{" "}
-        {new Date(modelo.version.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" })}.
+        {anios.length > 0 && `Medido con cosechas de ${enLista(anios)} que el modelo no conocía. `}
+        {grupos.length > 0 && `${balance(grupos[0])} ${sobreRepetidas(metricas)} `}
+        Lo que agrega el modelo es un rango con aciertos medidos, algo que repetir la cifra no da.
+        Versión {version.id}{entrenado && `, entrenada el ${entrenado}`}.
       </p>
     </>
   );
 }
 
+/* Registros cargados de una fuente. `filas` es null cuando la base no responde: no se sabe, que no es lo mismo que cero. */
+function Carga({ fuente: { filas, periodo } }) {
+  if (filas == null) return <span className="status off">Sin conexión con la base</span>;
+  if (!filas) return <span className="status off">Sin cargar</span>;
+  return <><span className="status ok">{fmtCompact(filas)} {filas === 1 ? "registro" : "registros"}</span>{periodo && <span className="status-periodo">{periodo}</span>}</>;
+}
+
 export default function PageMetodologia() {
-  const [fuentes, setFuentes] = useState(null);   // null: cargando · false: no se pudo consultar
-  const [calidad, setCalidad] = useState([]);
-  const [modelo, setModelo] = useState(null);
+  const catalogo = useConsulta("/api/catalogo");
+  const calidad = useConsulta("/api/calidad");
+  const modelo = useConsulta("/api/modelo");
 
-  useEffect(() => {
-    fetch("/api/catalogo").then((r) => r.json()).then((d) => setFuentes(Array.isArray(d) && d)).catch(() => setFuentes(false));
-    fetch("/api/calidad").then((r) => r.json()).then((d) => setCalidad(d.reportes || [])).catch(() => setCalidad([]));
-    fetch("/api/modelo").then((r) => r.json()).then(setModelo).catch(() => setModelo({}));
-  }, []);
-
-  const pruebas = anova.pruebas || [];
-  const importancia = modelo?.metricas?.importancia?.slice(0, 3) || [];
-  const lista = fuentes || [];
-  const cargadas = lista.filter((f) => f.filas > 0).length;
-  const alertas = modelo?.modelo_alertas;
+  const { metricas, modelo_alertas: alertas } = modelo.datos ?? {};
+  const importancia = (metricas?.importancia ?? []).slice(0, 3).map((f) => labelFeature(f.feature)).map((t) => t[0].toLowerCase() + t.slice(1));
+  const fuentes = [...(catalogo.datos ?? [])].sort((a, b) => (b.filas > 0) - (a.filas > 0));
+  const cargadas = fuentes.filter((f) => f.filas > 0).length;
+  const reportes = calidad.datos?.reportes ?? [];
 
   return (
     <>
       {/* ── Proceso ──────────────────────────────────────────── */}
       <section className="section page-top">
         <div className="container">
-          <SectionHead eyebrow="Cómo funciona" tone="blue" title="Del dato público al pronóstico, paso a paso">
+          <SectionHead principal eyebrow="Cómo funciona" tone="blue" title="Del dato público al pronóstico, paso a paso">
             Todo el proceso es abierto y reproducible: las fuentes, el código y las métricas se pueden auditar.
           </SectionHead>
           <ol className="process">
-            {PROCESO.map((p, i) => {
+            {proceso(metricas?.anios_datos ?? [], aniosDePrueba(metricas)).map((p, i) => {
               const I = Icon[p.icon];
               return (
                 <li key={p.titulo} className={`process-step ${p.tono}`}>
@@ -157,7 +151,7 @@ export default function PageMetodologia() {
                     <span className="icon-chip"><I size={18} /></span>
                     <span className="process-n">0{i + 1}</span>
                   </div>
-                  <h3>{p.titulo}</h3>
+                  <h2>{p.titulo}</h2>
                   <p>{p.texto}</p>
                 </li>
               );
@@ -171,7 +165,7 @@ export default function PageMetodologia() {
         <div className="container">
           <SectionHead eyebrow="El modelo" tone="amber" title="Qué predice y qué tan bien lo hace">
             El modelo estima el rendimiento, en toneladas por hectárea, de un cultivo en un municipio para cada uno de los
-            próximos años, con un rango probable y los factores que más movieron el resultado.
+            próximos años, con un rango estimado y los factores que más movieron el resultado.
           </SectionHead>
 
           <div className="model-grid">
@@ -191,23 +185,19 @@ export default function PageMetodologia() {
               {importancia.length > 0 && (
                 <p className="callout">
                   <Icon.info size={16} />
-                  <span>
-                    Lo que más pesa en el modelo actual: {importancia.map((f, i) => (
-                      <span key={f.feature}><strong>{labelFeature(f.feature).toLowerCase()}</strong>{i < importancia.length - 2 ? ", " : i === importancia.length - 2 ? " y " : "."}</span>
-                    ))}
-                  </span>
+                  <span>Lo que más pesa en el modelo actual: <strong>{enLista(importancia)}</strong>.</span>
                 </p>
               )}
-              <h3 className="sub-title" style={{ marginTop: 28 }}>Sin caja negra</h3>
+              <h3 className="sub-title spaced">Sin caja negra</h3>
               <p className="body-text">
                 Cada pronóstico muestra cuánto sumó o restó cada factor (contribuciones del propio modelo, equivalentes a SHAP).
                 Lo verás en la página de Predicción, en el panel “Por qué este resultado”.
               </p>
             </div>
 
-            <div>
+            <div id="precision">
               <h3 className="sub-title">Qué tan preciso es</h3>
-              <Precision modelo={modelo} />
+              <Precision consulta={modelo} />
             </div>
           </div>
         </div>
@@ -217,17 +207,16 @@ export default function PageMetodologia() {
       <section id="evidencia" className="section">
         <div className="container">
           <SectionHead eyebrow="Evidencia estadística" title="Lo que comprobamos antes de predecir">
-            Usamos pruebas ANOVA, que indican si las diferencias entre grupos son reales o fruto del azar. En las cuatro,
-            la probabilidad de que la diferencia sea casualidad es menor al 0,1 %.
+            Usamos pruebas ANOVA para comparar la lluvia entre grupos. El valor p indica qué tan raro sería ver diferencias
+            así si los grupos fueran iguales: cuanto más cerca de cero, más sólida es la evidencia.
           </SectionHead>
           <div className="anova-grid">
-            {ANOVA_TESTS.map((t) => (
-              <AnovaCard key={t.id} test={t} row={pruebas.find((r) => r["Prueba"]?.includes(t.clave))} />
-            ))}
+            {PRUEBAS.map((p) => <AnovaCard key={p.clave} prueba={p} />)}
           </div>
           <p className="fine-print">
             Protocolo: prueba de Levene para comparar varianzas, ANOVA de una vía y prueba post-hoc de Tukey para identificar
-            qué grupos difieren. Script reproducible en <code>validate/anova_tests.py</code>.
+            qué grupos difieren. Solo se publican las pruebas hechas con datos observados. Código en{" "}
+            <code>validate/anova_tests.py</code>.
           </p>
         </div>
       </section>
@@ -236,35 +225,36 @@ export default function PageMetodologia() {
       <section id="fuentes" className="section section-gray">
         <div className="container">
           <SectionHead eyebrow="Fuentes de datos" title="Datos abiertos que usa la plataforma">
-            {cargadas > 0 && `${cargadas} de ${lista.length} fuentes tienen datos cargados en la base de datos. `}
+            {cargadas > 0 && `${cargadas} de ${fuentes.length} fuentes tienen datos cargados en la base de datos. `}
             Las marcadas como estratégicas forman parte de la Hoja de Ruta Sectorial Agropecuaria.
           </SectionHead>
-          <div className="card">
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead><tr><th>Conjunto de datos</th><th>Entidad</th><th>Estado</th><th>Enlace</th></tr></thead>
-                <tbody>
-                  {fuentes === null && <tr><td colSpan={4} className="muted">Cargando fuentes…</td></tr>}
-                  {fuentes === false && <tr><td colSpan={4} className="muted">No se pudo consultar la lista de fuentes. Recarga la página para intentarlo de nuevo.</td></tr>}
-                  {[...lista].sort((a, b) => (b.filas > 0) - (a.filas > 0)).map((f) => (
-                    <tr key={f.id}>
-                      <td>
-                        <strong>{f.titulo}</strong>
-                        {f.estrategico && <span className="tag-strategic">Estratégico</span>}
-                      </td>
-                      <td>{f.entidad}</td>
-                      <td>{f.filas > 0
-                        ? <span className="status ok">{fmtCompact(f.filas)} registros</span>
-                        : <span className="status off">{f.filas == null ? "Sin conexión con la base" : "Sin cargar"}</span>}</td>
-                      <td>
-                        <a href={f.uri} target="_blank" rel="noopener noreferrer" className="ext-link">Ver fuente <Icon.external /></a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {!catalogo.datos && <Estado consulta={catalogo} cargando="Cargando fuentes…" fallo="No pudimos cargar la lista de fuentes." />}
+          {catalogo.datos && (
+            <div className="card">
+              <div className="table-scroll" tabIndex={0} role="group" aria-label="Tabla de fuentes">
+                <table className="data-table">
+                  <thead><tr><th scope="col">Conjunto de datos</th><th scope="col">Entidad</th><th scope="col">Estado</th><th scope="col">Enlace</th></tr></thead>
+                  <tbody>
+                    {fuentes.map((f) => (
+                      <tr key={f.id}>
+                        <th scope="row">
+                          {f.titulo}
+                          {f.estrategico && <span className="tag-strategic">Estratégico</span>}
+                        </th>
+                        <td>{f.entidad}</td>
+                        <td><Carga fuente={f} /></td>
+                        <td>
+                          {/^https?:\/\//.test(f.uri)
+                            ? <a href={f.uri} target="_blank" rel="noopener noreferrer" className="ext-link" aria-label={`Ver fuente: ${f.titulo}`}>Ver fuente <Icon.external /></a>
+                            : <span className="muted">Sin enlace público</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -291,9 +281,10 @@ export default function PageMetodologia() {
               <div className="transp-card">
                 <h3><Icon.shield size={16} /> Transparencia</h3>
                 <p>
-                  Al revisar los datos encontramos que el cargue original sumaba el rendimiento de los semestres A y B, lo que
-                  inflaba el 36 % de los registros (por ejemplo, arroz en Ibagué aparecía con 15 t/ha en lugar de 7,6).
-                  El modelo actual calcula el rendimiento como producción ÷ área cosechada y el error quedó corregido en el pipeline.
+                  Al revisar los datos encontramos que el cargue original inflaba el rendimiento de parte de los registros:
+                  sumaba el de los dos semestres y, en algunos años, recortaba el área cosechada. El programa de cargue ya calcula
+                  el rendimiento como producción ÷ área cosechada, sin recortes. Los datos cargados antes de esa corrección, como
+                  los de los tableros de Power BI, pueden conservar cifras infladas hasta que se vuelvan a cargar.
                 </p>
                 {alertas?.exactitud != null && (
                   <p>
@@ -325,7 +316,7 @@ export default function PageMetodologia() {
             <div className="audience-card">
               <span className="icon-chip"><Icon.layers size={18} /></span>
               <h3>Bajo costo de operación</h3>
-              <p>Funciona sobre servicios en la nube de bajo costo: menos de 45 dólares al mes en su fase actual.</p>
+              <p>El modelo se entrena en un computador común y la web corre en servicios pequeños en la nube.</p>
             </div>
           </div>
 
@@ -334,23 +325,23 @@ export default function PageMetodologia() {
             <div className="dev-body">
               <div className="dev-grid">
                 <div>
-                  <h4>Arquitectura</h4>
+                  <h3>Arquitectura</h3>
                   <ul>
                     <li>Pipeline ETL en Python: extracción Socrata/GeoServer, limpieza y carga (<code>run_pipeline.py</code>).</li>
-                    <li>PostgreSQL (Supabase) con esquema estrella: dimensiones de municipio, cultivo y tiempo; hechos de producción, clima, ENSO, suelo y precios.</li>
-                    <li>Pronóstico: <code>models/train_pronostico.py</code> → XGBoost sobre el cambio logarítmico frente al año anterior (pérdida absoluta, atenuación {modelo?.metricas?.alpha ?? 0.5}), backtest de origen móvil, rango del 90 % por cultivo.</li>
+                    <li>PostgreSQL con esquema estrella: dimensiones de municipio, cultivo y tiempo; hechos de producción, clima, ENSO, suelo y precios.</li>
+                    <li>Pronóstico: <code>models/train_pronostico.py</code> → XGBoost sobre el cambio logarítmico frente al último rendimiento (pérdida absoluta{metricas?.alpha != null && `, atenuación ${numero(metricas.alpha)}`}), validado con años que no vio y con un rango del 90 %.</li>
                     <li>Resultados en <code>pred_pronostico</code> (backtest y pronósticos por escenario) y métricas en <code>model_version</code>.</li>
                     <li>Web en Next.js; asistente con Claude o Groq y consultas SQL mediante herramientas.</li>
                   </ul>
                 </div>
                 <div>
-                  <h4>Recursos</h4>
+                  <h3>Recursos</h3>
                   <ul className="dev-links">
                     <li><a href={REPO_URL} target="_blank" rel="noopener noreferrer"><Icon.github size={14} /> Repositorio en GitHub</a></li>
                     <li><a href={DOCS_URL} target="_blank" rel="noopener noreferrer"><Icon.book size={14} /> Documentación (diccionario de datos, arquitectura, validación)</a></li>
                     <li><a href="/api/openapi" target="_blank" rel="noopener noreferrer"><Icon.code size={14} /> API pública (OpenAPI 3.1)</a></li>
                   </ul>
-                  <h4 style={{ marginTop: 18 }}>Reproducir</h4>
+                  <h3 className="spaced">Reproducir</h3>
                   <pre className="code-block">{`python run_pipeline.py --mode all --once
 python -m models.train_pronostico --write
 python -m validate.anova_tests --verbose
@@ -358,21 +349,22 @@ cd web && npm install && npm run dev`}</pre>
                 </div>
               </div>
 
-              {calidad.length > 0 && (
+              {calidad.error && <Estado consulta={calidad} fallo="No pudimos cargar la calidad de las fuentes." />}
+              {reportes.length > 0 && (
                 <>
-                  <h4 style={{ marginTop: 24 }}>Calidad por fuente (última extracción)</h4>
-                  <div className="table-scroll">
+                  <h3 className="spaced">Calidad por fuente (última extracción)</h3>
+                  <div className="table-scroll" tabIndex={0} role="group" aria-label="Tabla de calidad por fuente">
                     <table className="data-table compact">
-                      <thead><tr><th>Fuente</th><th>Filas</th><th>Columnas</th><th>Completitud media</th><th>Duplicados</th><th>Extraído</th></tr></thead>
+                      <thead><tr>{["Fuente", "Filas", "Columnas", "Completitud media", "Duplicados", "Extraído"].map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
                       <tbody>
-                        {calidad.map((c) => (
+                        {reportes.map((c) => (
                           <tr key={c.fuente}>
-                            <td><code>{c.fuente}</code></td>
-                            <td className="num">{c.filas?.toLocaleString("es-CO")}</td>
-                            <td className="num">{c.columnas}</td>
-                            <td className={`num ${c.completitud_media >= 95 ? "pos" : c.completitud_media < 80 ? "neg" : ""}`}>{c.completitud_media}%</td>
-                            <td className={`num ${c.duplicados > 0 ? "neg" : ""}`}>{c.duplicados}</td>
-                            <td className="num">{c.extraido_at}</td>
+                            <th scope="row"><code>{c.fuente}</code></th>
+                            <td className="num">{fmtNum(c.filas, 0)}</td>
+                            <td className="num">{fmtNum(c.columnas, 0)}</td>
+                            <td className="num">{numero(c.completitud_media)} %</td>
+                            <td className="num">{fmtNum(c.duplicados, 0)}</td>
+                            <td className="num">{fechaDe(String(c.extraido_at).slice(0, 10)) ?? "—"}</td>
                           </tr>
                         ))}
                       </tbody>

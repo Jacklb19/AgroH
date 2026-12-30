@@ -13,18 +13,6 @@
       "Conclusión": "SIGNIFICATIVA"
     },
     {
-      "Prueba": "Precio insumos vs Tipo",
-      "Variable": "precio_cop_unidad",
-      "Factor": "tipo_insumo",
-      "Grupos": "5",
-      "N total": "5472",
-      "Levene p": "0.0000",
-      "F": "2591.793",
-      "p-valor": "0.000000",
-      "Sig.": "***",
-      "Conclusión": "SIGNIFICATIVA"
-    },
-    {
       "Prueba": "Precipitación vs Trimestre",
       "Variable": "precipitacion_mm",
       "Factor": "trimestre",
