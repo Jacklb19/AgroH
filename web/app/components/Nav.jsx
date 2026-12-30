@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "./icons";
@@ -16,13 +16,21 @@ const LINKS = [
 export default function Nav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const boton = useRef(null);
 
   useEffect(() => { setOpen(false); }, [pathname]);
+
+  /* Escape cierra el menú del teléfono y devuelve el foco al botón que lo abrió. */
+  const onKeyDown = (e) => {
+    if (e.key !== "Escape" || !open) return;
+    setOpen(false);
+    boton.current.focus();
+  };
 
   const isActive = (href) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (
-    <header className="nav">
+    <header className="nav" onKeyDown={onKeyDown}>
       <div className="container nav-inner">
         <Link href="/" className="brand" aria-label="Alpa, inicio">
           <span className="brand-mark"><Icon.sprout size={20} /></span>
@@ -50,6 +58,8 @@ export default function Nav() {
         </Link>
 
         <button
+          ref={boton}
+          type="button"
           className={`nav-hamburger ${open ? "open" : ""}`}
           onClick={() => setOpen(!open)}
           aria-label={open ? "Cerrar menú" : "Abrir menú"}

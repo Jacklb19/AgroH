@@ -195,6 +195,17 @@ test("«Qué revisar primero» ordena, filtra, abre el pronóstico y dice cuánd
   await p.cerrar();
 });
 
+test("Escape cierra el menú del teléfono y devuelve el foco", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/", { ancho: 375, alto: 812 });
+  await pulsar(p, ".nav-hamburger");
+  const abierto = () => p.evaluar(() => document.querySelector(".nav-hamburger").ariaExpanded);
+  assert.equal(await abierto(), "true");
+  await p.tecla("Tab");
+  await p.tecla("Escape");
+  assert.deepEqual([await abierto(), await p.evaluar(() => document.activeElement.classList.contains("nav-hamburger"))], ["false", true]);
+  await p.cerrar();
+});
+
 test("un tablero anterior no se carga hasta leer el aviso y pedirlo", { skip: omitir }, async () => {
   const p = await abrir("datos", "/datos");
   await pulsar(p, "[role=tab]", "Panorama");
