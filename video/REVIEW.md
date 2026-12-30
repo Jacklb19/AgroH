@@ -47,4 +47,9 @@ al ritmo de la voz y una línea de la cuadrícula que pasa detrás de un «5,1»
 
 - Cómo suena al oído y si gustan la voz y la música.
 - El reproductor dentro de la página publicada y en un celular real.
-- Si el asistente responde en la página pública: necesita su clave en Vercel. Conviene probarlo antes de publicar.
+
+## Antes de publicar
+
+El asistente público no responde: el 30 de diciembre de 2026 contestó «no está configurado en este servidor» (503) a la
+pregunta del video. Falta su clave en Vercel (`docs/alpa/vercel.md`). El video dice para qué está hecho y no muestra una
+respuesta, así que no afirma nada falso, pero quien lo vea querrá probarlo.
