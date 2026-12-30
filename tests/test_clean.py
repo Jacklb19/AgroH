@@ -107,6 +107,14 @@ def test_precios_por_mes():
         ["Limón", 2026, 11, 900, 1400, 1100], ["Yuca", 2026, 11, 800, 900, 850]]      # diciembre de 2024 se contradice: se omite
 
 
+def test_un_mercado_que_cambia_de_nombre_sigue_siendo_uno():
+    diarios = _precios(("Yuca criolla", "Cali, Santa Helena", "2022-02-08", 900, 1100, 1000),
+                       ("Yuca criolla", "Cali, Santa Elena", "2022-02-12", 1000, 1400, 1200))
+    precios = unir_precios(*normalizar_sipsa(diarios, diarios.iloc[:0], antes_de=date(2026, 12, 1)))
+    assert precios[["mercado", "precio_min", "precio_max", "precio_promedio"]].values.tolist() == [
+        ["Cali, Santa Elena", 900, 1400, 1100]]
+
+
 def test_abastecimiento_suma_lo_del_mes():
     df = pd.DataFrame({"producto": ["Papa parda", "Papa parda", "Queso"], "mercado": "Bogotá", "anio": 2026, "mes": 11, "toneladas": [3.0, 4.0, 9.0]})
     assert resumir_abastecimiento(df)[["cultivo", "toneladas"]].values.tolist() == [["Papa", 7.0]]

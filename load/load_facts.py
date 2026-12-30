@@ -113,6 +113,15 @@ def retirar_productos_de_dim_cultivo(engine):
         logger.info("dim_cultivo: se retiraron %s productos del SIPSA que no son cultivos de la EVA", n)
 
 
+def retirar_mercados_sin_datos(engine):
+    """Los nombres que el DANE dejó de usar quedan sin precios ni toneladas, y saldrían vacíos en un filtro."""
+    with engine.begin() as conn:
+        conn.execute(text("""
+            DELETE FROM dim_central_abastos c
+            WHERE NOT EXISTS (SELECT 1 FROM fact_precios_mayoristas f WHERE f.id_central = c.id_central)
+              AND NOT EXISTS (SELECT 1 FROM fact_abastecimiento f WHERE f.id_central = c.id_central)"""))
+
+
 def load_fact_aptitud_suelo(engine, aptitud: pd.DataFrame, minimo: float = MINIMO):
     """`aptitud`: resultado de extract_aptitud."""
     df = _con_cultivo(engine, aptitud)
