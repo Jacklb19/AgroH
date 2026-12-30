@@ -111,6 +111,7 @@
         {
           "nombre": "Datos sintéticos de prueba",
           "fecha_disponible": "2026-08-28",
+          "fecha_es_consulta": false,
           "referencia": "load/semilla_prueba.sql"
         }
       ]

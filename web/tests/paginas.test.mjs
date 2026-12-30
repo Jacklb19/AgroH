@@ -291,6 +291,22 @@ test("«Qué revisar primero» ordena, filtra, abre el pronóstico y dice cuánd
   await q.cerrar();
 });
 
+test("una fuente sin versión dice cuándo se consultó, no desde cuándo está disponible", { skip: omitir }, async () => {
+  /* La semilla no trae ninguna fuente así: se simula sobre la respuesta real. */
+  const real = await fetch(`${web.datos.url}/api/prediccion`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id_municipio: "73268", id_cultivo: 1, anio: 2026 }),
+  }).then((r) => r.json());
+  const fuente = { nombre: "Con versión", fecha_disponible: "2026-08-28", referencia: "https://ejemplo.test/a", fecha_es_consulta: false };
+  const { fecha_es_consulta: _, ...sinCampo } = { ...fuente, nombre: "Sin el campo" };
+  real.evidencia.fuentes = [fuente, { ...fuente, nombre: "Sin versión", fecha_disponible: "2026-12-30", fecha_es_consulta: true }, sinCampo];
+  const p = await abrir("datos", "/prediccion", { respuestas: { "/api/prediccion": real } });
+  await pulsar(p, "form button[type=submit]");
+  assert.deepEqual(await p.evaluar(() => [...document.querySelectorAll(".forecast-review-sources li")].map((li) => li.textContent)), [
+    "Con versión, disponible el 28 de agosto de 2026", "Sin versión, consultada el 30 de diciembre de 2026", "Sin el campo, disponible el 28 de agosto de 2026",
+  ]);
+  await p.cerrar();
+});
+
 test("Escape cierra el menú del teléfono y devuelve el foco", { skip: omitir }, async () => {
   const p = await abrir("datos", "/", { ancho: 375, alto: 812 });
   await pulsar(p, ".nav-hamburger");

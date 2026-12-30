@@ -42,7 +42,7 @@ Nunca se rellena un valor que falte. El detalle de un fallo queda en el registro
 | `version_modelo` | versión activa en `model_version` |
 | `fecha_corte` | `YYYY-MM-DD`: hasta cuándo había información al hacer el pronóstico. No es el año pronosticado |
 | `unidad` | siempre `t/ha` |
-| `fuentes[]` | `nombre`, `fecha_disponible` (`YYYY-MM-DD`) y `referencia` |
+| `fuentes[]` | `nombre`, `fecha_disponible` (`YYYY-MM-DD`), `fecha_es_consulta` y `referencia`. `fecha_es_consulta` es `true` si la fuente no declara versión: la fecha es la del día en que se consultó y la interfaz dice «consultada el…» en lugar de «disponible el…» |
 
 Lo que la versión no registró llega como `null` o lista vacía.
 

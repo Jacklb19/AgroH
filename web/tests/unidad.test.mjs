@@ -117,6 +117,11 @@ test("prioridad: si falta un insumo dice cuál y no da referencia", () => {
   }
 });
 
+test("la fecha de una fuente solo es de consulta si la fuente lo declara", () => {
+  const con = (extra) => evidenciaDe({ ...VERSION, fuentes: [{ ...VERSION.fuentes[0], ...extra }] }).fuentes[0].fecha_es_consulta;
+  assert.deepEqual([con({}), con({ fecha_es_consulta: false }), con({ fecha_es_consulta: null }), con({ fecha_es_consulta: true })], [false, false, false, true]);
+});
+
 test("la lluvia de una región alerta solo si la diferencia es concluyente", () => {
   const regiones = [
     { region: "Caribe", el_nino_pct: -18.8, la_nina_pct: 22.9, valor_p: 0.013 }, { region: "Amazonía", el_nino_pct: -3.1, la_nina_pct: 1.8, valor_p: 0.155 },

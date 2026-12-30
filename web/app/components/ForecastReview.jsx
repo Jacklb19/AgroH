@@ -57,7 +57,7 @@ function Evidence({ evidence, priority }) {
             {/^https?:\/\//.test(source.referencia)
               ? <a href={source.referencia} target="_blank" rel="noopener noreferrer">{source.nombre}</a>
               : <><strong>{source.nombre}</strong> ({source.referencia})</>}
-            {", disponible el "}
+            {source.fecha_es_consulta ? ", consultada el " : ", disponible el "}
             <time dateTime={source.fecha_disponible}>{fechaDe(source.fecha_disponible)}</time>
           </li>
         ))}

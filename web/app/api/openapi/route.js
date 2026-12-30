@@ -246,7 +246,10 @@ const SPEC = {
     }, ["fromDB", "request_id"]),
     Cultivo: objeto({ id: entero, nombre: texto, ciclo: nulo(texto) }),
     Municipio: objeto({ id: DIVIPOLA, nombre: texto, departamento: texto }),
-    Fuente: objeto({ nombre: nulo(texto), fecha_disponible: nulo(FECHA), referencia: nulo(texto) }),
+    Fuente: objeto({
+      nombre: nulo(texto), fecha_disponible: nulo(FECHA), referencia: nulo(texto),
+      fecha_es_consulta: { type: "boolean", description: "true si la fuente no declara versión: la fecha es la del día en que se consultó" },
+    }),
     Modelo: objeto({
       fromDB: DE_BD,
       version: objeto({ id: entero, fecha: { ...texto, format: "date-time" }, fecha_corte: nulo(FECHA), fuentes: lista(ref("Fuente")) }),

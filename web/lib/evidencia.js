@@ -13,7 +13,8 @@ function esFecha(v) {
 const formato = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const enLista = new Intl.ListFormat("es", { type: "conjunction" });
 
-/* version: { id, fecha_corte, fuentes } tal como sale de model_version. Lo que falte queda en null o vacío. */
+/* version: { id, fecha_corte, fuentes } tal como sale de model_version. Lo que falte queda en null o vacío.
+   fecha_es_consulta: la fuente no declara versión y su fecha es la de descarga. */
 export function evidenciaDe(version) {
   const fuentes = Array.isArray(version?.fuentes) ? version.fuentes : [];
   return {
@@ -21,7 +22,8 @@ export function evidenciaDe(version) {
     fecha_corte:    esFecha(version?.fecha_corte) ? version.fecha_corte : null,
     unidad:         UNIDAD,
     fuentes: fuentes.map((f) => ({
-      nombre: f?.nombre ?? null, fecha_disponible: f?.fecha_disponible ?? null, referencia: f?.referencia ?? null,
+      nombre: f?.nombre ?? null, fecha_disponible: f?.fecha_disponible ?? null,
+      fecha_es_consulta: f?.fecha_es_consulta === true, referencia: f?.referencia ?? null,
     })),
   };
 }
