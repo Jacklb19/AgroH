@@ -22,7 +22,7 @@ import argparse
 import io
 import sys
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 # Forzar UTF-8 en stdout para Windows
@@ -32,7 +32,6 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
 import numpy as np
 import pandas as pd
 import scipy.stats as stats
@@ -250,7 +249,6 @@ def _boxplot(grupos_data: dict[str, np.ndarray], title: str,
 
     # Título principal + resultado ANOVA
     sig = _sig_label(p_valor)
-    sig_color = {"***": "#155436", "**": "#1a7a4a", "*": "#d97706", "ns": "#888"}.get(sig, "#333")
     ax.set_title(title, fontsize=13, fontweight="700", pad=14, loc="left")
 
     resultado_txt = (
@@ -516,7 +514,7 @@ def prueba4_precipitacion_nasa_municipios(verbose: bool = False):
 
     n_por_grupo = {k: len(v) for k, v in grupos_data.items()}
     print(f"  Registros por grupo: {n_por_grupo}")
-    print(f"  Fuente: NASA POWER reanalysis MERRA-2 (precipitación diaria mm)")
+    print("  Fuente: NASA POWER reanalysis MERRA-2 (precipitación diaria mm)")
 
     lev_p, f, p = _run_anova(grupos_data)
     sig = p < 0.05

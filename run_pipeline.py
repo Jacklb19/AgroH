@@ -4,16 +4,13 @@ Uso: python run_pipeline.py --mode all --once
 """
 import argparse
 import logging
-import sys
 import pandas as pd
 import numpy as np
-from datetime import datetime
 from config.settings import LOGS_DIR
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
-from rich.progress import Progress, SpinnerColumn, TextColumn
-from rich import print as rprint
+from rich.progress import Progress, TextColumn
 
 # Configuración de consola profesional
 console = Console(safe_box=True, legacy_windows=False)

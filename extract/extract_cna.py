@@ -1,6 +1,5 @@
 import logging
 import pandas as pd
-import requests
 import urllib3
 urllib3.disable_warnings()
 
@@ -17,7 +16,6 @@ def extract_cna() -> pd.DataFrame:
     
     # URLs fijas de los anexos municipales del CNA 2014 alojados en el DANE
     url_uso_suelo = "https://www.dane.gov.co/files/CensoAgropecuario/entrega-definitiva/Boletin-1-Uso-del-suelo/1-Anexos-municipales.xls"
-    url_tenencia = "https://www.dane.gov.co/files/CensoAgropecuario/entrega-definitiva/Boletin-5-Etnicos/5-Anexos-municipales.xls" # Ejemplo
     
     try:
         # Descargamos Uso del Suelo (Cuadro 1)

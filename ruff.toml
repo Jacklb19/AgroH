@@ -1,0 +1,8 @@
+line-length = 140
+target-version = "py311"
+
+[lint]
+# Errores reales: nombres sin definir, importaciones y variables sin uso, comparaciones y valores por defecto peligrosos.
+select = ["E4", "E7", "E9", "F", "B006", "B011", "B018", "PLE"]
+# Estilo ya extendido en el ETL; no son errores. E402: algunos guiones preparan sys.path o el registro antes de importar.
+ignore = ["E402", "E701", "E702", "E731", "E741"]

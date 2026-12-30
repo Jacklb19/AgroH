@@ -2,7 +2,6 @@ import pandas as pd
 import requests
 import logging
 import io
-from pathlib import Path
 from config.settings import DATA_RAW, YEAR_END
 
 logger = logging.getLogger(__name__)
