@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useMemo } from "react";
 import ConfidenceBar from "./charts/ConfidenceBar";
+import ForecastReview from "./ForecastReview";
 import SerieChart from "./charts/SerieChart";
 import GemeloDigital from "./GemeloDigital";
 import TourOverlay from "./TourOverlay";
@@ -54,7 +55,7 @@ function ResultPanel({ r, temporada }) {
           <div className="result-lbl">Rendimiento esperado en {r.anio}</div>
         </div>
         <div className="ci-block">
-          <div className="ci-title">Rango probable (9 de cada 10 casos)</div>
+          <div className="ci-title">Rango estimado</div>
           <ConfidenceBar low={r.low} mid={r.yhat} high={r.high} vmin={Math.max(0, r.low * 0.8)} vmax={r.high * 1.08} />
         </div>
       </div>
@@ -67,9 +68,10 @@ function ResultPanel({ r, temporada }) {
               <>, así que se espera un cambio de <strong className={cambio >= 0 ? "pos" : "neg"}>{signed(cambio, 0)} %</strong>.</>}
           </>
         )}
-        {" "}En casos parecidos, el resultado real quedó entre <strong>{fmtNum(r.low)}</strong> y <strong>{fmtNum(r.high)}</strong> t/ha
-        nueve de cada diez veces.
+        {" "}El rango estimado va de <strong>{fmtNum(r.low)}</strong> a <strong>{fmtNum(r.high)}</strong> t/ha.
       </p>
+
+      <ForecastReview evidence={r.evidencia} priority={r.prioridad_revision} />
 
       <div className="metrics-3">
         <div className={`metric-mini risk-${v ? VARIAB_RIESGO[r.variabilidad.nivel] : ""}`}>
