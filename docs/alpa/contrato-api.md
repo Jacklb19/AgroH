@@ -62,7 +62,7 @@ La prioridad ordena qué revisar primero. No es una alerta agronómica ni una re
 
 ## Otras rutas
 
-**`GET /api/catalogo`** → `[{ id, titulo, entidad, uri, estrategico, filas, periodo, fecha_disponible }]`. Primero van las fuentes que el ETL registró en `fuente_dato`, donde `filas` son las descargadas de la fuente. Las que aún no estén allí salen de una lista fija, con las filas de su tabla y `periodo` y `fecha_disponible` en `null`. Los datos marcados como sintéticos no cuentan: una tabla que solo tenga de esos aparece con `filas: 0`. Con PostgreSQL caído responde 200 con la lista fija y `filas: null`, que significa «no se sabe», no cero.
+**`GET /api/catalogo`** → `[{ id, titulo, entidad, uri, filas, periodo, fecha_disponible }]`. Primero van las fuentes que el ETL registró en `fuente_dato`, donde `filas` son las descargadas de la fuente. Las que aún no estén allí salen de una lista fija, con las filas de su tabla y `periodo` y `fecha_disponible` en `null`. Los datos marcados como sintéticos no cuentan: una tabla que solo tenga de esos aparece con `filas: 0`. Con PostgreSQL caído responde 200 con la lista fija y `filas: null`, que significa «no se sabe», no cero.
 
 **`POST /api/chat`** con `{ messages }` → `{ reply }`, y `fuera_de_tema: true` si la pregunta no es del tema. El servidor **no guarda la conversación**: el navegador envía los mensajes anteriores en cada pregunta. Cada pregunta tiene 50 segundos en total (`CHAT_PLAZO_MS`); si el modelo de lenguaje no responde en ese tiempo, la respuesta es 502.
 

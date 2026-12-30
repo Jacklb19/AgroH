@@ -209,7 +209,7 @@ test("los precios mayoristas se buscan por producto o cultivo y empiezan con una
 });
 
 test("sin conexión, el catálogo dice que no se sabe cuántas filas hay", { skip: omitir }, async () => {
-  const fuente = { id: "eva", titulo: "EVA", entidad: "UPRA", uri: "load/schema.sql", estrategico: true, filas: null, periodo: null, fecha_disponible: null };
+  const fuente = { id: "eva", titulo: "EVA", entidad: "UPRA", uri: "load/schema.sql", filas: null, periodo: null, fecha_disponible: null };
   const p = await abrir("caida", "/metodologia", { respuestas: { "/api/catalogo": [fuente] } });
   assert.match(await texto(p, "#fuentes tbody"), /Sin conexión con la base[\s\S]*Sin enlace público/);
   await p.cerrar();

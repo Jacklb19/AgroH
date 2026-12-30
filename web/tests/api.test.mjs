@@ -152,7 +152,7 @@ test("el catálogo usa lo que registró el ETL y no cuenta filas sintéticas", a
   const fuente = Object.fromEntries(cuerpo.map((f) => [f.id, f]));
   assert.deepEqual(fuente["uejq-wxrr"], {
     id: "uejq-wxrr", titulo: "Datos sintéticos de prueba", entidad: "Equipo del proyecto", uri: "load/semilla_prueba.sql",
-    estrategico: true, filas: 77, periodo: "2019-2025", fecha_disponible: "2026-08-28",
+    filas: 77, periodo: "2019-2025", fecha_disponible: "2026-08-28",
   });
   assert.equal(fuente.relleno, undefined);
   assert.equal(fuente["s54a-sgyg"].filas, 0);    // su tabla solo tiene datos de una fuente sintética

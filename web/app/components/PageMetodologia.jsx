@@ -219,8 +219,7 @@ export default function PageMetodologia() {
       <section id="fuentes" className="section section-gray">
         <div className="container">
           <SectionHead eyebrow="Fuentes de datos" title="Datos abiertos que usa la plataforma">
-            {cargadas > 0 && `${cargadas} de ${fuentes.length} fuentes tienen datos cargados en la base de datos. `}
-            Las marcadas como estratégicas forman parte de la Hoja de Ruta Sectorial Agropecuaria.
+            {cargadas > 0 && `${cargadas} de ${fuentes.length} fuentes tienen datos cargados en la base de datos.`}
           </SectionHead>
           {!catalogo.datos && <Estado consulta={catalogo} cargando="Cargando fuentes…" fallo="No pudimos cargar la lista de fuentes." />}
           {catalogo.datos && (
@@ -231,10 +230,7 @@ export default function PageMetodologia() {
                   <tbody>
                     {fuentes.map((f) => (
                       <tr key={f.id}>
-                        <th scope="row">
-                          {f.titulo}
-                          {f.estrategico && <span className="tag-strategic">Estratégico</span>}
-                        </th>
+                        <th scope="row">{f.titulo}</th>
                         <td>{f.entidad}</td>
                         <td><Carga fuente={f} /></td>
                         <td>

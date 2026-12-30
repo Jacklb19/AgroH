@@ -6,20 +6,18 @@ import { log } from "@/lib/log";
 
 /* Fuentes que usa la plataforma y su tabla, para las que el ETL aún no describe en fuente_dato. */
 const RESPALDO = [
-  { id: "uejq-wxrr", titulo: "Evaluaciones Agropecuarias Municipales (EVA)", entidad: "MinAgricultura · UPRA", uri: "https://www.datos.gov.co/d/uejq-wxrr", tabla: "fact_produccion_agricola", estrategico: true },
-  { id: "gwbi-fnzs", titulo: "Índice de precios de insumos agrícolas (IPIA)", entidad: "UPRA", uri: "https://www.datos.gov.co/d/gwbi-fnzs", tabla: "fact_precios_insumos", estrategico: true },
-  { id: "s54a-sgyg", titulo: "Precipitación de estaciones", entidad: "IDEAM", uri: "https://www.datos.gov.co/d/s54a-sgyg", tabla: "fact_clima_mensual", estrategico: true },
-  { id: "hp9r-jxuu", titulo: "Catálogo nacional de estaciones", entidad: "IDEAM", uri: "https://www.datos.gov.co/d/hp9r-jxuu", tabla: "dim_estacion_ideam", estrategico: true },
-  { id: "SIPRA", titulo: "Aptitud del suelo agrícola", entidad: "UPRA", uri: "https://www.datos.gov.co/browse?q=zonificacion%20de%20aptitud%20UPRA", tabla: "fact_aptitud_suelo", estrategico: true },
-  { id: "SIPSA", titulo: "Precios mayoristas (SIPSA)", entidad: "DANE", uri: "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa", tabla: "fact_precios_mayoristas", estrategico: true },
-  { id: "CHIRPS", titulo: "Precipitación CHIRPS v3.0", entidad: "Climate Hazards Center, UC Santa Bárbara", uri: "https://www.chc.ucsb.edu/data/chirps3", tabla: "fact_clima_municipio", estrategico: true },
-  { id: "SIPSA-A", titulo: "Abastecimiento de alimentos (SIPSA)", entidad: "DANE", uri: "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa", tabla: "fact_abastecimiento", estrategico: false },
-  { id: "CNA-2014", titulo: "Censo Nacional Agropecuario 2014", entidad: "DANE", uri: "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/censo-nacional-agropecuario-2014", tabla: "fact_censo_agropecuario", estrategico: false },
-  { id: "ONI", titulo: "Índice ONI (El Niño / La Niña)", entidad: "NOAA", uri: "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt", tabla: "fact_alerta_enso", estrategico: false },
-  { id: "gdxc-w37w", titulo: "DIVIPOLA: códigos de municipios", entidad: "DANE", uri: "https://www.datos.gov.co/d/gdxc-w37w", tabla: "dim_municipio", estrategico: false },
+  { id: "uejq-wxrr", titulo: "Evaluaciones Agropecuarias Municipales (EVA)", entidad: "MinAgricultura · UPRA", uri: "https://www.datos.gov.co/d/uejq-wxrr", tabla: "fact_produccion_agricola" },
+  { id: "gwbi-fnzs", titulo: "Índice de precios de insumos agrícolas (IPIA)", entidad: "UPRA", uri: "https://www.datos.gov.co/d/gwbi-fnzs", tabla: "fact_precios_insumos" },
+  { id: "s54a-sgyg", titulo: "Precipitación de estaciones", entidad: "IDEAM", uri: "https://www.datos.gov.co/d/s54a-sgyg", tabla: "fact_clima_mensual" },
+  { id: "hp9r-jxuu", titulo: "Catálogo nacional de estaciones", entidad: "IDEAM", uri: "https://www.datos.gov.co/d/hp9r-jxuu", tabla: "dim_estacion_ideam" },
+  { id: "SIPRA", titulo: "Aptitud del suelo agrícola", entidad: "UPRA", uri: "https://www.datos.gov.co/browse?q=zonificacion%20de%20aptitud%20UPRA", tabla: "fact_aptitud_suelo" },
+  { id: "SIPSA", titulo: "Precios mayoristas (SIPSA)", entidad: "DANE", uri: "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa", tabla: "fact_precios_mayoristas" },
+  { id: "CHIRPS", titulo: "Precipitación CHIRPS v3.0", entidad: "Climate Hazards Center, UC Santa Bárbara", uri: "https://www.chc.ucsb.edu/data/chirps3", tabla: "fact_clima_municipio" },
+  { id: "SIPSA-A", titulo: "Abastecimiento de alimentos (SIPSA)", entidad: "DANE", uri: "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa", tabla: "fact_abastecimiento" },
+  { id: "CNA-2014", titulo: "Censo Nacional Agropecuario 2014", entidad: "DANE", uri: "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/censo-nacional-agropecuario-2014", tabla: "fact_censo_agropecuario" },
+  { id: "ONI", titulo: "Índice ONI (El Niño / La Niña)", entidad: "NOAA", uri: "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt", tabla: "fact_alerta_enso" },
+  { id: "gdxc-w37w", titulo: "DIVIPOLA: códigos de municipios", entidad: "DANE", uri: "https://www.datos.gov.co/d/gdxc-w37w", tabla: "dim_municipio" },
 ];
-
-const ESTRATEGICAS = new Set(RESPALDO.filter((f) => f.estrategico).map((f) => f.id));
 
 /* Estas tablas marcan cada fila sintética; las demás solo se conocen por su fuente. */
 const CON_MARCA = ["fact_precios_insumos", "fact_alerta_enso"];
@@ -38,7 +36,7 @@ export const GET = ruta("catalogo", async () => {
     const inventadas = new Set(cargadas.filter((f) => f.es_sintetico).map((f) => f.tabla));
     return [
       ...oficiales.map((f) => ({
-        id: f.id_fuente, titulo: f.nombre, entidad: f.entidad, uri: f.referencia, estrategico: ESTRATEGICAS.has(f.id_fuente),
+        id: f.id_fuente, titulo: f.nombre, entidad: f.entidad, uri: f.referencia,
         filas: f.filas_origen, periodo: f.periodo, fecha_disponible: f.fecha_disponible,
       })),
       ...RESPALDO.filter((f) => !descritas.has(f.id) && !descritas.has(f.tabla))

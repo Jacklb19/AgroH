@@ -157,9 +157,9 @@ const SPEC = {
       })),
       ...errores(),
     } } },
-    "/catalogo": { get: { tags: ["Datos"], summary: "Fuentes abiertas, sus filas y la fecha desde la que estaban disponibles", responses: {
+    "/catalogo": { get: { tags: ["Datos"], summary: "Fuentes abiertas, sus filas y la fecha en que estaban disponibles", responses: {
       "200": con("Fuentes registradas por el ETL y, para el resto, una lista fija. También responde con PostgreSQL caído, con filas en null", lista(objeto({
-        id: texto, titulo: texto, entidad: texto, uri: texto, estrategico: booleano,
+        id: texto, titulo: texto, entidad: texto, uri: texto,
         filas: { ...nulo(entero), description: "Sin contar datos sintéticos; null si no se sabe" },
         periodo: nulo(texto), fecha_disponible: nulo(FECHA),
       }))),
