@@ -12,13 +12,13 @@ const IDEAS = [
     "¿Qué rendimiento se espera para maíz en El Espinal?",
     "Compara Espinal y Saldaña en maíz",
   ] },
-  { tema: "El Niño y clima", icon: Icon.cloudRain, preguntas: [
+  { tema: "El Niño y La Niña", icon: Icon.sun, preguntas: [
     "¿Hay fenómeno de El Niño en este momento?",
-    "¿Ha habido sequía en Ibagué en los últimos meses?",
-  ] },
-  { tema: "Escenarios", icon: Icon.sliders, preguntas: [
     "¿Qué pasa con la papa en Pasto si hay El Niño?",
-    "¿Y con el maíz en Saldaña si hay La Niña?",
+  ] },
+  { tema: "Clima y precios", icon: Icon.cloudRain, preguntas: [
+    "¿Ha habido sequía en Ibagué en los últimos meses?",
+    "¿A cómo está la papa?",
   ] },
   { tema: "Cultivos y modelo", icon: Icon.sprout, preguntas: [
     "¿Qué cultivos son los principales en Manizales?",
@@ -34,6 +34,7 @@ const CAPACIDADES = [
   "Mostrar los cultivos principales de un municipio, con su pronóstico y la aptitud del suelo",
   "Consultar la fase de El Niño / La Niña",
   "Consultar el clima de hoy y el de los últimos seis meses, y decir si hubo sequía",
+  "Consultar precios de mercados mayoristas, que no son los que se pagan en la finca",
 ];
 
 /* Formato mínimo para las respuestas: **negrita**, listas con "-", "•" o "1." */
