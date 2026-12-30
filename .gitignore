@@ -187,6 +187,7 @@ scratch/
 web/.next/
 web/node_modules/
 web/out/
+web/copia/
 
 # Secrets
 .env
