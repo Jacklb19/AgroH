@@ -6,6 +6,7 @@ Una persona o un agente que no hizo el video debe poder repetir esto. Fecha: 30 
 
 1. Un agente independiente comparó el video con la página, la API pública y los documentos, y dejó una lista de hallazgos.
 2. Se corrigió, se volvió a renderizar todo y se repitieron las medidas.
+3. Con la página nueva ya publicada (`1110eb3`, modelo versión 3) se actualizó el video y se comparó cada cifra con ella.
 
 **El sonido se midió, no se escuchó.** Falta que una persona lo oiga completo.
 
@@ -33,7 +34,7 @@ principal de Alpa es el de un año normal, y los tres escenarios de ese caso dan
 
 | Qué | Resultado |
 |---|---|
-| Archivo | H.264 High, 1920 × 1080, 30 cuadros por segundo, 179,87 s, 38,6 MB, empieza a verse sin descargarse entero |
+| Archivo | H.264 High, 1920 × 1080, 30 cuadros por segundo, 179,87 s, 38,8 MB, empieza a verse sin descargarse entero |
 | Imagen | 5.396 cuadros de 5.396; ninguno en negro; se miró una hoja con un cuadro cada 2,4 s |
 | Volumen | −15,0 LUFS; pico real −2,8 dBTP; la música va unos 14 dB por debajo de la voz |
 | Voz frente al guion | transcripción automática del tramo regrabado: sin frases omitidas; 198 de 202 palabras emparejadas |
@@ -43,6 +44,19 @@ principal de Alpa es el de un año normal, y los tres escenarios de ese caso dan
 Los avisos son letras que solo quedan pequeñas cuando la cámara se aleja (antes se leen grandes), notas cortas que cambian
 al ritmo de la voz y una línea de la cuadrícula que pasa detrás de un «5,1».
 
+### Cifras comparadas con la página publicada
+
+| Cifra | Video | Página o API |
+|---|---|---|
+| Pronósticos por revisar | 8 de 32.538 | igual; son 7 municipios, porque Curumaní sale en 2026 y en 2027 |
+| Maíz en El Espinal, 2026 | 5,09 (4,36 a 6,35); 2025: 5,13 | igual |
+| Error cuadrático, Alpa y repetir la última cifra | 3,21 y 3,61 | igual |
+| Error promedio, Alpa y repetir la última cifra | 0,76 y 0,74 | igual |
+| Casos dentro del rango; donde la cifra cambió | 96,8 %; 92,7 % | igual |
+| Casos de prueba; combinaciones de municipio y cultivo | 15.355; 16.269 | igual |
+| ONI de octubre de 2026 | +2,73 °C | igual |
+| Municipios con tres meses de poca lluvia | 675 de 1.122 | la página no la trae; coincide con `README.md` y con los datos de lluvia |
+
 ## Qué no se pudo comprobar
 
 - Cómo suena al oído y si gustan la voz y la música.
@@ -51,5 +65,5 @@ al ritmo de la voz y una línea de la cuadrícula que pasa detrás de un «5,1»
 ## Antes de publicar
 
 El asistente público no responde: el 30 de diciembre de 2026 contestó «no está configurado en este servidor» (503) a la
-pregunta del video. Falta su clave en Vercel (`docs/alpa/vercel.md`). El video dice para qué está hecho y no muestra una
+pregunta del video, también después de publicar la versión nueva. Falta su clave en Vercel (`docs/alpa/vercel.md`). El video dice para qué está hecho y no muestra una
 respuesta, así que no afirma nada falso, pero quien lo vea querrá probarlo.

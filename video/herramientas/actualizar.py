@@ -1,4 +1,4 @@
-"""Pone el video al día cuando cambia la página publicada: captura, mapa, escenas y entrega. Tarda unos 6 minutos.
+"""Pone el video al día cuando cambia la página publicada: captura, mapa, escenas y entrega. Tarda unos 6 minutos, 10 si cambió la lista.
 
 Uso (desde video/): python herramientas/actualizar.py [https://alpa-colombia.vercel.app] [--sin-render]
 La voz no dice cuántos casos hay en la lista («son muy pocos»), así que no hay que volver a grabarla.

@@ -29,7 +29,7 @@ Se escribe como se dice: las cifras de la voz van redondeadas y la pantalla mues
 | 675 de 1.122 municipios con SPI-3 ≤ −1 en noviembre de 2026 | `docs/planteamiento_problema.md`; recalculado con `clean/clima_municipal.py` y CHIRPS v3: 675 |
 | Datos en portales distintos, con códigos y nombres distintos | `docs/planteamiento_problema.md` |
 | Regla de la lista: límite superior por debajo del último rendimiento | página «Qué revisar primero» |
-| Cuántos casos quedan arriba, de 32.538 (se lee de la captura) | página «Qué revisar primero» y API pública `/api/prioridades` |
+| 8 pronósticos de 32.538 quedan arriba (se lee de la captura); el mapa muestra 7 puntos porque Curumaní sale dos veces | página «Qué revisar primero» y API pública `/api/prioridades` |
 | La regla aún debe validarla un técnico | página «Qué revisar primero», `docs/conclusiones.md` |
 | El mismo lugar con tres nombres: «73268 · Espinal», estación «0021185090 · NATAIMA», «Espinal, Fedearroz» | EVA (UPRA), catálogo de estaciones del IDEAM, precios del DANE |
 | Pesa más la historia de cosechas que el clima habitual (1991-2020) y el suelo | tabla de variables de `docs/modelo_pronostico.md` |

@@ -18,7 +18,7 @@ El archivo `.vtt` queda para lectores de pantalla, buscadores y quien quiera agr
 ## Rehacerlo cuando cambie la página
 
 ```bash
-python herramientas/actualizar.py                    # desde video/; unos 6 minutos
+python herramientas/actualizar.py                    # desde video/; unos 6 minutos, 10 si cambió la lista
 ```
 
 Ese comando captura la página publicada, trae la lista de «Qué revisar primero», redibuja el mapa si la lista cambió,
