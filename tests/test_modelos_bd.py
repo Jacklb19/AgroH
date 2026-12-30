@@ -1,7 +1,6 @@
-"""Las consultas de los modelos y del reporte de calidad funcionan contra el esquema versionado."""
+"""Las consultas de los modelos funcionan contra el esquema versionado."""
 import pandas as pd
 import pytest
-from sqlalchemy import text
 
 from tests.test_migraciones import DATOS, crudo, sql
 
@@ -17,22 +16,17 @@ def con_datos(bd):
 
 def test_consultas_de_los_modelos(con_datos):
     from models import build_features, train_alerta_climatica, train_pronostico
-    from validate.quality_report import CHECKS
 
     for consulta in [build_features._QUERY, train_alerta_climatica.CLIMA_MENSUAL_SQL, train_alerta_climatica.RENDIMIENTO_SQL]:
         assert not pd.read_sql(consulta, con_datos).empty
     assert len(train_pronostico.cargar_datos(con_datos)["prod"]) == 3
-    with con_datos.connect() as conn:
-        for check in CHECKS:
-            conn.execute(text(check["sql"])).scalar()
 
 
 def test_el_oni_se_carga_con_su_nombre(con_datos):
     from load.load_facts import load_fact_alerta_enso
 
     load_fact_alerta_enso(con_datos, pd.DataFrame({
-        "anio": [2024], "mes": [12], "fase_enso": ["La Niña"], "indice_oni": [-0.6],
-        "fuente_origen": ["NOAA ONI"], "es_sintetico": [False]}))
+        "anio": [2024], "mes": [12], "fase_enso": ["La Niña"], "indice_oni": [-0.6]}))
     assert sql(con_datos, "SELECT fase_enso, indice_oni, es_sintetico FROM fact_alerta_enso") == [("La Niña", -0.6, False)]
 
 

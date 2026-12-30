@@ -21,6 +21,10 @@ class ErrorConfig(RuntimeError):
     """Falta una variable de entorno o su valor no es válido."""
 
 
+class ErrorCarga(RuntimeError):
+    """Los datos no se pueden cargar así. La tabla queda como estaba."""
+
+
 def _env(*nombres: str, defecto: str | None = None) -> str | None:
     """Primera variable con valor. Se aceptan los nombres del ETL (SUPABASE_DB_*) y los de la web (DB_*)."""
     return next((v for n in nombres if (v := os.getenv(n))), defecto)
@@ -81,10 +85,16 @@ def _valor(v):
     return v.item() if isinstance(v, np.generic) else v
 
 
+def _filas(df) -> list[tuple]:
+    """Filas listas para psycopg2. NaN, NaT y None se guardan como NULL."""
+    limpio = df.astype(object).where(df.notna(), None)
+    return [tuple(_valor(v) for v in fila) for fila in limpio.itertuples(index=False, name=None)]
+
+
 def upsert(engine, table: str, df, conflict_cols: list):
     """
     Inserta un DataFrame en `table`, por lotes y en una sola transacción.
-    Si la clave `conflict_cols` ya existe, actualiza las demás columnas. NaN, NaT y None se guardan como NULL.
+    Si la clave `conflict_cols` ya existe, actualiza las demás columnas.
     """
     if df.empty:
         logger.warning("DataFrame vacío para tabla %s, se omite", table)
@@ -104,8 +114,24 @@ def upsert(engine, table: str, df, conflict_cols: list):
         f"INSERT INTO {table} ({', '.join(cols)}) VALUES %s "
         f"ON CONFLICT ({', '.join(conflict_cols)}) {accion}"
     )
-    limpio = df.astype(object).where(df.notna(), None)
-    filas = [tuple(_valor(v) for v in fila) for fila in limpio.itertuples(index=False, name=None)]
+    filas = _filas(df)
     with engine.begin() as conn, conn.connection.driver_connection.cursor() as cur:
         execute_values(cur, sentencia, filas, page_size=FILAS_POR_LOTE)
     logger.info("%s: %d filas insertadas/actualizadas", table, len(filas))
+
+
+def reemplazar(engine, table: str, df, donde: str = "TRUE", valores: tuple = (), minimo: float = 0.8):
+    """
+    Cambia las filas de `table` que cumplen `donde` por las de `df`, en una sola transacción: quien consulta ve la
+    carga anterior o la nueva, nunca una mezcla.
+
+    Si `df` trae menos del `minimo` de las filas que había, lo más probable es una descarga incompleta: no cambia nada.
+    """
+    filas = _filas(df)
+    with engine.begin() as conn, conn.connection.driver_connection.cursor() as cur:
+        cur.execute(f"LOCK TABLE {table} IN SHARE ROW EXCLUSIVE MODE")
+        cur.execute(f"DELETE FROM {table} WHERE {donde}", valores)
+        if not filas or len(filas) < minimo * cur.rowcount:
+            raise ErrorCarga(f"{table}: la carga trae {len(filas)} filas y hay {cur.rowcount}; no se reemplaza nada.")
+        execute_values(cur, f"INSERT INTO {table} ({', '.join(df.columns)}) VALUES %s", filas, page_size=FILAS_POR_LOTE)
+    logger.info("%s: %d filas cargadas", table, len(filas))

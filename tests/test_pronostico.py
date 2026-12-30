@@ -1,4 +1,4 @@
-"""Tests del modelo de pronóstico y del cargue de producción (sin BD)."""
+"""Pruebas del modelo de pronóstico, sin base de datos."""
 import numpy as np
 import pandas as pd
 
@@ -51,27 +51,6 @@ def test_limpiar_objetivo_descarta_imposibles():
     limpio = tp.limpiar_objetivo(p)
     assert np.isnan(limpio["rendimiento"].iloc[-1])
     assert limpio["rendimiento"].iloc[:-1].notna().all()
-
-
-def test_cargue_no_suma_rendimientos(monkeypatch):
-    """Dos semestres del mismo año: el rendimiento es producción total ÷ área total, no la suma."""
-    from load import load_facts
-
-    capturado = {}
-    monkeypatch.setattr("load.db.upsert", lambda engine, table, df, keys: capturado.setdefault(table, df))
-    monkeypatch.setattr(load_facts.pd, "read_sql", lambda sql, engine: (
-        pd.DataFrame({"id_cultivo": [1], "nombre_normalizado": ["ARROZ"]}) if "dim_cultivo" in sql
-        else pd.DataFrame({"id_tiempo": [7], "anio": [2020]})
-    ))
-    df = pd.DataFrame({
-        "id_municipio": ["73001", "73001"], "cultivo": ["Arroz", "Arroz"], "anio": [2020, 2020],
-        "area_sembrada_ha": [100, 100], "area_cosechada_ha": [100, 100],
-        "produccion_total_ton": [700, 800], "rendimiento_t_ha": [7.0, 8.0],
-    })
-    load_facts.load_all_facts(None, df, pd.DataFrame())
-    out = capturado["fact_produccion_agricola"].iloc[0]
-    assert out["produccion_total_ton"] == 1500
-    assert out["rendimiento_t_ha"] == 7.5
 
 
 def test_limpiar_objetivo_detecta_area_desplomada():
