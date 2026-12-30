@@ -1,7 +1,7 @@
 "use client";
 import { fmtNum } from "@/lib/format";
 
-const fmt = (v) => fmtNum(v, v < 10 ? 1 : 0);
+const fmt = (v) => fmtNum(v);
 
 /* Barra del rango estimado: extremos (low/high) y valor central (mid). */
 export default function ConfidenceBar({ low, mid, high, vmin, vmax }) {

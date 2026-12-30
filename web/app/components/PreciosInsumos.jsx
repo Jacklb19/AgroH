@@ -23,7 +23,7 @@ function IndiceChart({ serie }) {
     .join(" ");
   const pico = serie.reduce((a, d, i) => ((d.fertilizantes ?? -1) > (serie[a].fertilizantes ?? -1) ? i : a), 0);
   const maximo = serie[pico].fertilizantes;
-  const anclaje = x(pico) < 130 ? "start" : x(pico) > w - 130 ? "end" : "middle";
+  const mitad = 105;     // medio ancho de la etiqueta del máximo: así nunca se sale de la gráfica
   const ticks = [];
   for (let v = minY; v <= maxY; v += 20) ticks.push(v);
   const meses = serie.map((d) => mesDe(d.anio, d.mes));
@@ -45,7 +45,7 @@ function IndiceChart({ serie }) {
         {maximo != null && (
           <>
             <circle cx={x(pico)} cy={y(maximo)} r="4.5" fill="#d97706" stroke="white" strokeWidth="1.5" />
-            <text x={x(pico)} y={y(maximo) - 10} fontSize="11" fontWeight="600" fill="#b45309" textAnchor={anclaje}>
+            <text x={Math.max(mitad, Math.min(x(pico), w - mitad))} y={y(maximo) - 10} fontSize="11" fontWeight="600" fill="#b45309" textAnchor="middle">
               Máximo: {fmtNum(maximo, 0)} ({meses[pico]})
             </text>
           </>
