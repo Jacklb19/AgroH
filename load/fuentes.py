@@ -27,7 +27,7 @@ class Fuente:
     licencia: str = ""        # vacía: la que declara datos.gov.co
 
 
-DANE = "Uso libre citando la fuente (DANE)"
+DANE = "Uso y transformación permitidos citando la fuente (términos del DANE)"
 FUENTES = {
     "gdxc-w37w": Fuente("División político-administrativa (DIVIPOLA)", "DANE", "dim_municipio", "municipio", "código y grados"),
     "GLO-90": Fuente("Modelo de elevación Copernicus de 90 m", "Agencia Espacial Europea, vía Open-Meteo", "dim_municipio",
@@ -52,7 +52,7 @@ FUENTES = {
     "SIPSA-A": Fuente("Abastecimiento de alimentos (SIPSA)", "DANE", "fact_abastecimiento", "mercado", "t",
                       "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa", DANE),
     "SIPRA": Fuente("Zonificación de aptitud del suelo", "UPRA", "fact_aptitud_suelo", "municipio", "% del municipio",
-                    "https://sipra.upra.gov.co", "CC BY-SA 4.0"),
+                    "https://www.datos.gov.co/browse?q=zonificacion%20de%20aptitud%20UPRA", "CC BY-SA 4.0"),
     "CNA-2014": Fuente("Censo Nacional Agropecuario 2014", "DANE", "fact_censo_agropecuario", "municipio", "ha",
                        "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/censo-nacional-agropecuario-2014", DANE),
 }

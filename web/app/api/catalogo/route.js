@@ -10,7 +10,7 @@ const RESPALDO = [
   { id: "gwbi-fnzs", titulo: "Índice de precios de insumos agrícolas (IPIA)", entidad: "UPRA", uri: "https://www.datos.gov.co/d/gwbi-fnzs", tabla: "fact_precios_insumos", estrategico: true },
   { id: "s54a-sgyg", titulo: "Precipitación de estaciones", entidad: "IDEAM", uri: "https://www.datos.gov.co/d/s54a-sgyg", tabla: "fact_clima_mensual", estrategico: true },
   { id: "hp9r-jxuu", titulo: "Catálogo nacional de estaciones", entidad: "IDEAM", uri: "https://www.datos.gov.co/d/hp9r-jxuu", tabla: "dim_estacion_ideam", estrategico: true },
-  { id: "SIPRA", titulo: "Aptitud del suelo agrícola", entidad: "UPRA", uri: "https://sipra.upra.gov.co", tabla: "fact_aptitud_suelo", estrategico: true },
+  { id: "SIPRA", titulo: "Aptitud del suelo agrícola", entidad: "UPRA", uri: "https://www.datos.gov.co/browse?q=zonificacion%20de%20aptitud%20UPRA", tabla: "fact_aptitud_suelo", estrategico: true },
   { id: "SIPSA", titulo: "Precios mayoristas (SIPSA)", entidad: "DANE", uri: "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa", tabla: "fact_precios_mayoristas", estrategico: true },
   { id: "CHIRPS", titulo: "Precipitación CHIRPS v3.0", entidad: "Climate Hazards Center, UC Santa Bárbara", uri: "https://www.chc.ucsb.edu/data/chirps3", tabla: "fact_clima_municipio", estrategico: true },
   { id: "SIPSA-A", titulo: "Abastecimiento de alimentos (SIPSA)", entidad: "DANE", uri: "https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa", tabla: "fact_abastecimiento", estrategico: false },
