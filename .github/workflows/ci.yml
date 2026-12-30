@@ -98,7 +98,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.lock
       - run: pip install -r requirements.lock
-      - run: shellcheck -x -S warning infra/ecs/desplegar.sh infra/pruebas/despliegue.sh
+      - run: shellcheck -x -S warning infra/ecs/*.sh infra/pruebas/despliegue.sh
       - name: Construir la imagen, publicarla con datos sintéticos, probarla y volver atrás
         run: bash infra/pruebas/despliegue.sh
       - name: Terraform (sin cuenta ni recursos)
