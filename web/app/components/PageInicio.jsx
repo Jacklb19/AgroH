@@ -95,7 +95,7 @@ export default function PageInicio() {
               Sabe qué esperar de tu cosecha <em>antes de sembrar</em>
             </h1>
             <p className="lede">
-              AgroIA cruza la historia de producción oficial, el suelo, el clima y el fenómeno de El Niño para pronosticar
+              Alpa cruza la historia de producción oficial, el suelo, el clima y el fenómeno de El Niño para pronosticar
               el rendimiento de cada cultivo en cada municipio del país, con un rango honesto de incertidumbre.
             </p>
             <div className="hero-actions">
@@ -139,7 +139,7 @@ export default function PageInicio() {
           </div>
           <p className="solution-line">
             <Icon.checkCircle size={18} />
-            <span><strong>AgroIA reúne esas fuentes en un solo lugar</strong> y las convierte en un pronóstico por municipio y cultivo, explicado en lenguaje simple.</span>
+            <span><strong>Alpa reúne esas fuentes en un solo lugar</strong> y las convierte en un pronóstico por municipio y cultivo, explicado en lenguaje simple.</span>
           </p>
         </div>
       </section>
@@ -147,7 +147,7 @@ export default function PageInicio() {
       {/* ── Qué puedes hacer ─────────────────────────────────── */}
       <section className="section section-gray">
         <div className="container">
-          <SectionHead eyebrow="Qué puedes hacer" title="Cuatro formas de usar AgroIA" />
+          <SectionHead eyebrow="Qué puedes hacer" title="Cuatro formas de usar Alpa" />
           <div className="grid-4">
             {USOS.map((u) => {
               const I = Icon[u.icon];

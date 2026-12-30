@@ -4,8 +4,8 @@ import Footer from "./components/Footer";
 
 export const metadata = {
   title: {
-    default: "AgroIA Colombia — Predicción agroclimática con datos abiertos",
-    template: "%s · AgroIA Colombia",
+    default: "Alpa — Predicción agroclimática con datos abiertos",
+    template: "%s · Alpa",
   },
   description:
     "Anticipa el rendimiento de un cultivo y su riesgo climático en cualquier municipio de Colombia, con datos abiertos del DANE, IDEAM, UPRA y NOAA.",

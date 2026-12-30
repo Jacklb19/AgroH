@@ -28,7 +28,7 @@ function CalidadModelo({ modelo }) {
   const m = modelo.metricas;
   const ref = m.referencias;
   const filas = [
-    { l: "Modelo AgroIA",               mae: ref.modelo_mismas_filas.mae, rmse: ref.modelo_mismas_filas.rmse, main: true },
+    { l: "Modelo Alpa",               mae: ref.modelo_mismas_filas.mae, rmse: ref.modelo_mismas_filas.rmse, main: true },
     { l: "Repetir el año anterior",     mae: ref.anio_anterior.mae,       rmse: ref.anio_anterior.rmse },
     { l: "Promedio histórico",          mae: ref.promedio_historico.mae,  rmse: ref.promedio_historico.rmse },
   ];
@@ -131,7 +131,7 @@ function ExplorarCultivo({ anio }) {
             </div>
           </div>
         )}
-        <Source>Encuesta de Evaluaciones Agropecuarias (EVA) · pronósticos AgroIA</Source>
+        <Source>Encuesta de Evaluaciones Agropecuarias (EVA) · pronósticos Alpa</Source>
       </div>
     </div>
   );
