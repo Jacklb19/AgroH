@@ -5,7 +5,7 @@ import { titulo } from "@/lib/modelo";
 /* Precios e insumos:
    - Índice de precios de insumos agrícolas (IPIA, UPRA). Los valores son un índice, no pesos.
    - Precios mayoristas SIPSA (COP/kg) del último mes disponible.
-   Las filas sintéticas nunca se publican. */
+   Las filas de insumos marcadas como sintéticas no se publican; la tabla de precios mayoristas no tiene esa marca. */
 
 const NOMBRES = {
   urea_46: "Urea 46 %", urea_sulfato: "Urea + sulfato", dap_18_46: "DAP 18-46", kcl_0_0_60: "Cloruro de potasio 0-0-60",

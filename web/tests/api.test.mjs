@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { consultar } from "../lib/db.js";
+import { ErrorBD } from "../lib/errores.js";
 import { RAIZ_WEB, arrancarWeb, ejecutarNode, intermediario, proveedorFalso } from "./apoyo.mjs";
 
 const EJEMPLOS = path.join(RAIZ_WEB, "..", "docs", "alpa", "ejemplos");
@@ -118,14 +119,43 @@ test("la respuesta sale de la base en el momento de pedirla", async () => {
 });
 
 test("no se publican los datos marcados como sintéticos", async () => {
-  const { cuerpo } = await pedir("/api/economia");
-  assert.deepEqual(cuerpo.insumos.map((i) => i.nombre).filter((n) => /relleno/i.test(n)), []);
+  /* La semilla trae filas de relleno: un insumo, la fase de noviembre y una fuente de clima. */
+  const [economia, activo, recomendacion, calidad] = await Promise.all([
+    pedir("/api/economia"), pedir("/api/modelo"), pedir("/api/recomendacion", PILOTO), pedir("/api/calidad"),
+  ]);
+  assert.deepEqual(economia.cuerpo.insumos.map((i) => i.nombre).filter((n) => /relleno/i.test(n)), []);
+  const { fase, nombre_mes, anio, oni } = activo.cuerpo.enso;
+  assert.deepEqual([fase, nombre_mes, anio, oni], ["El Niño", "Octubre", 2026, 0.8]);
+  assert.equal(recomendacion.cuerpo.enso, "El Niño");
+  assert.deepEqual(calidad.cuerpo.reportes.map((r) => r.fuente), ["uejq-wxrr"]);
+});
+
+test("el catálogo usa lo que registró el ETL y no cuenta filas sintéticas", async () => {
+  const { cuerpo } = await pedir("/api/catalogo");
+  const fuente = Object.fromEntries(cuerpo.map((f) => [f.id, f]));
+  assert.deepEqual(fuente["uejq-wxrr"], {
+    id: "uejq-wxrr", titulo: "Datos sintéticos de prueba", entidad: "Equipo del proyecto", uri: "load/semilla_prueba.sql",
+    estrategico: true, filas: 77, periodo: "2019-2025", fecha_disponible: "2026-08-28",
+  });
+  assert.equal(fuente.relleno, undefined);
+  assert.equal(fuente["s54a-sgyg"].filas, 0);    // su tabla solo tiene datos de una fuente sintética
+  assert.equal(fuente["gwbi-fnzs"].filas, 66);   // 88 filas menos las 22 de relleno
+  assert.equal(fuente.ONI.filas, 50);            // 55 filas menos las cinco de noviembre
+  assert.equal(new Set(cuerpo.map((f) => f.id)).size, cuerpo.length);
+});
+
+test("un error en la consulta no se anuncia como una caída de la base", async () => {
+  await assert.rejects(consultar("SELECT 1 / 0"), (e) => !(e instanceof ErrorBD) && e.code === "22012");
+  await assert.rejects(consultar("SELECT * FROM no_existe"), ErrorBD);
 });
 
 test("si PostgreSQL cae responde 503 y se recupera sin reiniciar la web", async () => {
   bd.cortar();
   try {
     await cumpleEjemplo("prediccion-falla-bd.json");
+    const catalogo = await pedir("/api/catalogo");
+    assert.deepEqual([catalogo.estado, catalogo.cabeceras.get("cache-control")], [200, "no-store"]);
+    assert.ok(catalogo.cuerpo.length > 0 && catalogo.cuerpo.every((f) => f.titulo && f.uri && f.filas === null));
     const { codigo, salida } = await humo("--bd-caida");
     assert.equal(codigo, 0, salida);
   } finally {

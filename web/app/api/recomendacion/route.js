@@ -37,7 +37,7 @@ const SQL = `
     (SELECT clase_aptitud FROM fact_aptitud_suelo WHERE id_municipio = $1 AND id_cultivo = $2 LIMIT 1) AS aptitud,
     (SELECT json_build_object('fase', e.fase_enso, 'anio', t.anio, 'mes', LOWER(t.nombre_mes))
      FROM fact_alerta_enso e JOIN dim_tiempo t ON t.id_tiempo = e.id_tiempo
-     ORDER BY t.fecha DESC LIMIT 1) AS enso`;
+     WHERE NOT e.es_sintetico ORDER BY t.fecha DESC LIMIT 1) AS enso`;
 
 function calendario(cultivo, semestre) {
   const nombre = cultivo.nombre.toLowerCase();
@@ -47,7 +47,8 @@ function calendario(cultivo, semestre) {
       detalle: `${cultivo.nombre} es un cultivo permanente: no se siembra cada semestre. Las decisiones clave son renovación, fertilización y cosecha.`,
     };
   }
-  const meses = CALENDARIO[Object.keys(CALENDARIO).find((c) => cultivo.nombre.startsWith(c))]?.[semestre];
+  /* "Papa criolla" usa el calendario de la papa; "Papaya" no. */
+  const meses = CALENDARIO[cultivo.nombre.split(/[^\p{L}]/u)[0]]?.[semestre];
   return {
     titulo: "Ventana típica de siembra",
     detalle: meses

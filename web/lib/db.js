@@ -49,6 +49,11 @@ const CORTE = /^(08|57P0)|^(ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOU
 const MENSAJE_CORTE = /timeout exceeded when trying to connect|Connection terminated/i;
 const esCorte = (err) => CORTE.test(err?.code || "") || MENSAJE_CORTE.test(err?.message || "");
 
+/* PostgreSQL contestó con un error que no es de disponibilidad (sin conexión, sin acceso, sin recursos, consulta cancelada
+   o base sin migrar): el fallo está en la consulta y no se debe anunciar como una caída de la base. */
+const DISPONIBILIDAD = /^(08|28|53|57|3D000|42P01)/;
+const esDeConsulta = (err) => Boolean(err?.severity) && !DISPONIBILIDAD.test(err.code);
+
 /* Ejecuta una consulta y devuelve sus filas. Ante un corte de conexión se reintenta una vez, porque el
    servidor cierra conexiones inactivas. Las escrituras pasan { reintentar: false } para no repetirse. */
 export async function consultar(sql, valores = [], { reintentar = true } = {}) {
@@ -57,6 +62,7 @@ export async function consultar(sql, valores = [], { reintentar = true } = {}) {
     globalThis._alpaPool ??= crearPool();
     return (await globalThis._alpaPool.query(sql, valores)).rows;
   } catch (err) {
+    if (esDeConsulta(err)) throw err;
     if (!reintentar || !esCorte(err)) throw new ErrorBD(err);
     await new Promise((listo) => setTimeout(listo, 300));
     return consultar(sql, valores, { reintentar: false });
