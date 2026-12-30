@@ -8,7 +8,8 @@ import pytest
 from clean import clima_municipal as cm
 from clean.clean_clima import limpiar_lluvia
 from clean.clean_municipios import Municipios, asignar_estaciones
-from clean.clean_precios import cultivo_de, municipio_de, normalizar_sipsa, resumir_abastecimiento, unir_precios
+from clean.clean_precios import (
+    cultivo_de, municipio_de, normalizar_sipsa, resumir_abastecimiento, sin_clasificar, unir_precios)
 from clean.clean_produccion import agregar_produccion, catalogo_cultivos
 from extract.extract_noaa_enso import leer_oni
 
@@ -29,6 +30,10 @@ DIVIPOLA = pd.DataFrame(
     ("Granada", None, None),                 # homónimo sin departamento: no se adivina
     ("Bogota", "Bogota", "11001"),
     ("Espinal", "Quindío", None),            # el departamento manda sobre el nombre
+    ("Bogotá, D.C", "Bogotá", "11001"),      # el IDEAM lo escribe sin el punto final
+    ("Espinal (El Guamo)", "Tolima", "73268"),
+    ("Buga", "Valle Del Cauca", "76111"),    # nombre corto, solo con su departamento
+    ("Buga", None, None),
 ])
 def test_buscar_municipio(nombre, departamento, codigo):
     assert Municipios(DIVIPOLA).buscar(nombre, departamento) == codigo
@@ -107,7 +112,19 @@ def test_abastecimiento_suma_lo_del_mes():
     assert resumir_abastecimiento(df)[["cultivo", "toneladas"]].values.tolist() == [["Papa", 7.0]]
 
 
+def test_un_mes_a_medias_no_parece_un_desplome():
+    df = pd.DataFrame({"producto": "Papa parda", "mercado": "Bogotá", "anio": 2024, "mes": [3, 4, 5], "toneladas": [476.0, 20.0, 517.0]})
+    assert list(resumir_abastecimiento(df)["mes"]) == [3, 5]
+
+
+def test_un_producto_nuevo_se_avisa():
+    productos = ["Papa parda", "Carne de res", "Manzana royal gala", "Manzana verde importada", "Cebolla ocañera"]
+    assert sin_clasificar(productos) == ["Cebolla ocañera"]
+
+
 # ── Lluvia de las estaciones ────────────────────────────────────────────
+
+LLUVIA = ["id_estacion", "sensor", "anio", "mes", "precipitacion_mm", "lecturas", "dias"]
 
 def test_solo_quedan_los_meses_completos_y_creibles():
     casos = {               # mes: (mm, lecturas, días, satélite)
@@ -118,10 +135,22 @@ def test_solo_quedan_los_meses_completos_y_creibles():
         6: (0, 720, 30, 180),                      # tapado en temporada de lluvia
         7: (0, 744, 31, 10),                       # mes seco de verdad
     }
-    lluvia = pd.DataFrame([("E1", 2026, m, mm, lec, dias) for m, (mm, lec, dias, _) in casos.items()],
-                          columns=["id_estacion", "anio", "mes", "precipitacion_mm", "lecturas", "dias"])
+    lluvia = pd.DataFrame([("E1", "0240", 2026, m, mm, lec, dias) for m, (mm, lec, dias, _) in casos.items()], columns=LLUVIA)
     satelite = pd.DataFrame([("E1", 2026, m, c[3]) for m, c in casos.items()], columns=["id", "anio", "mes", "precipitacion_mm"])
     assert list(limpiar_lluvia(lluvia, satelite)["mes"]) == [1, 2, 7]
+
+
+def test_dos_sensores_de_una_estacion_no_se_suman():
+    """Estaciones reales de mayo de 2026: sumar las lecturas que no coincidían daba 66,6 mm donde llovieron 47,5."""
+    lluvia = pd.DataFrame([
+        ("26075150", "0240", 2026, 5, 47.5, 4464, 31), ("26075150", "0257", 2026, 5, 47.5, 22320, 31),
+        ("11045010", "0240", 2026, 5, 73.0, 4464, 31), ("11045010", "0257", 2026, 5, 379.0, 22320, 31),   # discrepan
+        ("48015050", "0240", 2026, 5, 176.1, 4464, 31), ("48015050", "0257", 2026, 5, 150.0, 20880, 29),  # uno incompleto
+    ], columns=LLUVIA)
+    satelite = pd.DataFrame([("26075150", 2026, 5, 60.0), ("11045010", 2026, 5, 400.0), ("48015050", 2026, 5, 150.0)],
+                            columns=["id", "anio", "mes", "precipitacion_mm"])
+    r = limpiar_lluvia(lluvia, satelite).set_index("id_estacion")["precipitacion_mm"]
+    assert r.to_dict() == {"26075150": 47.5, "11045010": 379.0, "48015050": 176.1}
 
 
 # ── Clima municipal ─────────────────────────────────────────────────────
