@@ -9,7 +9,7 @@ export const DOCS_URL = `${REPO_URL}/docs`;
 /* Video explicativo de Inicio. Mientras sea null la sección no aparece. Para publicarlo, copia los archivos a
    web/public/video/ e indica aquí sus direcciones:
      { src: "/video/alpa.mp4", portada: "/video/alpa.jpg", subtitulos: "/video/alpa.vtt" } */
-export const VIDEO = null;
+export const VIDEO = { src: "/video/alpa.mp4", portada: "/video/alpa.jpg", subtitulos: "/video/alpa.vtt" };
 
 export const PROBLEMA = [
   {

@@ -148,7 +148,7 @@ export default function PageInicio() {
             <h2 id="video-titulo" className="video-titulo">Alpa explicada en un video</h2>
             <video className="video" controls preload="none" playsInline poster={VIDEO.portada}>
               <source src={VIDEO.src} type="video/mp4" />
-              <track kind="captions" src={VIDEO.subtitulos} srcLang="es" label="Español" default />
+              <track kind="captions" src={VIDEO.subtitulos} srcLang="es" label="Español" />
             </video>
           </div>
         </section>
