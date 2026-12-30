@@ -194,3 +194,14 @@ web/out/
 !.env.example
 AgroIA_Informe_Diseno_Web.docx
 .vercel
+
+# Terraform: el estado guarda la contraseña de la base sin cifrar
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Estado del despliegue en el servidor
+infra/ecs/.version
+infra/ecs/despliegues.log
+infra/ecs/rds-ca.pem
