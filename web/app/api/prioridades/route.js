@@ -1,4 +1,4 @@
-import { anioDe, entero, parametros, redondear, ruta } from "@/lib/api";
+import { CACHE_5_MIN, anioDe, entero, parametros, redondear, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
 import { ErrorEntrada } from "@/lib/errores";
 import { REVISAR, evidenciaCompleta, evidenciaDe, prioridadDe } from "@/lib/evidencia";
@@ -81,4 +81,4 @@ export const GET = ruta("prioridades", async (request) => {
       }),
     })),
   };
-});
+}, { cache: CACHE_5_MIN });

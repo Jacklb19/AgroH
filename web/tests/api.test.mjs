@@ -146,6 +146,12 @@ test("prioridades: primero los que cumplen la regla y luego los que más bajarí
   assert.deepEqual(await pedirLista("?departamento=99"), { fromDB: true, conteo: { revisar: 0, monitorear: 0, sin_evidencia: 0, total: 0 }, filas: [] });
 });
 
+test("prioridades se guarda cinco minutos en la caché de la CDN, como las otras lecturas", async () => {
+  const cache = async (ruta) => (await pedir(ruta)).cabeceras.get("cache-control");
+  assert.match(await cache("/api/prioridades"), /s-maxage=300/);
+  assert.equal(await cache("/api/prioridades"), await cache("/api/resumen"));
+});
+
 test("prioridades: una versión sin fecha de corte no prioriza nada", async () => {
   const [{ corte }] = await consultar("SELECT fecha_corte::text AS corte FROM model_version WHERE activo");
   const fijar = (v) => consultar("UPDATE model_version SET fecha_corte = $1 WHERE activo", [v], { reintentar: false });
