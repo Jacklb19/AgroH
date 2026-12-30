@@ -69,6 +69,9 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:9
 CHAT_HASH_SALT=ensayo
 E
 
+# Git Bash no trae flock. El candado se comprueba más abajo en un contenedor Linux.
+command -v flock >/dev/null || { mkdir "$dir/bin"; printf '#!/bin/sh\n' > "$dir/bin/flock"; chmod +x "$dir/bin/flock"; PATH=$dir/bin:$PATH; }
+
 echo "1. Datos: de una base PostgreSQL 15 con la semilla a una 16 vacía, y migraciones"
 crear_certificados "$dir" bd
 cp "$dir/propia.pem" "$dir/ecs/rds-ca.pem"
@@ -104,6 +107,17 @@ printf 'FROM %s\nENV HOSTNAME=127.0.0.1 APP_VERSION=aislada\n' "$imagen:$v2" | c
 comprobar "la imagen no trae configuración ni archivos .env" docker run --rm "$imagen:$v2" sh -c '! env | grep -E "^(DB_|ANTHROPIC|GROQ)" && ! find /app -name ".env*" | grep . && [ "$(id -u)" != 0 ]'
 
 echo "3. Despliegues"
+con_env() {  # expresión de sed para .env, etiqueta: intenta publicar con esa configuración y la deja como estaba
+  local codigo=0
+  cp "$dir/ecs/.env" "$dir/env"; sed -i "$1" "$dir/ecs/.env"
+  desplegar "$2" || codigo=$?
+  cp "$dir/env" "$dir/ecs/.env"; return $codigo
+}
+comprobar "no publica sin DB_SSL" rechaza "DB_SSL debe ser verify-ca o verify-full" con_env '/^DB_SSL=/d' $v1
+comprobar "no publica con DB_SSL=require" rechaza "DB_SSL debe ser verify-ca o verify-full" con_env 's/^DB_SSL=.*/DB_SSL=require/' $v1
+en_linux() { docker run --rm -i postgres:16-alpine bash -c "cat > /tmp/desplegar.sh; touch /tmp/.env; $1 bash /tmp/desplegar.sh $v1" < infra/ecs/desplegar.sh; }
+comprobar "no publica si hay otra publicación en curso" rechaza "Hay otra publicación en curso" en_linux "exec 8> /tmp/.candado; flock -n 8;"
+comprobar "y sin otra en curso, el candado deja pasar" rechaza "DB_SSL debe ser" en_linux ""
 comprobar "publica la primera versión" desplegar $v1
 comprobar "responde por HTTPS con $v1" version_es $v1
 visitar

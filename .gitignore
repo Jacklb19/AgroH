@@ -204,5 +204,6 @@ plan.bin
 
 # Estado del despliegue en el servidor
 infra/ecs/.version
+infra/ecs/.candado
 infra/ecs/despliegues.log
 infra/ecs/rds-ca.pem

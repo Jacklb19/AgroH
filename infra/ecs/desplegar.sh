@@ -9,6 +9,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Una publicación a la vez. --estado solo lee y no espera a nadie.
+if [ "${1:-}" != --estado ]; then
+  exec 9> .candado
+  flock -n 9 || { echo "Hay otra publicación en curso en este servidor." >&2; exit 1; }
+fi
+
 variable() { sed -n "s/^$1=//p" .env | tail -1; }
 SITIO=$(variable SITIO)
 PUERTO=$(variable PUERTO_HTTPS)
@@ -20,6 +26,12 @@ activa='' anterior=''
 [ -f .version ] && . ./.version
 
 registrar() { echo "$(date -u +%FT%TZ) $1 $2" | tee -a despliegues.log; }
+exigir_tls() {  # sin DB_SSL la web cifra, pero no comprueba con qué servidor habla
+  case $(variable DB_SSL) in
+    verify-ca | verify-full) [ -s rds-ca.pem ] || { echo "Falta rds-ca.pem, la CA de RDS." >&2; return 1; } ;;
+    *) echo "DB_SSL debe ser verify-ca o verify-full en .env." >&2; return 1 ;;
+  esac
+}
 quitar_candidata() { docker rm -f $CANDIDATA >/dev/null 2>&1 || true; }
 
 # Arranca la imagen con la misma configuración, sin recibir visitas, y le corre la prueba de humo del piloto.
@@ -39,7 +51,8 @@ probar() {
   return 1
 }
 
-# ¿Responde por HTTPS la versión pedida? --resolve pregunta a este servidor aunque el dominio aún no apunte aquí.
+# ¿Responde este servidor, por HTTPS, con la versión pedida? El dominio ya debe apuntar aquí la primera vez: sin eso el
+# proxy no obtiene el certificado. --resolve evita salir a Internet para volver a esta misma máquina.
 responde() {
   local respuesta opciones=(-fsS --max-time 5 --resolve "$SITIO:$PUERTO:127.0.0.1")
   [[ $SITIO == *.localhost ]] && opciones+=(-k)      # en local el certificado es de una CA propia
@@ -74,10 +87,12 @@ case ${1:-} in
     [ ! -f despliegues.log ] || tail -20 despliegues.log ;;
   --volver)
     [ -n "$anterior" ] || { echo "No hay una versión anterior registrada." >&2; exit 1; }
+    exigir_tls
     cambiar "$anterior" "publicada (regreso manual)" ;;
   '' | -*)
     sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2 ;;
   *)
+    exigir_tls
     probar "$1" || { registrar "$1" "rechazada en la prueba; sigue ${activa:-ninguna}"; exit 1; }
     quitar_candidata
     cambiar "$1" "publicada" ;;
