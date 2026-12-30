@@ -91,15 +91,17 @@ export function balance({ filas: [alpa, repetir] }) {
   return `En esta versión, repetir la última cifra se equivoca igual o menos que el modelo (${medio}).`;
 }
 
-/* Cuánto confiar en un pronóstico, en tres frases para Inicio; vacío si la versión no guardó las métricas. */
+/* Cuánto confiar en un pronóstico, para Inicio. El error y los aciertos del rango son de los mismos casos: aquellos en que
+   la cifra cambió, porque repetirla es fácil de acertar. Vacío si la versión no guardó las métricas. */
 export function confianza(metricas) {
-  const error = metricas?.actualizadas?.modelo?.error_relativo_mediano;
-  const cobertura = metricas?.cobertura_rango_90;
+  const { modelo, cobertura_rango_90: cobertura } = metricas?.actualizadas ?? {};
+  const error = modelo?.error_relativo_mediano;
   const [todas] = comparacion(metricas);
+  const general = todas && balance(todas);
   return [
-    error != null && `En la mitad de los casos de prueba en que la cifra cambió, el pronóstico se desvió menos del ${numero(error * 100)}\u00a0%.`,
-    cobertura != null && `El rango contuvo el valor real el ${numero(cobertura * 100)}\u00a0% de las veces.`,
-    todas && balance(todas),
+    error != null && `Cuando la cifra cambió de un año a otro, el pronóstico se desvió menos del ${numero(error * 100)}\u00a0% en la mitad de los casos de prueba`
+      + `${cobertura != null ? ` y el rango contuvo el valor real en el ${numero(cobertura * 100)}\u00a0%` : ""}.`,
+    general && `Contando todas las cifras, ${general[0].toLowerCase()}${general.slice(1)}`,
   ].filter(Boolean);
 }
 

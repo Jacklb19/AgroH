@@ -79,8 +79,12 @@ test("los escenarios dicen qué índice suponen y si el actual es más fuerte", 
 
 test("la confianza y los aciertos por año salen de las métricas o no se muestran", () => {
   assert.deepEqual(confianza(undefined), []);
-  assert.match(confianza({ actualizadas: { modelo: { error_relativo_mediano: 0.1114 } }, cobertura_rango_90: 0.968 }).join(" "),
-    /se desvió menos del 11,1\s%\. El rango contuvo el valor real el 96,8\s% de las veces\.$/);
+  /* El error y los aciertos son de los mismos casos: no se usa la cobertura de todas las cifras (96,8 %). */
+  const cambiaron = { modelo: { error_relativo_mediano: 0.1114 }, cobertura_rango_90: 0.9272 };
+  assert.deepEqual(confianza({ actualizadas: cambiaron, cobertura_rango_90: 0.968 }), [
+    "Cuando la cifra cambió de un año a otro, el pronóstico se desvió menos del 11,1\u00a0% en la mitad de los casos de prueba y el rango contuvo el valor real en el 92,7\u00a0%.",
+  ]);
+  assert.match(confianza({ actualizadas: { modelo: cambiaron.modelo }, cobertura_rango_90: 0.968 })[0], /casos de prueba\.$/);
   assert.equal(coberturaPorAnio({}), null);
   const fila = (horizonte, anio, cobertura_actualizadas) => ({ horizonte, anio, n: 100, cobertura: 0.95, cobertura_actualizadas });
   const { filas, texto } = coberturaPorAnio({ cobertura_por_anio: [fila(1, 2025, 0.927), fila(2, 2025, 0.7), fila(1, 2024, 0.83)] });
