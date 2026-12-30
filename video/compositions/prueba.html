@@ -11,7 +11,7 @@
         <div class="pu-t" style="left:110px;top:236px;font-size:76px;color:#155436"><span class="recorte"><span id="pu-t1">Con estos años aprende</span></span></div>
         <div class="pu-b" style="left:110px"><div></div><b>2019</b></div><div class="pu-b" style="left:352px"><div></div><b>2020</b></div><div class="pu-b" style="left:594px"><div></div><b>2021</b></div><div class="pu-b" style="left:836px"><div></div><b>2022</b></div><div class="pu-b" style="left:1078px"><div></div><b>2023</b></div><div class="pu-b" style="left:1320px"><div></div><b>2024</b></div>
         <div class="pu-b" id="pu-25" style="left:1588px"><div style="background:#e07b12"></div><b>2025</b></div>
-        <div class="pu-t" style="right:110px;top:668px;font-size:76px;color:#b45309;text-align:right"><span class="recorte"><span id="pu-t2">Con este se compara</span></span></div><div class="fuente" id="pu-c" style="right:110px;top:770px;font-size:40px">15.355 pronósticos frente a lo que pasó</div>
+        <div class="pu-t" style="right:110px;top:668px;font-size:76px;color:#b45309;text-align:right"><span class="recorte"><span id="pu-t2">Con este se compara</span></span></div><div class="fuente" id="pu-c" style="right:110px;top:764px;font-size:46px">15.355 pronósticos frente a lo que pasó</div>
       </div>
       <div class="pu-f" id="pu-2">
         <div class="pu-t" id="pu-h" style="left:110px;top:92px;font-size:64px">Error cuadrático<span style="font-weight:500;color:#4b5563;letter-spacing:-.01em;font-size:44px;margin-left:26px">en t/ha: menos es mejor</span></div>
@@ -21,8 +21,8 @@
         <div class="pu-t" id="pu-11" style="left:1166px;top:782px;width:400px;text-align:center;font-size:128px;font-weight:800;font-variant-numeric:proportional-nums;letter-spacing:0;color:#b45309">−11 %</div>
       </div>
       <div class="pu-f" id="pu-3"><canvas id="pu-cv" width="1920" height="1080" style="position:absolute;left:0;top:0;width:1920px;height:1080px"></canvas>
-        <div class="pu-t" id="pu-97" style="left:100px;top:44px;font-size:216px;font-weight:800;letter-spacing:-.05em;color:#155436">96,8 %</div><div class="pu-t" id="pu-98" style="left:880px;top:86px;font-size:56px;line-height:1.14">de los casos de 2025<br>cayó dentro del rango</div>
-        <div class="pu-t" id="pu-ra" style="left:128px;top:404px;font-size:38px;font-weight:600;color:#155436;letter-spacing:-.01em">Rango del pronóstico</div><div class="fuente" id="pu-no" style="left:110px;top:868px;font-size:32px">Cada punto representa unos 61 de los 15.355 casos</div>
+        <div class="pu-t" id="pu-97" style="left:100px;top:44px;font-size:216px;font-weight:800;letter-spacing:-.05em;color:#155436">96,8 %</div><div class="pu-t" id="pu-98" style="left:880px;top:62px;font-size:56px;line-height:1.14">de los casos de 2025<br>cayó dentro del rango<div style="margin-top:14px;font-size:46px;font-weight:500;letter-spacing:-.02em;color:#4b5563">Donde la cifra cambió, 92,7 %</div></div>
+        <div class="pu-t" id="pu-ra" style="left:128px;top:402px;font-size:42px;font-weight:600;color:#155436;letter-spacing:-.01em">Rango del pronóstico, del 90 %</div><div class="fuente" id="pu-no" style="left:110px;top:850px;font-size:42px">Cada punto representa unos 61 de los 15.355 casos</div>
       </div>
     </div>
   </div>
@@ -33,8 +33,8 @@
       A.sube(tl, "#pu-t1", en - .1, .5); tl.fromTo("#pu-1 .pu-b:not(#pu-25) div", { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: 1, duration: .32, ease: "power3.out", stagger: .13 }, en); tl.fromTo("#pu-1 .pu-b:not(#pu-25) b", { color: "#9ca3af" }, { color: "#ffffff", duration: .15, stagger: .13 }, en + .12);
       tl.fromTo("#pu-25 b", { color: "#9ca3af" }, { color: "#ffffff", duration: .15 }, a25 - .02); tl.fromTo("#pu-25 div", { scale: 0 }, { scale: 1, duration: .35, ease: "back.out(1.5)" }, a25 - .12); A.sube(tl, "#pu-t2", a25 - .05, .45); tl.fromTo("#pu-c", { opacity: 0 }, { opacity: 1, duration: .3 }, a25 + .3);
       const f2 = ul - .75; tl.to("#pu-1", { xPercent: -100, duration: .6, ease: "expo.inOut" }, f2); tl.fromTo("#pu-2", { xPercent: 100 }, { xPercent: 0, duration: .6, ease: "expo.inOut" }, f2);
-      tl.fromTo("#pu-k1", { scaleX: 0 }, { scaleX: 1, duration: .7, ease: "power3.out" }, ul - .2); A.cuenta(tl, q("#pu-v1"), 0, 3.61, ul - .2, .7, 2); tl.fromTo("#pu-v1", { opacity: 0 }, { opacity: 1, duration: .15 }, ul - .1);
-      tl.fromTo("#pu-a2, #pu-v2", { opacity: 0 }, { opacity: 1, duration: .15 }, cu - .15); tl.fromTo("#pu-k2", { scaleX: 0 }, { scaleX: 1, duration: .7, ease: "power3.out" }, cu - .2); A.cuenta(tl, q("#pu-v2"), 0, 3.21, cu - .2, .7, 2);
+      tl.fromTo("#pu-k1", { scaleX: 0 }, { scaleX: 1, duration: .7, ease: "power3.out" }, ul - .2); tl.fromTo("#pu-v1", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: .3, ease: "power3.out" }, ul + .15);
+      tl.fromTo("#pu-a2", { opacity: 0 }, { opacity: 1, duration: .15 }, cu - .15); tl.fromTo("#pu-v2", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: .3, ease: "power3.out" }, cu + .15); tl.fromTo("#pu-k2", { scaleX: 0 }, { scaleX: 1, duration: .7, ease: "power3.out" }, cu - .2);
       tl.fromTo("#pu-q", { opacity: 0 }, { opacity: 1, duration: .2 }, on - .35); tl.fromTo("#pu-li", { opacity: 0 }, { opacity: 1, duration: .1 }, on - .15); tl.fromTo("#pu-11", { scale: .4, opacity: 0, transformOrigin: "50% 0%" }, { scale: 1, opacity: 1, duration: .4, ease: "back.out(1.8)" }, on - .12);
       const f3 = ra - .7; tl.to("#pu-2", { yPercent: -100, duration: .6, ease: "expo.inOut" }, f3); tl.fromTo("#pu-3", { yPercent: 100 }, { yPercent: 0, duration: .6, ease: "expo.inOut" }, f3);
       const c = q("#pu-cv").getContext("2d"), y1 = 390, y2 = 760, N = 250, fuera = new Set([17, 52, 83, 119, 146, 178, 205, 236]), P = [...Array(N)].map((_, i) => { const x = 128 + (i + .5) * (1664 / N), g = (A.azar(i) + A.azar(i + 300) + A.azar(i + 700)) / 3 - .5; return fuera.has(i) ? [x, A.azar(i + 9) > .5 ? y1 - 30 - A.azar(i + 5) * 22 : y2 + 30 + A.azar(i + 5) * 40, 1] : [x, (y1 + y2) / 2 + g * 340 * .98, 0]; });

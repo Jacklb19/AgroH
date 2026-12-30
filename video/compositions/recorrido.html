@@ -3,8 +3,8 @@
     #root { position: absolute; inset: 0; } #rc-e { position: absolute; inset: 0; overflow: hidden; background: #cfe3dc; } #rc-w { position: absolute; left: 0; top: 0; width: 1920px; height: 1760px; }
     .rc-l { position: absolute; top: 768px; width: 360px; margin-left: -180px; text-align: center; font-size: 54px; font-weight: 700; letter-spacing: -.03em; color: #fff; line-height: 1; }
     .rc-t { position: absolute; font-weight: 700; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; color: #fff; }
-    .rc-s { position: absolute; top: 1096px; width: 326px; height: 250px; border-radius: 24px; border: 4px dashed #d9b98f; background: #3d2510; color: #fff; padding: 30px 28px; } .rc-s b { display: block; font-size: 58px; font-weight: 700; letter-spacing: -.03em; line-height: 1; } .rc-s span { display: block; margin-top: 16px; font-size: 38px; font-weight: 500; line-height: 1.16; letter-spacing: -.01em; color: #f0dcc0; }
-    .rc-x { position: absolute; top: 1366px; width: 326px; height: 62px; border-radius: 31px; font-size: 34px; font-weight: 700; text-align: center; line-height: 58px; } .rc-si { background: #6ec99a; color: #062818; } .rc-no { background: #f0dcc0; color: #3d2510; }
+    .rc-s { position: absolute; top: 1096px; width: 326px; height: 250px; border-radius: 24px; border: 4px dashed #d9b98f; background: #3d2510; color: #fff; padding: 30px 28px; } .rc-s b { display: block; font-size: 58px; font-weight: 700; letter-spacing: -.03em; line-height: 1; } .rc-s span { display: block; margin-top: 16px; font-size: 40px; font-weight: 500; line-height: 1.14; letter-spacing: -.01em; color: #f0dcc0; }
+    .rc-x { position: absolute; top: 1366px; width: 326px; height: 62px; border-radius: 31px; font-size: 38px; letter-spacing: -.02em; font-weight: 700; text-align: center; line-height: 58px; } .rc-si { background: #6ec99a; color: #062818; } .rc-no { background: #f0dcc0; color: #3d2510; }
   </style>
   <div id="root" class="lienzo" data-composition-id="recorrido" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
     <div id="rc-e"><div id="rc-w">
@@ -22,7 +22,7 @@
     {
       const s = A.escena("recorrido", .45), tl = gsap.timeline({ paused: true }), q = x => document.querySelector(x), X = [290, 645, 1000, 1355, 1710], G = [0, .2, .46, .72, 1], t = [s.t("datos"), s.t("limpieza"), s.t("modelo"), s.t("api"), s.t("pagina")], hu = s.t("Huawei"), de = s.t("despliegue"), en = s.t("entrenamiento"), nu = s.t("nube");
       tl.fromTo("#rc-e", { yPercent: 100 }, { yPercent: 0, duration: .65, ease: "expo.out" }, 0);
-      A.sube(tl, "#rc-u1", s.t("dentro") - .3, .6);
+      A.sube(tl, "#rc-u1", .22, .6);
       q("#rc-p").innerHTML = X.map(x => `<g transform="translate(${x} 698) scale(.98)"></g>`).join(""); q("#rc-n").innerHTML = X.map(x => `<circle class="rc-c" cx="${x}" cy="862" r="19" fill="#ffc46b" stroke="#532f12" stroke-width="6"/>`).join(""); const P = [...q("#rc-p").children], li = document.querySelectorAll(".rc-li"), cc = document.querySelectorAll(".rc-c");
       tl.fromTo("#rc-r", { strokeDasharray: 1420, strokeDashoffset: 1420 }, { strokeDashoffset: 1420, duration: .01 }, 0);
       X.forEach((x, i) => { const a = t[i] - .15; A.sube(tl, li[i], a, .4); tl.fromTo(cc[i], { attr: { r: 0 } }, { attr: { r: 19 }, duration: .25, ease: "back.out(2.5)" }, a);

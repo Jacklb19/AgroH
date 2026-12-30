@@ -4,18 +4,18 @@
     #pr-iris { position: absolute; inset: 0; background: #fbfaf7; overflow: hidden; } #pr-sube { position: absolute; inset: 0; }
     #pr-pag { position: absolute; left: 0; top: 0; width: 1280px; transform-origin: 0 0; } #pr-pag img { display: block; }
     #pr-aro { position: absolute; border-radius: 14px; border: 4px solid #d97706; }
-    #pr-panel { position: absolute; left: 60px; right: 60px; top: 372px; height: 566px; border-radius: 24px; background: #fff; border: 2px solid #e5e7eb; box-shadow: 0 -10px 60px rgba(6,40,24,.10); }
-    .pr-n { position: absolute; font-weight: 800; letter-spacing: -.04em; line-height: 1; white-space: nowrap; } .pr-e { position: absolute; font-size: 36px; font-weight: 600; white-space: nowrap; line-height: 1.1; }
+    #pr-panel { position: absolute; left: 60px; right: 60px; top: 340px; height: 566px; border-radius: 24px; background: #fff; border: 2px solid #e5e7eb; box-shadow: 0 -10px 60px rgba(6,40,24,.10); }
+    .pr-n { position: absolute; font-weight: 800; letter-spacing: -.04em; line-height: 1; white-space: nowrap; } .pr-e { position: absolute; font-size: 42px; font-weight: 600; white-space: nowrap; line-height: 1.1; }
     #pr-campo { position: absolute; left: 0; top: 1080px; width: 1920px; height: 1080px; background: #fbfaf7; } #pr-campo canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
     #pr-tot { left: 86px; top: 50px; font-size: 250px; color: #c2570c; font-variant-numeric: proportional-nums; } #pr-tx { left: 0; top: 92px; font-size: 62px; font-weight: 700; letter-spacing: -.03em; line-height: 1.12; }
   </style>
   <div id="root" class="lienzo" data-composition-id="prioridades" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
     <div id="pr-iris"><div id="pr-sube">
       <div id="pr-pag"><img id="pr-img" src="assets/pagina/prioridades.jpg" alt="Página «Qué revisar primero» de Alpa" /><div id="pr-aro"></div></div>
-      <div id="pr-panel"><svg id="pr-g" width="1800" height="566" viewBox="0 0 1800 566" style="left:0;top:0"><defs><pattern id="pr-ray" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="16" height="16" fill="#fde6c4"/><rect width="7" height="16" fill="#f0a24a"/></pattern></defs><line id="pr-eje" x1="90" x2="1710" y1="440" y2="440" stroke="#9ca3af" stroke-width="3"/><g id="pr-tick" font-family="Inter Tight" font-size="32" font-weight="600" fill="#6b7280" text-anchor="middle"></g><rect id="pr-hue" y="300" height="100" fill="url(#pr-ray)"/><rect id="pr-bar" y="300" height="100" rx="12" fill="#1a7a4a"/><line id="pr-ref" y1="96" y2="440" stroke="#111827" stroke-width="7"/></svg>
-        <div class="pr-e" id="pr-l0" style="top:236px;color:#1a7a4a">Rango del pronóstico</div>
-        <div class="pr-n" id="pr-l1" style="top:154px;font-size:118px;color:#1a7a4a"></div><div class="pr-e" id="pr-l1b" style="top:108px;color:#1a7a4a">Valor más alto</div>
-        <div class="pr-n" id="pr-l2" style="top:88px;font-size:118px"></div><div class="pr-e" id="pr-l2b" style="top:36px;right:60px">Último rendimiento conocido</div>
+      <div id="pr-panel"><svg id="pr-g" width="1800" height="566" viewBox="0 0 1800 566" style="left:0;top:0"><defs><pattern id="pr-ray" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="16" height="16" fill="#fde6c4"/><rect width="7" height="16" fill="#f0a24a"/></pattern></defs><line id="pr-eje" x1="90" x2="1710" y1="440" y2="440" stroke="#9ca3af" stroke-width="3"/><g id="pr-tick" font-family="Inter Tight" font-size="40" font-weight="600" fill="#6b7280" text-anchor="middle"></g><rect id="pr-hue" y="300" height="100" fill="url(#pr-ray)"/><rect id="pr-bar" y="300" height="100" rx="12" fill="#1a7a4a"/><line id="pr-ref" y1="96" y2="440" stroke="#111827" stroke-width="7"/></svg>
+        <div class="pr-e" id="pr-l0" style="top:232px;color:#1a7a4a">Rango del pronóstico</div>
+        <div class="pr-n" id="pr-l1" style="top:154px;font-size:118px;color:#1a7a4a"></div><div class="pr-e" id="pr-l1b" style="top:102px;color:#1a7a4a">Valor más alto</div>
+        <div class="pr-n" id="pr-l2" style="top:88px;font-size:118px"></div><div class="pr-e" id="pr-l2b" style="top:32px;right:60px">Último rendimiento conocido</div>
       </div>
       <div id="pr-campo"><canvas id="pr-c" width="1920" height="1080"></canvas><div class="pr-n" id="pr-tot"></div><div class="p" id="pr-tx"></div></div>
     </div></div>
@@ -27,10 +27,10 @@
       const P = ANCLAS.mundo.pri[0], a = P[Math.min(P.length - 1, Math.round(s.ini * 30))];
       A.rige(tl, 0, .75, k => { q("#pr-iris").style.clipPath = `circle(${16 + 2250 * k * k}px at ${a[0]}px ${a[1]}px)`; });
       const li = s.t("lista"), ar1 = s.t("Arriba"), va = s.t("valor"), ul = s.t("ultimo"), po = s.t("pocos");
-      tl.fromTo("#pr-pag", A.enc([0, 0, 1280]), { ...A.enc([0, 40, 1280]), duration: 2.1, ease: "none" }, 0);
+      tl.fromTo("#pr-pag", A.enc([0, 0, 1280]), { ...A.enc([0, 40, 1280]), duration: ar1 - .75, ease: "sine.out" }, 0);
       tl.fromTo("#pr-pag", A.enc([0, 40, 1280]), { ...A.enc([44, f.caja[1] - 14, 742]), duration: 1.15, ease: "expo.inOut", immediateRender: false }, ar1 - .75);
       Object.assign(q("#pr-aro").style, { left: f.caja[0] - 3 + "px", top: f.caja[1] - 3 + "px", width: f.caja[2] + 6 + "px", height: f.caja[3] + 6 + "px" }); tl.fromTo("#pr-aro", { opacity: 0 }, { opacity: 1, duration: .2 }, ar1 + .35);
-      const mx = Math.ceil(v(ref) * 1.14), X = u => 90 + u / mx * 1620; let t = ""; for (let i = 0; i <= mx; i += mx > 12 ? 10 : 1) t += `<text x="${X(i)}" y="486">${i}</text>`; q("#pr-tick").innerHTML = t + `<text x="1710" y="532" text-anchor="end" font-size="30" font-weight="500">toneladas por hectárea</text>`;
+      const mx = Math.ceil(v(ref) * 1.14), X = u => 90 + u / mx * 1620; let t = ""; for (let i = 0; i <= mx; i += mx > 12 ? 10 : 1) t += `<text x="${X(i)}" y="488">${i}</text>`; q("#pr-tick").innerHTML = t + `<text x="1710" y="538" text-anchor="end" font-size="40" font-weight="500">toneladas por hectárea</text>`;
       tl.fromTo("#pr-panel", { y: 740 }, { y: 0, duration: .7, ease: "power4.out" }, va - 1.35);
       const b = q("#pr-bar"), h = q("#pr-hue"), l1 = q("#pr-l1"); b.setAttribute("x", X(v(lo))); h.setAttribute("x", X(v(hi)) - 4); ["x1", "x2"].forEach(k => q("#pr-ref").setAttribute(k, X(v(ref)))); q("#pr-l0").style.left = X(v(lo)) + "px"; l1.textContent = hi; q("#pr-l2").textContent = ref; q("#pr-l2b").textContent = `Último rendimiento conocido, ${ar}`;
       [l1, q("#pr-l1b")].forEach(e => (e.style.right = 1800 - X(v(hi)) + "px")); q("#pr-l2").style.left = X(v(ref)) + 24 + "px";

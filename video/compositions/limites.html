@@ -1,7 +1,7 @@
 <template>
   <style>
     #root { position: absolute; inset: 0; } #li-e { position: absolute; inset: 0; background: #fdf1da; overflow: hidden; } .li-f { position: absolute; inset: 0; overflow: hidden; } .li-t { position: absolute; font-weight: 700; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; } .li-k { position: absolute; left: 110px; height: 128px; border-radius: 0 16px 16px 0; transform-origin: 0 50%; }
-    #li-4 { background: #fbf3e2; color: #155436; } #li-4 .li-t { font-size: 108px; letter-spacing: -.045em; } #li-as { position: absolute; right: 70px; bottom: -390px; width: 800px; }
+    #li-4 { background: #fbf3e2; color: #155436; } #li-4 .li-t { letter-spacing: -.045em; } #li-4 .li-q { left: 110px; font-size: 88px; line-height: 1.02; color: #b45309; } #li-as { position: absolute; right: 70px; bottom: -390px; width: 800px; }
   </style>
   <div id="root" class="lienzo" data-composition-id="limites" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
     <div id="li-e">
@@ -11,7 +11,7 @@
         <div class="li-t" id="li-a2" style="left:110px;top:586px;font-size:48px;font-weight:600;color:#155436">Alpa</div><div class="li-k" id="li-k2" style="top:652px;width:1274px;background:#1a7a4a"></div><div class="li-t" id="li-v2" style="left:1450px;top:652px;font-size:122px;color:#1a7a4a">0,76</div>
         <div class="li-t" id="li-x" style="left:110px;top:820px;font-size:64px;color:#b45309">Todavía no le gana</div>
       </div>
-      <div class="li-f" id="li-2" style="background:#c9dde0">
+      <div class="li-f" id="li-2" data-layout-allow-occlusion style="background:#c9dde0">
         <svg width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0"><rect y="800" width="1920" height="280" fill="#8a5a2b"/><path d="M0 800Q480 776 960 800T1920 796V850Q1400 836 960 850T0 846Z" fill="#a9713a"/><g id="li-p" transform="translate(960 804) scale(1.12)"></g>
           <g id="li-vi" fill="none" stroke="#fbfaf7" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><path d="M620 200V130H700M1220 130H1300V200M1300 790V860H1220M700 860H620V790"/></g>
           <g id="li-nu" fill="#5f7f92"><circle cx="210" cy="250" r="78"/><circle cx="312" cy="206" r="100"/><circle cx="418" cy="256" r="76"/><rect x="150" y="248" width="330" height="86" rx="43"/></g><g id="li-gr" fill="#fff" stroke="#7d9fb2" stroke-width="5"></g>
@@ -20,19 +20,22 @@
         <div class="li-t" id="li-s1" style="left:120px;top:850px;font-size:80px;color:#fff">Granizada</div><div class="li-t" id="li-s2" style="right:180px;top:850px;font-size:80px;color:#fff">Plaga</div>
         <div class="li-t" id="li-s0" style="left:640px;width:640px;top:52px;font-size:50px;text-align:center;color:#0f3d24">Lo que ve Alpa</div>
       </div>
-      <div class="li-f" id="li-3" style="background:#f3dfb8">
+      <div class="li-f" id="li-3" data-layout-allow-occlusion style="background:#f3dfb8">
         <svg width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0"><rect id="li-ca" width="1920" height="1080" fill="#ee9a35"/><rect y="800" width="1920" height="280" fill="#6d431d"/><path d="M0 800Q480 780 960 800T1920 798V840Q1400 828 960 840T0 838Z" fill="#8a5a2b"/><g id="li-m7"></g></svg>
         <div class="li-t" id="li-77" style="left:104px;top:50px;font-size:210px;font-weight:800;letter-spacing:-.055em;color:#0f3d24">7 años</div><div class="li-t" id="li-78" style="left:850px;top:84px;font-size:72px;line-height:1.1;color:#3a2206"><span class="recorte"><span class="li-r">no alcanzan para medir</span></span><span class="recorte"><span class="li-r">cuánto pega El Niño</span></span></div>
       </div>
-      <div class="li-f" id="li-4"><div id="li-as"><img src="assets/img/asesora.webp" alt="" style="display:block;width:100%" /></div>
-        <div class="li-t" style="left:110px;top:150px"><span class="recorte"><span id="li-o1">Ordena qué revisar</span></span></div><div class="li-t" style="left:110px;top:352px;color:#b45309"><span class="recorte"><span id="li-o2">No es una alerta oficial</span></span></div><div class="li-t" style="left:110px;top:554px;color:#b45309;line-height:1.02"><span class="recorte"><span class="li-o3">No reemplaza a quien</span></span><span class="recorte"><span class="li-o3">conoce la finca</span></span></div>
+      <div class="li-f" id="li-4" data-layout-allow-occlusion><div id="li-as"><img src="assets/img/asesora.webp" alt="" style="display:block;width:100%" /></div>
+        <div class="li-t" style="left:106px;top:76px;font-size:120px"><span class="recorte"><span id="li-o1">Ordena qué revisar</span></span></div>
+        <div class="li-t li-q" style="top:256px"><span class="recorte"><span class="li-o4">Un técnico aún debe</span></span><span class="recorte"><span class="li-o4">validar la regla</span></span></div>
+        <div class="li-t li-q" style="top:476px"><span class="recorte"><span id="li-o2">No es una alerta oficial</span></span></div>
+        <div class="li-t li-q" style="top:604px"><span class="recorte"><span class="li-o3">No reemplaza a quien</span></span><span class="recorte"><span class="li-o3">conoce la finca</span></span></div>
       </div>
     </div>
   </div>
   <script>
     {
-      const s = A.escena("limites", .45), tl = gsap.timeline({ paused: true }), q = x => document.querySelector(x), lo = s.t("logra"), er = s.t("error"), ga = s.t("gana"), an = s.t("anterior"), gr = s.t("granizada"), pl = s.t("plaga"), si = s.t("siete"), ni = s.t("Niño"), or = s.t("ordena"), al = s.t("alerta"), re = s.t("reemplaza");
-      tl.fromTo("#li-e", { xPercent: 100 }, { xPercent: 0, duration: .6, ease: "expo.out" }, 0); A.sube(tl, "#li-h", lo - .75, .5);
+      const s = A.escena("limites", .45), tl = gsap.timeline({ paused: true }), q = x => document.querySelector(x), lo = s.t("logra"), er = s.t("error"), ga = s.t("gana"), an = s.t("anterior"), gr = s.t("granizada"), pl = s.t("plaga"), si = s.t("siete"), ni = s.t("Niño"), or = s.t("Alpa"), rg = s.t("regla"), al = s.t("alerta"), re = s.t("reemplaza");
+      tl.fromTo("#li-e", { xPercent: 100 }, { xPercent: 0, duration: .6, ease: "expo.out" }, 0); A.sube(tl, "#li-h", .24, .5);
       tl.fromTo("#li-h2", { opacity: 0 }, { opacity: 1, duration: .25 }, er - .1); tl.fromTo("#li-a1, #li-a2", { opacity: 0 }, { opacity: 1, duration: .2 }, er + .1); tl.fromTo("#li-k1", { scaleX: 0 }, { scaleX: 1, duration: .75, ease: "power2.out" }, er + .15); tl.fromTo("#li-k2", { scaleX: 0 }, { scaleX: 1, duration: .85, ease: "power2.out" }, er + .15); tl.fromTo("#li-v1, #li-v2", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: .25, ease: "power2.out", stagger: .1 }, er + .8); tl.fromTo("#li-x", { clipPath: "inset(-10% 100% -20% 0)" }, { clipPath: "inset(-10% 0% -20% 0)", duration: .4, ease: "power2.out" }, ga - .15);
       // granizada y plaga: fuera del visor
       const f2 = gr - .85; tl.fromTo("#li-2", { yPercent: 100 }, { yPercent: 0, duration: .5, ease: "expo.inOut" }, f2); q("#li-p").innerHTML = A.maiz(1); tl.fromTo("#li-vi", { scale: 1.3, opacity: 0, transformOrigin: "50% 50%" }, { scale: 1, opacity: 1, duration: .3, ease: "power3.out" }, f2 + .35); tl.fromTo("#li-s0", { opacity: 0 }, { opacity: 1, duration: .2 }, f2 + .5);
@@ -42,7 +45,7 @@
       // siete cosechas
       const f3 = si - .55; tl.fromTo("#li-3", { yPercent: 100 }, { yPercent: 0, duration: .5, ease: "expo.inOut" }, f3); let m = ""; for (let i = 0; i < 7; i++) m += `<g transform="translate(${200 + i * 253} 804)"><g class="li-pl" style="transform-box:view-box">${`<g transform="scale(.72)">${A.maiz([.86, .8, 1, .88, .88, .82, .88][i])}</g>`}</g><text y="104" text-anchor="middle" fill="#fff" font-family="Inter Tight" font-weight="700" font-size="54">${2019 + i}</text></g>`; q("#li-m7").innerHTML = m;
       tl.fromTo(".li-pl", { scale: 0, transformOrigin: "0px 0px" }, { scale: 1, duration: .4, ease: "back.out(1.3)", stagger: .09 }, si - .1); tl.fromTo("#li-77", { opacity: 0, x: -50 }, { opacity: 1, x: 0, duration: .3, ease: "power3.out" }, si - .05); A.sube(tl, ".li-r", s.t("medir") - .35, .5, .14); tl.fromTo("#li-ca", { opacity: 0 }, { opacity: .8, duration: .9, ease: "power2.inOut" }, ni - .3);
-      const f4 = or - .85; A.rige(tl, f4, .55, k => (q("#li-4").style.clipPath = `inset(0 0 0 ${(1 - k) * 100}%)`), "expo.inOut"); A.sube(tl, "#li-o1", or + .05, .5); A.sube(tl, "#li-o2", al - .4, .5); A.sube(tl, ".li-o3", re - .15, .5, .14); tl.fromTo("#li-as", { y: 1000 }, { y: 0, duration: 1.0, ease: "power3.out" }, or + .15);
+      const f4 = or - .5; A.rige(tl, f4, .55, k => (q("#li-4").style.clipPath = `inset(0 0 0 ${(1 - k) * 100}%)`), "expo.inOut"); A.sube(tl, "#li-o1", or - .1, .5); A.sube(tl, ".li-o4", rg - .15, .5, .14); A.sube(tl, "#li-o2", al - .4, .5); A.sube(tl, ".li-o3", re - .15, .5, .14); tl.fromTo("#li-as", { y: 1000 }, { y: 0, duration: 1.0, ease: "power3.out" }, or - .1);
       window.__timelines["limites"] = tl;
     }
   </script>

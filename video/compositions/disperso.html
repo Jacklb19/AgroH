@@ -1,14 +1,15 @@
 <template>
   <style>
     #root { position: absolute; inset: 0; color: #fff; }
-    .di-h { position: absolute; top: 56px; width: 520px; margin-left: -260px; text-align: center; font-size: 66px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; } .di-h small { display: block; font-size: 34px; font-weight: 500; letter-spacing: 0; color: #c4d5e4; margin-top: 4px; }
-    .di-k { position: absolute; top: 812px; width: 540px; margin-left: -270px; text-align: center; } .di-k span { display: inline-block; padding: 12px 22px 14px; border-radius: 10px; background: #fbfaf7; color: #0f3d24; font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 34px; white-space: nowrap; }
+    .di-h { position: absolute; top: 56px; width: 520px; margin-left: -260px; text-align: center; font-size: 66px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; } .di-h small { display: block; font-size: 42px; font-weight: 500; letter-spacing: 0; color: #c4d5e4; margin-top: 4px; }
+    .di-k { position: absolute; top: 812px; width: 540px; margin-left: -270px; text-align: center; } .di-k span { display: inline-block; padding: 12px 22px 14px; border-radius: 10px; background: #fbfaf7; color: #0f3d24; font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 38px; white-space: nowrap; }
     #di-t { left: 0; right: 0; top: 60px; text-align: center; font-size: 72px; font-weight: 700; letter-spacing: -.03em; }
   </style>
   <div id="root" class="lienzo" data-composition-id="disperso" data-width="1920" data-height="1080" data-layout-allow-overlap data-layout-allow-overflow>
     <svg id="di-s" width="1920" height="1080" style="left:0;top:0"><g fill="none" stroke="#fff" stroke-width="4"><path id="di-l0"/><path id="di-l1"/><path id="di-l2"/></g><g fill="#fff" stroke="#0a2540" stroke-width="5"><circle id="di-c0" r="13"/><circle id="di-c1" r="13"/><circle id="di-c2" r="13"/></g></svg>
     <div class="di-h" id="di-h0"><div class="recorte"><span>Producción</span></div><small>UPRA</small></div><div class="di-h" id="di-h1"><div class="recorte"><span>Lluvia</span></div><small>IDEAM y CHIRPS</small></div><div class="di-h" id="di-h2"><div class="recorte"><span>Precios</span></div><small>DANE</small></div>
     <div class="di-k" id="di-k0"><span>73268 · Espinal</span></div><div class="di-k" id="di-k1"><span>0021185090 · NATAIMA</span></div><div class="di-k" id="di-k2"><span>Espinal, Fedearroz</span></div>
+    <div class="p" id="di-z" style="left:0;right:0;top:850px;text-align:center;font-size:40px;font-weight:500;color:#c4d5e4">Zonas aproximadas, no límites municipales</div>
     <div class="p" id="di-t"><div class="recorte"><span id="di-t1">El mismo lugar, con tres nombres</span></div></div>
   </div>
   <script>
@@ -19,6 +20,7 @@
         A.sube(tl, `#di-h${i} span`, t - .1, .5); tl.fromTo(`#di-h${i} small`, { opacity: 0 }, { opacity: 1, duration: .3 }, t + .25); tl.to("#di-h" + i, { opacity: 0, y: -40, duration: .3, ease: "power2.in" }, cod - .5 + i * .04);
         A.rige(tl, 0, D, k => { const f = A.lim((s.ini + k * D) * 30, 0, M.esp[i].length - 1), p = M.esp[i][Math.round(f)], y = 812; q("#di-c" + i).setAttribute("cx", p[0]); q("#di-c" + i).setAttribute("cy", p[1]); q("#di-l" + i).setAttribute("d", `M${p[0]} ${p[1]}V${y - 60}L${x} ${y}`); });
         const c = cod - .05 + i * .28; tl.fromTo("#di-c" + i, { attr: { r: 0 } }, { attr: { r: 13 }, duration: .25, ease: "back.out(3)" }, c - .12); tl.fromTo("#di-l" + i, { opacity: 0 }, { opacity: 1, duration: .12 }, c); tl.fromTo(`#di-k${i} span`, { scaleX: 0 }, { scaleX: 1, duration: .32, ease: "power3.out" }, c + .08); });
+      tl.fromTo("#di-z", { opacity: 0 }, { opacity: 1, duration: .3 }, s.t("producción") + .5); tl.to("#di-z", { opacity: 0, duration: .25 }, cod - .6);
       A.sube(tl, "#di-t1", cod - .2, .5); tl.to("#di-t, .di-k, #di-s", { opacity: 0, duration: .2 }, D - .2);
       window.__timelines["disperso"] = tl;
     }

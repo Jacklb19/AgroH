@@ -10,27 +10,29 @@ import numpy as np, soundfile as sf
 
 RAIZ = Path(__file__).resolve().parent.parent
 TOMAS = RAIZ / "assets/audio/tomas"
-SR, TEMPO, COLA = 48000, 1.04, 3.7
+SR, COLA = 48000, 3.2
+TEMPO = lambda esc: 1.04 if esc in ("relieve", "seco", "asesora", "disperso", "alpa") else 1.06  # lo justo para no pasar de tres minutos
 
 # escena, toma, desde, hasta (segundos en la toma), pausa previa, texto (| separa los subtítulos)
 TRAMOS = [
  ("relieve", "narrador", 0.00, 6.14, 1.40, "Colombia siembra desde la orilla del mar|hasta la montaña fría.|Y el clima no le llega igual a todos."),
  ("seco", "narrador", 6.62, 16.51, .75, "Hoy El Niño está activo.|En noviembre, 675 de los 1.122 municipios|completaron tres meses con lluvias|por debajo de lo normal."),
- ("asesora", "narrador", 16.95, 22.65, .60, "Ahora ponte en el lugar de quien asesora|a los productores, en una alcaldía|o en una secretaría de agricultura."),
+ ("asesora", "narrador", 16.95, 22.65, .60, "Ahora ponte en el lugar de quien asesora|a los productores en una alcaldía|o en una secretaría de agricultura."),
  ("asesora", "asesora", 0.00, 3.98, .40, "—No puedo visitar todo a la vez.|—¿Por dónde empiezo?"),
  ("disperso", "narrador", 24.00, 34.13, .80, "La información existe, pero está regada:|la producción en un portal,|la lluvia en otro, los precios en otro.|Y cada uno con sus propios|códigos y nombres."),
- ("alpa", "narrador", 34.70, 41.91, .70, "Para eso hicimos Alpa:|un solo lugar que reúne|los datos públicos del campo,|y ayuda a decidir qué revisar primero."),
+ ("alpa", "narrador", 34.70, 41.91, .70, "Para eso hicimos Alpa:|un solo lugar que reúne|los datos públicos del campo|y ayuda a decidir qué revisar primero."),
  ("prioridades", "narrador", 42.40, 53.05, .60, "Todo empieza con una lista.|Arriba quedan los casos en los que|ni el valor más alto del pronóstico|alcanza el último rendimiento conocido.|Son muy pocos,|y ahí conviene mirar primero."),
  ("pronostico", "narrador", 53.44, 70.65, .55, "Luego eliges un municipio y un cultivo.|Maíz en El Espinal, Tolima:|para 2026 se esperan|5,1 toneladas por hectárea,|dentro de un rango de 4,4 a 6,4.|En 2025 fueron 5,1.|Aquí basta con monitorear."),
- ("porque", "narrador", 71.02, 78.57, .50, "Y no tienes que creerle a ciegas:|Alpa muestra qué movió el resultado,|y de dónde salió cada dato,|con su fuente y su fecha."),
- ("datos", "narrador", 78.87, 85.60, .45, "También están los precios mayoristas,|los insumos, la lluvia, la sequía,|y los tableros para explorar el país."),
+ ("porque", "narrador", 71.02, 78.57, .50, "Y no tienes que creerle a ciegas:|Alpa muestra qué movió el resultado|y de dónde salió cada dato,|con su fuente y su fecha."),
+ ("datos", "narrador-2", 0.00, 7.10, .45, "También están los precios mayoristas,|los insumos, la lluvia, la sequía|y las gráficas para explorar el país."),
  ("asistente", "asesora", 5.22, 8.12, .60, "—¿Qué rendimiento se espera|para maíz en El Espinal?"),
- ("asistente", "narrador", 86.55, 94.57, .40, "El asistente está hecho para entender|preguntas así, y responder|con esos mismos datos.|Y si algo no está,|decirlo, no inventarlo."),
- ("modelo", "narrador", 94.96, 108.19, .60, "¿Y cómo lo calcula?|El modelo aprende de las cosechas|de 2019 a 2025,|del clima y del suelo de cada municipio.|Con eso pronostica más de|dieciséis mil combinaciones|de municipio y cultivo."),
+ ("asistente", "narrador", 86.55, 94.57, .40, "El asistente está hecho para entender|preguntas así y responder|con esos mismos datos.|Y si algo no está,|decirlo, no inventarlo."),
+ ("modelo", "narrador-2", 7.60, 23.10, .60, "¿Y cómo lo calcula?|El modelo aprende sobre todo|de las cosechas de 2019 a 2025,|y también del clima habitual|y del suelo de cada municipio.|Con eso pronostica más de|dieciséis mil combinaciones|de municipio y cultivo."),
  ("prueba", "narrador", 108.54, 124.63, .50, "Para probarlo, lo entrenamos|con los años anteriores|y lo comparamos con 2025.|Frente a repetir la última cifra,|el error cuadrático bajó un 11 %,|porque evita errores grandes.|Y el rango contuvo el valor real|en casi el 97 % de los casos."),
- ("limites", "narrador", 124.95, 143.00, .65, "También decimos lo que no logra.|En error promedio, todavía no le gana|a repetir el dato anterior.|No ve una granizada ni una plaga.|Y con siete años de cosechas,|no puede medir cuánto pega El Niño.|Alpa ordena qué revisar:|no es una alerta oficial,|ni reemplaza a quien conoce la finca."),
+ ("limites", "narrador", 124.95, 136.95, .65, "También decimos lo que no logra.|En error promedio, todavía no le gana|a repetir el dato anterior.|No ve una granizada ni una plaga.|Y con siete años de cosechas,|no puede medir cuánto pega El Niño."),
+ ("limites", "narrador-2", 23.45, 32.40, .45, "Alpa ordena qué revisar,|con una regla que todavía|debe validar un técnico.|No es una alerta oficial|ni reemplaza a quien conoce la finca."),
  ("recorrido", "narrador-cierre", 0.00, 14.50, .75, "Por dentro es un solo recorrido:|datos abiertos, limpieza, modelo,|API y página.|La arquitectura para Huawei Cloud|ya está preparada.|Ensayamos en local|el despliegue y el entrenamiento,|y falta llevarlos a la nube."),
- ("cierre", "narrador-cierre", 15.30, 25.30, .90, "Nadie puede adivinar una cosecha.|Pero sí podemos saber por dónde empezar.|Alpa:|datos abiertos, para mirar primero|donde más importa."),
+ ("cierre", "narrador-cierre", 15.30, 25.30, .90, "Nadie puede adivinar una cosecha.|Pero sí podemos saber por dónde empezar.|Alpa:|datos abiertos para mirar primero|donde más importa."),
 ]
 
 def llano(p):
@@ -80,14 +82,14 @@ def main():
         x = x.copy(); x[:f] *= np.linspace(0, 1, f); x[-f * 3:] *= np.linspace(1, 0, f * 3)
         sf.write(RAIZ / "assets/audio/_t.wav", x, SR)
         eq = "highpass=f=75,equalizer=f=260:t=q:w=1.1:g=-1.5,equalizer=f=3400:t=q:w=1.0:g=2" if toma != "asesora" else "highpass=f=110,equalizer=f=3200:t=q:w=1.0:g=1.5"
-        x = ffmpeg(RAIZ / "assets/audio/_t.wav", f"rubberband=tempo={TEMPO},{eq},acompressor=threshold=-26dB:ratio=2.4:attack=12:release=160:makeup=1")
+        x = ffmpeg(RAIZ / "assets/audio/_t.wav", f"rubberband=tempo={TEMPO(esc)},{eq},acompressor=threshold=-26dB:ratio=2.4:attack=12:release=160:makeup=1")
         hueco = np.zeros(int(pausa * SR), np.float32)
         ini = reloj + pausa
         pista += [hueco, x]; fin = ini + len(x) / SR
         e = escenas.setdefault(esc, {"voz": [ini, fin]}); e["voz"][1] = fin
-        ws = [w for w in voces[toma] if w["start"] >= a / SR - .12 and w["end"] <= b / SR + .15]
+        ws = [w for w in voces[toma] if w["end"] > a / SR + .08 and w["end"] <= b / SR + .15]
         g, t = alinear(texto.replace("|", " "), ws)
-        t = [[ini + max(u - a / SR, 0) / TEMPO, ini + max(v - a / SR, 0) / TEMPO] for u, v in t]
+        t = [[ini + max(u - a / SR, 0) / TEMPO(esc), ini + max(v - a / SR, 0) / TEMPO(esc)] for u, v in t]
         palabras += [{"p": p, "t": round(u, 3), "f": round(v, 3), "e": esc, "voz": toma.split("-")[0]} for p, (u, v) in zip(g, t)]
         k = 0
         for linea in texto.split("|"):

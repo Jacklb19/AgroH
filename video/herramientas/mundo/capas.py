@@ -27,8 +27,7 @@ def main(cache, datos):
     eco = json.load(open(datos / "economia.json", encoding="utf8"))["mayoristas"]
     cerca = lambda p: cKDTree(p).query(np.c_[X.ravel(), Y.ravel()], workers=-1)[1].reshape(H, W)
     def guardar(n, C, puntos=()):
-        k = cerca_actual; borde = (k != np.roll(k, 1, 0)) | (k != np.roll(k, 1, 1))
-        C = C * np.where(borde, .90, 1)[..., None]; C = C * (1 - .30 * dep[..., None] / 255)
+        C = C * (1 - .30 * dep[..., None] / 255)
         im = Image.fromarray(np.dstack([C.clip(0, 255), alfa]).astype(np.uint8), "RGBA")
         if len(puntos):
             g = Image.new("RGBA", (W * 2, H * 2), (0, 0, 0, 0)); d = ImageDraw.Draw(g)
@@ -40,7 +39,8 @@ def main(cache, datos):
     p = np.array([[a["lon"], a["lat"]] for a in mapa]); cerca_actual = cerca(p)
     guardar("produccion", rampa(np.array([a["cultivos"] for a in mapa])[cerca_actual], [6, 11, 16, 22, 30], ["#d6ecdf", "#a5d9bd", "#6ec99a", "#22a35f", "#1a7a4a", "#155436"]))
     p = spi[:, [1, 0]]; cerca_actual = cerca(p)
-    guardar("lluvia", rampa(spi[cerca_actual, 3], [-2, -1.5, -1, 0, 1], ["#b45309", "#d97706", "#f0b25a", "#dbe7ee", "#8fb8d8", "#2b6cb0"]))
+    guardar("lluvia", rampa(spi[cerca_actual, 3], [-2, -1.5, -1, 1], ["#b45309", "#d97706", "#f0b25a", "#dbe7ee", "#5b9bd5"]))
+    Image.open(cache / "capa-lluvia.png").resize((1200, 1260), Image.LANCZOS).save(datos.parent / "assets/img/sequia.png", optimize=True)  # el mismo mapa, para la escena de datos
     nombres = {}
     for a in mapa: nombres.setdefault(llano(a["municipio"]), (a["lon"], a["lat"]))
     alias = {"cucuta": "san jose de cucuta", "cartagena": "cartagena de indias", "tolu": "santiago de tolu", "cali": "santiago de cali", "penol": "el penol", "bogota, d.c.": None}

@@ -18,9 +18,9 @@
   <script>
     {
       const s = A.escena("relieve"), tl = gsap.timeline({ paused: true }), L = ANCLAS.mundo.lug, q = x => document.querySelector(x);
-      A.sigue(tl, q("#re-m"), L["Mar Caribe"], 0, 0, 5.6, 0, -230, -10); A.sigue(tl, q("#re-p"), L["Pico"], 0, 0, 6.2, 0, 0, -6);
+      A.sigue(tl, q("#re-m"), L["Mar Caribe"], 0, 0, 5.6, 0, 10, -30); A.sigue(tl, q("#re-p"), L["Pico"], 0, 0, 6.2, 0, 0, -6);
       tl.fromTo("#re-mar", { clipPath: "inset(-10% 100% -10% 0%)" }, { clipPath: "inset(-10% 0% -10% 0%)", duration: .7, ease: "power2.inOut" }, s.t("orilla") - .1);
-      tl.to("#re-mar", { opacity: 0, duration: .3 }, 4.9);
+      tl.to("#re-mar", { opacity: 0, duration: .3 }, 4.3);
       tl.fromTo("#re-pico i", { scaleY: 0 }, { scaleY: 1, duration: .35, ease: "power3.out" }, s.t("montaña") - .15); tl.fromTo("#re-pico b", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .3, ease: "power2.out" }, s.t("montaña"));
       tl.to("#re-pico", { opacity: 0, duration: .25 }, 5.0);
       ["r-Caribe", "r-Andina", "r-Pacífica", "r-Orinoquía", "r-Amazonía"].forEach((n, i) => { A.sigue(tl, q("#re-g" + i), L[n], 0, 5.6, 2.7, 0, [-80, -84, -210, -110, -110][i], -34, 1580); tl.fromTo(`#re-g${i}i`, { opacity: 0, scale: .7 }, { opacity: 1, scale: 1, duration: .28, ease: "back.out(2)" }, i < 4 ? s.t("clima") + .35 + i * .13 : 7.3); tl.to(`#re-g${i}i`, { opacity: 0, duration: .2 }, 8.05); });

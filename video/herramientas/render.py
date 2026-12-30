@@ -9,7 +9,7 @@ Deja salida/maestro.mp4 (sin sonido, calidad alta) y ../web/public/video/{alpa.m
 import json, re, subprocess, sys
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; S = R / "salida"; W = R.parent / "web/public/video"; S.mkdir(exist_ok=True); W.mkdir(parents=True, exist_ok=True)
-FPS, TOTAL, PORTADA = 30, 177.8, 176.5; HF = "npx --yes hyperframes@0.10.82"; M = S / "maestro.mp4"; N = round(TOTAL * FPS)
+FPS = 30; N = int(json.load(open(R / "tiempos.json", encoding="utf8"))["total"] * FPS); PORTADA = N / FPS - 1.2; HF = "npx --yes hyperframes@0.10.82"; M = S / "maestro.mp4"
 def corre(c, **k): subprocess.run(c, check=True, cwd=R, shell=isinstance(c, str), **k)
 def ff(*a): corre(["ffmpeg", "-y", "-v", "error", *map(str, a)])
 def render(a, b, f): corre(f'{HF} render . -o "{f}" --fps {FPS} --quality looks --workers 4 --browser-gpu --quiet' + (f" --start {a / FPS:.4f} --end {b / FPS:.4f}" if (a, b) != (0, N) else ""))
@@ -33,6 +33,6 @@ if "--entrega" not in sys.argv:
     else:
         render(0, N, S / "todo.mp4"); ff("-i", S / "todo.mp4", "-an", "-c:v", "copy", M)
 assert cuadros(M) == N, f"faltan cuadros: {cuadros(M)} de {N}"
-ff("-i", M, "-i", R / "assets/audio/mezcla.wav", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "slow", "-tune", "animation", "-crf", 23.5, "-maxrate", "4M", "-bufsize", "8M", "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-g", 60, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-b:a", "160k", "-ar", 48000, "-t", TOTAL, "-movflags", "+faststart", "-metadata", "title=Alpa: mirar primero donde más importa", "-metadata", "language=spa", W / "alpa.mp4")
+ff("-i", M, "-i", R / "assets/audio/mezcla.wav", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "slow", "-tune", "animation", "-crf", 23.5, "-maxrate", "4M", "-bufsize", "8M", "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-g", 60, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-b:a", "160k", "-ar", 48000, "-t", N / FPS, "-movflags", "+faststart", "-metadata", "title=Alpa: mirar primero donde más importa", "-metadata", "language=spa", W / "alpa.mp4")
 ff("-ss", PORTADA, "-i", M, "-frames:v", 1, "-q:v", 3, W / "alpa.jpg")
 print(f"alpa.mp4 {(W / 'alpa.mp4').stat().st_size / 1e6:.1f} MB · alpa.jpg {(W / 'alpa.jpg').stat().st_size / 1e3:.0f} kB")

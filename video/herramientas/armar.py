@@ -1,7 +1,7 @@
 """Arma index.html y los subtítulos a partir de tiempos.json. Uso: python herramientas/armar.py"""
 import html, json
 from pathlib import Path
-R = Path(__file__).resolve().parent.parent; T = json.load(open(R / "tiempos.json", encoding="utf8")); E = T["escenas"]; TOTAL = 177.8
+R = Path(__file__).resolve().parent.parent; T = json.load(open(R / "tiempos.json", encoding="utf8")); E = T["escenas"]; TOTAL = int(T["total"] * 30) / 30
 D = R / "assets" / "datos"; D.mkdir(parents=True, exist_ok=True); js = lambda n, v: (D / f"{n}.js").write_text(f"window.{n.upper()}=" + json.dumps(v, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf8")
 js("tiempos", {"total": TOTAL, "escenas": E, "palabras": T["palabras"]}); js("espinal", json.load(open(R / "datos/espinal.json", encoding="utf8")))
 # escena: segundos que entra antes de su voz, segundos que se queda después, capa
@@ -51,8 +51,8 @@ filas = "\n".join(f'    <div class="sb" id="sb{i}"><span>{html.escape(x)}</span>
 (R / "compositions/subtitulos.html").write_text(f'''<template>
   <style>
     #root {{ position: absolute; inset: 0; font-family: "Inter Tight", sans-serif; }}
-    .sb {{ position: absolute; left: 0; right: 0; bottom: 62px; text-align: center; opacity: 0; }}
-    .sb span {{ display: inline-block; padding: 11px 30px 14px; border-radius: 14px; background: rgba(5, 26, 18, .90); color: #fff; font-size: 46px; font-weight: 600; line-height: 1.16; letter-spacing: -.01em; }}
+    .sb {{ position: absolute; left: 0; right: 0; bottom: 54px; text-align: center; opacity: 0; }}
+    .sb span {{ display: inline-block; padding: 9px 32px 14px; border-radius: 16px; background: rgba(5, 26, 18, .90); color: #fff; font-size: 58px; font-weight: 600; line-height: 1.14; letter-spacing: -.015em; }}
   </style>
   <div id="root" data-composition-id="subtitulos" data-width="1920" data-height="1080" data-layout-allow-overlap>
 {filas}
