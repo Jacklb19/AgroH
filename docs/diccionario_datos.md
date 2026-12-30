@@ -1,7 +1,7 @@
 # Diccionario de Datos — AgroIA Colombia
 
 Definición completa de cada variable en las tablas de la base de datos PostgreSQL.  
-Motor: **PostgreSQL 15 (Supabase)** · Esquema: **Star Schema**
+Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 
 ---
 
@@ -54,6 +54,7 @@ Motor: **PostgreSQL 15 (Supabase)** · Esquema: **Star Schema**
 | `semestre` | CHAR(1) | No | `A` (Ene–Jun) o `B` (Jul–Dic) |
 | `nombre_mes` | VARCHAR(20) | No | Nombre del mes en español (ej. `Enero`) |
 | `es_anio_nino` | BOOLEAN | No | `TRUE` si ese año fue clasificado como El Niño según NOAA |
+| `es_cierre_anual` | BOOLEAN | No | `TRUE` en diciembre: el período al que se asignan los datos anuales |
 
 ---
 
@@ -170,10 +171,7 @@ Motor: **PostgreSQL 15 (Supabase)** · Esquema: **Star Schema**
 | `id_tiempo` | INT (FK) | No | Período mensual |
 | `id_region` | INT (FK) | No | Región natural afectada |
 | `fase_enso` | VARCHAR(20) | Sí | `El Niño`, `La Niña` o `Neutro` |
-| `indice_spi` | DOUBLE PRECISION | Sí | Índice de Precipitación Estandarizado (negativo = déficit, positivo = exceso) |
-| `anomalia_precipitacion_pct` | DOUBLE PRECISION | Sí | Anomalía de precipitación respecto a la normal (%) |
-| `probabilidad_deficit_hidrico` | DOUBLE PRECISION | Sí | Probabilidad de déficit hídrico (0–1) |
-| `probabilidad_exceso_hidrico` | DOUBLE PRECISION | Sí | Probabilidad de exceso hídrico (0–1) |
+| `indice_oni` | DOUBLE PRECISION | Sí | Oceanic Niño Index de NOAA, en °C (≥ 0,5 El Niño; ≤ −0,5 La Niña) |
 | `fuente_origen` | VARCHAR(100) | Sí | Fuente: `NOAA`, `IDEAM`, `sintetico` |
 | `es_sintetico` | BOOLEAN | No | `TRUE` si el dato fue generado sintéticamente para completar brechas |
 
@@ -188,7 +186,7 @@ Motor: **PostgreSQL 15 (Supabase)** · Esquema: **Star Schema**
 | `tipo_insumo` | VARCHAR(50) | Sí | Categoría: `fertilizante`, `agroquimico`, `semilla`, `combustible`, `mano_de_obra` |
 | `nombre_insumo` | VARCHAR(100) | Sí | Nombre específico del insumo |
 | `precio_cop_unidad` | DOUBLE PRECISION | Sí | Precio en COP por unidad de medida |
-| `unidad_medida` | VARCHAR(20) | Sí | `kg`, `litro`, `bulto`, `jornal`, etc. |
+| `unidad_medida` | VARCHAR(50) | Sí | `kg`, `litro`, `bulto`, `jornal`, etc. |
 | `id_region` | INT (FK) | Sí | Región donde aplica el precio |
 | `fuente_origen` | VARCHAR(100) | Sí | Fuente del dato |
 | `es_sintetico` | BOOLEAN | No | `TRUE` si el dato fue generado sintéticamente |
@@ -207,7 +205,33 @@ Motor: **PostgreSQL 15 (Supabase)** · Esquema: **Star Schema**
 | `nombre_modelo` | VARCHAR(100) | No | Nombre: `xgboost_rendimiento`, `alerta_climatica` |
 | `fecha_entrenamiento` | TIMESTAMPTZ | Sí | Fecha y hora de entrenamiento |
 | `metricas_json` | JSONB | Sí | MAE, RMSE, R², parámetros Optuna, SHAP top features |
-| `activo` | BOOLEAN | No | `TRUE` si es la versión activa en producción |
+| `activo` | BOOLEAN | No | `TRUE` si es la versión que lee la web. Solo puede haber una por modelo |
+| `fecha_corte` | DATE | Sí | Fecha de la información más reciente que usó el modelo (no es el año pronosticado) |
+| `fuentes` | JSONB | Sí | Lista de `{nombre, fecha_disponible, referencia}`; la base rechaza listas incompletas |
+| `commit_codigo` | VARCHAR(40) | Sí | Commit del código que entrenó la versión |
+| `ejecucion` | VARCHAR(200) | Sí | Dónde se entrenó: `local` o el identificador del trabajo de ModelArts |
+
+---
+
+### `pred_pronostico`
+
+Es la tabla que alimenta la ficha municipal.
+
+| Columna | Tipo | Nulo | Descripción |
+|---------|------|:----:|-------------|
+| `id` | BIGSERIAL (PK) | No | Identificador de fila |
+| `id_version` | INT (FK) | No | Versión del modelo que la generó |
+| `id_municipio` | CHAR(5) (FK) | No | Municipio |
+| `id_cultivo` | INT (FK) | No | Cultivo |
+| `anio` | SMALLINT | No | Año pronosticado o evaluado |
+| `tipo` | VARCHAR(12) | No | `backtest` (año ya ocurrido, predicho sin conocerlo) o `pronostico` |
+| `escenario` | VARCHAR(10) | No | `Real` en backtest; `Neutral`, `El Niño` o `La Niña` en pronóstico |
+| `rendimiento_predicho` | DOUBLE PRECISION | No | t/ha |
+| `limite_inferior` / `limite_superior` | DOUBLE PRECISION | Sí | Rango probable del 90 % (t/ha) |
+| `rendimiento_real` | DOUBLE PRECISION | Sí | Valor observado; solo en backtest |
+| `shap_top` | JSONB | Sí | Factores que más pesaron |
+
+**Restricción única**: `(id_version, id_municipio, id_cultivo, anio, escenario)`
 
 ---
 
@@ -271,13 +295,29 @@ Motor: **PostgreSQL 15 (Supabase)** · Esquema: **Star Schema**
 
 ---
 
+### `chat_rate`
+
+| Columna | Tipo | Nulo | Descripción |
+|---------|------|:----:|-------------|
+| `clave` | TEXT (PK) | No | `global` o el hash con sal de la IP (la IP no se guarda) |
+| `dia` | DATE (PK) | No | Día del conteo |
+| `n` | INT | No | Mensajes enviados |
+
+---
+
+## Control de migraciones
+
+`schema_migrations` registra las migraciones aplicadas y `schema_repetibles` las vistas y permisos. Se administran con `python -m load.migrate`: ver [Base de datos](alpa/base-de-datos.md).
+
+---
+
 ## Vistas SQL (Power BI)
 
 | Vista | Descripción |
 |-------|-------------|
 | `v_dashboard_agro` | Producción agrícola por municipio × cultivo × año, cruzada con clima anual |
-| `v_monitor_climatico` | Datos climáticos mensuales por estación y municipio, con fase ENSO |
-| `v_predicciones_modelo` | Predicciones del modelo vs. datos reales con error absoluto |
+| `v_monitor_climatico` | Datos climáticos mensuales por estación y municipio, con fase ENSO e índice ONI |
+| `v_predicciones_modelo` | Real vs. predicho de la versión activa: backtest y escenario neutral de los años siguientes |
 | `v_alertas_climaticas` | Alertas climáticas activas con nivel de riesgo y descripción |
 
 ---

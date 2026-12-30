@@ -190,6 +190,7 @@ web/out/
 
 # Secrets
 .env
-.env.example
+.env.*
+!.env.example
 AgroIA_Informe_Diseno_Web.docx
 .vercel

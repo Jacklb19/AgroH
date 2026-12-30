@@ -283,32 +283,10 @@ def pronosticar(panel, ctx, params, rangos, rango_global):
 
 
 # ── Persistencia (solo inserciones) ─────────────────────────────────────
-DDL = """
-CREATE TABLE IF NOT EXISTS pred_pronostico (
-    id                  BIGSERIAL PRIMARY KEY,
-    id_version          INT NOT NULL REFERENCES model_version(id_version),
-    id_municipio        CHAR(5) NOT NULL REFERENCES dim_municipio(id_municipio),
-    id_cultivo          INT NOT NULL REFERENCES dim_cultivo(id_cultivo),
-    anio                SMALLINT NOT NULL,
-    tipo                VARCHAR(12) NOT NULL CHECK (tipo IN ('backtest', 'pronostico')),
-    escenario           VARCHAR(10) NOT NULL,
-    rendimiento_predicho DOUBLE PRECISION NOT NULL,
-    limite_inferior     DOUBLE PRECISION,
-    limite_superior     DOUBLE PRECISION,
-    rendimiento_real    DOUBLE PRECISION,
-    shap_top            JSONB,
-    UNIQUE (id_version, id_municipio, id_cultivo, anio, escenario)
-);
-CREATE INDEX IF NOT EXISTS idx_pred_pronostico_consulta
-    ON pred_pronostico (id_version, id_municipio, id_cultivo, anio);
-"""
-
-
 def guardar(engine, metricas, bt, fc):
     from psycopg2.extras import execute_values
 
     with engine.begin() as conn:
-        conn.execute(text(DDL))
         conn.execute(text("UPDATE model_version SET activo = FALSE WHERE nombre_modelo = :n"), {"n": MODEL_NAME})
         id_version = conn.execute(text("""
             INSERT INTO model_version (nombre_modelo, fecha_entrenamiento, metricas_json, activo)

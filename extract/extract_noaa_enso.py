@@ -46,7 +46,7 @@ def extract_noaa_enso() -> pd.DataFrame:
             return "Neutro"
             
         df["fase_enso"] = df["ANOM"].apply(get_fase)
-        df = df.rename(columns={"YR": "anio", "MON": "mes", "ANOM": "indice_spi"})
+        df = df.rename(columns={"YR": "anio", "MON": "mes", "ANOM": "indice_oni"})
         df["fuente_origen"] = "NOAA ONI"
         df["es_sintetico"] = False
         
@@ -71,14 +71,14 @@ def extract_noaa_enso() -> pd.DataFrame:
         # Simular ciclo ENSO (aprox 3-7 años)
         t = np.arange(len(df_synth))
         enso_cycle = np.sin(2 * np.pi * t / 48) + np.random.normal(0, 0.3, len(t))
-        df_synth["indice_spi"] = np.round(enso_cycle, 2)
+        df_synth["indice_oni"] = np.round(enso_cycle, 2)
         
         def get_fase(anom):
             if anom >= 0.5: return "El Niño"
             if anom <= -0.5: return "La Niña"
             return "Neutro"
             
-        df_synth["fase_enso"] = df_synth["indice_spi"].apply(get_fase)
+        df_synth["fase_enso"] = df_synth["indice_oni"].apply(get_fase)
         df_synth["fuente_origen"] = "NOAA ONI (fallback sintetico)"
         df_synth["es_sintetico"] = True
         

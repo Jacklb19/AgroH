@@ -39,11 +39,8 @@ WITH clima_anual AS (
 enso_anual AS (
     SELECT
         dt.anio,
-        AVG(fa.indice_spi)                       AS spi_promedio,
-        AVG(fa.anomalia_precipitacion_pct)       AS anomalia_lluvia_pct,
-        AVG(fa.probabilidad_deficit_hidrico)     AS prob_deficit,
-        AVG(fa.probabilidad_exceso_hidrico)      AS prob_exceso,
-        BOOL_OR(dt.es_anio_nino)                 AS es_anio_nino
+        AVG(fa.indice_oni)       AS oni_promedio,
+        BOOL_OR(dt.es_anio_nino) AS es_anio_nino
     FROM fact_alerta_enso fa
     JOIN dim_tiempo dt ON dt.id_tiempo = fa.id_tiempo
     GROUP BY dt.anio
@@ -111,10 +108,7 @@ SELECT
     c.temp_semestre_a,
     c.temp_semestre_b,
     -- ENSO
-    e.spi_promedio,
-    e.anomalia_lluvia_pct,
-    e.prob_deficit,
-    e.prob_exceso,
+    e.oni_promedio,
     e.es_anio_nino,
     -- precios mercado
     pr.precio_promedio_cop_kg,
@@ -143,7 +137,7 @@ LEFT JOIN aptitud ap       ON ap.id_municipio = p.id_municipio AND ap.id_cultivo
 _LAG_COLS = [
     "lluvia_acumulada_anual",
     "temp_promedio_anual",
-    "spi_promedio",
+    "oni_promedio",
     "precio_promedio_cop_kg",
 ]
 _HIST_COLS_MUNI = ["rendimiento_t_ha", "produccion_total_ton"]

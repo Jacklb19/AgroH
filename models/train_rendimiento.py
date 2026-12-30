@@ -60,21 +60,7 @@ def _registrar_version(engine, model_name: str, metrics: dict) -> int:
     return id_version
 
 
-def _ensure_shap_column(engine) -> bool:
-    from sqlalchemy import text
-
-    try:
-        with engine.begin() as conn:
-            conn.execute(
-                text("ALTER TABLE pred_rendimiento ADD COLUMN IF NOT EXISTS shap_top JSONB")
-            )
-        return True
-    except Exception as e:
-        logger.warning("No se pudo asegurar columna shap_top: %s", e)
-        return False
-
-
-def _guardar_predicciones(engine, df_pred: pd.DataFrame, id_version: int | None, tiene_shap: bool) -> None:
+def _guardar_predicciones(engine, df_pred: pd.DataFrame, id_version: int | None) -> None:
     from load.db import upsert
 
     df_pred = df_pred.copy()
@@ -90,7 +76,7 @@ def _guardar_predicciones(engine, df_pred: pd.DataFrame, id_version: int | None,
         "intervalo_confianza_superior",
         "id_version",
     ]
-    if tiene_shap and "shap_top" in df_pred.columns:
+    if "shap_top" in df_pred.columns:
         cols.append("shap_top")
 
     for c in cols:
@@ -267,7 +253,6 @@ def train_and_report(engine=None) -> dict:
     logger.info("Modelo %s entrenado | R²=%.3f MAE=%.3f RMSE=%.3f", model_name, r2, mae, rmse)
 
     id_version = _registrar_version(engine, model_name, metrics)
-    tiene_shap = _ensure_shap_column(engine)
 
     # Predicciones sobre todo el dataset
     pred_todas = model.predict(X)
@@ -279,10 +264,10 @@ def train_and_report(engine=None) -> dict:
     df_pred["rendimiento_predicho_t_ha"]    = pred_todas
     df_pred["intervalo_confianza_inferior"] = pred_todas - mae
     df_pred["intervalo_confianza_superior"] = pred_todas + mae
-    if tiene_shap and shap_per_row is not None:
+    if shap_per_row is not None:
         df_pred["shap_top"] = [json.dumps(r, ensure_ascii=False) for r in shap_per_row]
 
-    _guardar_predicciones(engine, df_pred, id_version, tiene_shap)
+    _guardar_predicciones(engine, df_pred, id_version)
 
     return {"model_name": model_name, "metrics": metrics}
 

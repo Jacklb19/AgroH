@@ -1,78 +1,105 @@
-import os
+"""Conexión a PostgreSQL y carga de DataFrames por lotes."""
 import logging
-from sqlalchemy import create_engine, text
+import os
+from pathlib import Path
+
+import numpy as np
 from dotenv import load_dotenv
+from psycopg2.extras import execute_values
+from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-import urllib.parse
+HOSTS_LOCALES = {"localhost", "127.0.0.1", "::1"}
+MODOS_SSL = ("disable", "require", "verify-ca", "verify-full")
+FILAS_POR_LOTE = 2000
+
+
+class ErrorConfig(RuntimeError):
+    """Falta una variable de entorno o su valor no es válido."""
+
+
+def _env(*nombres: str, defecto: str | None = None) -> str | None:
+    """Primera variable con valor. Se aceptan los nombres del ETL (SUPABASE_DB_*) y los de la web (DB_*)."""
+    return next((v for n in nombres if (v := os.getenv(n))), defecto)
+
+
+def opciones_ssl(host: str) -> dict:
+    """
+    Parámetros TLS de libpq según DB_SSL y DB_SSL_CA.
+
+    `require` cifra pero no comprueba con quién habla; en RDS se usa `verify-full` con la CA del proveedor.
+    """
+    modo = _env("DB_SSL", defecto="disable" if host in HOSTS_LOCALES else "require")
+    if modo not in MODOS_SSL:
+        raise ErrorConfig(f"DB_SSL={modo} no es válido. Usa uno de: {', '.join(MODOS_SSL)}.")
+    if not modo.startswith("verify-"):
+        return {"sslmode": modo}
+    ca = _env("DB_SSL_CA")
+    if not ca or not Path(ca).is_file():
+        raise ErrorConfig(f"DB_SSL={modo} necesita DB_SSL_CA con la ruta del certificado .pem de la CA.")
+    return {"sslmode": modo, "sslrootcert": ca}
+
 
 def get_engine():
-    password = os.getenv('SUPABASE_DB_PASSWORD') or os.getenv('SUPABASE_DB_PASS', '')
-    encoded_password = urllib.parse.quote_plus(password)
-    host = os.getenv('SUPABASE_DB_HOST', 'localhost')
-    url = (
-        f"postgresql+psycopg2://{os.getenv('SUPABASE_DB_USER')}:"
-        f"{encoded_password}@"
-        f"{host}:"
-        f"{os.getenv('SUPABASE_DB_PORT', 5432)}/"
-        f"{os.getenv('SUPABASE_DB_NAME', 'postgres')}"
+    host = _env("SUPABASE_DB_HOST", "DB_HOST", defecto="localhost")
+    usuario = _env("SUPABASE_DB_USER", "DB_USER")
+    if not usuario:
+        raise ErrorConfig("Falta SUPABASE_DB_USER. Copia .env.example como .env y completa la conexión.")
+    puerto = _env("SUPABASE_DB_PORT", "DB_PORT", defecto="5432")
+    if not puerto.isdigit():
+        raise ErrorConfig(f"El puerto de la base de datos no es un número: {puerto}")
+    url = URL.create(
+        "postgresql+psycopg2",
+        username=usuario,
+        password=_env("SUPABASE_DB_PASSWORD", "SUPABASE_DB_PASS", "DB_PASSWORD"),
+        host=host,
+        port=int(puerto),
+        database=_env("SUPABASE_DB_NAME", "DB_NAME", defecto="postgres"),
     )
-    ssl_mode = "disable" if host in ["localhost", "127.0.0.1"] else "require"
-    return create_engine(url, connect_args={"sslmode": ssl_mode}, pool_pre_ping=True)
+    return create_engine(url, connect_args=opciones_ssl(host), pool_pre_ping=True)
 
 
 def init_schema(engine):
-    """Ejecuta schema.sql para crear todas las tablas si no existen."""
-    schema_path = os.path.join(os.path.dirname(__file__), "schema.sql")
-    with open(schema_path, "r", encoding="utf-8") as f:
-        sql = f.read()
-    with engine.begin() as conn:
-        conn.execute(text(sql))
-    logger.info("Schema inicializado correctamente")
+    """Crea la base si está vacía y aplica las migraciones pendientes."""
+    from load.migrate import aplicar
+
+    hechas = aplicar(engine)
+    logger.info("Esquema al día (%s)", ", ".join(hechas) if hechas else "sin cambios")
+
+
+def _valor(v):
+    # psycopg2 no conoce los tipos escalares de numpy.
+    return v.item() if isinstance(v, np.generic) else v
 
 
 def upsert(engine, table: str, df, conflict_cols: list):
     """
-    Inserta filas de un DataFrame en `table`.
-    Si ya existe el registro (por conflict_cols), lo actualiza (ON CONFLICT DO UPDATE).
+    Inserta un DataFrame en `table`, por lotes y en una sola transacción.
+    Si la clave `conflict_cols` ya existe, actualiza las demás columnas. NaN, NaT y None se guardan como NULL.
     """
     if df.empty:
-        logger.warning(f"DataFrame vacío para tabla {table}, se omite")
+        logger.warning("DataFrame vacío para tabla %s, se omite", table)
         return
 
     cols = list(df.columns)
-    placeholders = ", ".join([f":{c}" for c in cols])
-    update_set = ", ".join([
-        f"{c} = EXCLUDED.{c}" for c in cols if c not in conflict_cols
-    ])
-    conflict_str = ", ".join(conflict_cols)
+    # PostgreSQL rechaza actualizar dos veces la misma fila en una sentencia: gana la última, como al cargar
+    # fila por fila. Las claves con NULL nunca chocan entre sí.
+    repetidas = df.duplicated(subset=conflict_cols, keep="last") & df[conflict_cols].notna().all(axis=1)
+    if repetidas.any():
+        logger.warning("%s: %d filas repiten clave; se conserva la última", table, int(repetidas.sum()))
+        df = df[~repetidas]
 
-    if update_set:
-        stmt = f"""
-            INSERT INTO {table} ({', '.join(cols)})
-            VALUES ({placeholders})
-            ON CONFLICT ({conflict_str})
-            DO UPDATE SET {update_set}
-        """
-    else:
-        stmt = f"""
-            INSERT INTO {table} ({', '.join(cols)})
-            VALUES ({placeholders})
-            ON CONFLICT ({conflict_str})
-            DO NOTHING
-        """
-    import math
-    records = df.to_dict(orient="records")
-    # Reemplazar NaN/float nan con None para que psycopg2 envíe NULL correctamente
-    clean_records = []
-    for row in records:
-        clean_row = {
-            k: (None if (v is not None and isinstance(v, float) and math.isnan(v)) else v)
-            for k, v in row.items()
-        }
-        clean_records.append(clean_row)
-    with engine.begin() as conn:
-        conn.execute(text(stmt), clean_records)
-    logger.info(f"{table}: {len(clean_records)} filas insertadas/actualizadas")
+    actualizar = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols if c not in conflict_cols)
+    accion = f"DO UPDATE SET {actualizar}" if actualizar else "DO NOTHING"
+    sentencia = (
+        f"INSERT INTO {table} ({', '.join(cols)}) VALUES %s "
+        f"ON CONFLICT ({', '.join(conflict_cols)}) {accion}"
+    )
+    limpio = df.astype(object).where(df.notna(), None)
+    filas = [tuple(_valor(v) for v in fila) for fila in limpio.itertuples(index=False, name=None)]
+    with engine.begin() as conn, conn.connection.driver_connection.cursor() as cur:
+        execute_values(cur, sentencia, filas, page_size=FILAS_POR_LOTE)
+    logger.info("%s: %d filas insertadas/actualizadas", table, len(filas))

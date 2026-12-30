@@ -1,0 +1,88 @@
+-- Roles de la aplicación (repetible: se vuelve a aplicar con cada migración nueva y cubre las tablas nuevas).
+--
+--   alpa_web    solo lectura; escribe únicamente en la memoria y el contador del asistente (chat_*).
+--   alpa_carga  lee y escribe datos (dim_*, fact_*, pred_*, model_version); no crea ni borra tablas.
+--
+-- También retira el acceso que Supabase da a los roles de su API pública (anon, authenticated): la web se
+-- conecta por PostgreSQL y no usa esa API, así que las tablas no tienen por qué quedar expuestas en ella.
+--
+-- Se crean sin contraseña y sin permiso de inicio de sesión. Se habilitan con
+--   python -m load.migrate --clave-rol alpa_web     (lee ALPA_WEB_PASSWORD)
+--   python -m load.migrate --clave-rol alpa_carga   (lee ALPA_CARGA_PASSWORD)
+-- Las migraciones se ejecutan con el usuario administrador, nunca con estos roles.
+
+DO $permisos$
+DECLARE
+    rol   TEXT;
+    obj   RECORD;
+    chats CONSTANT TEXT[] := ARRAY['chat_session', 'chat_message', 'chat_rate'];
+BEGIN
+    FOREACH rol IN ARRAY ARRAY['alpa_web', 'alpa_carga'] LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rol) THEN
+            BEGIN
+                EXECUTE format('CREATE ROLE %I NOLOGIN', rol);
+            EXCEPTION WHEN insufficient_privilege THEN
+                RAISE WARNING 'Sin permiso para crear el rol %: se omite. Créalo con un usuario administrador.', rol;
+            END;
+        END IF;
+    END LOOP;
+
+    FOR obj IN
+        SELECT c.oid, c.relname AS nombre, c.relkind
+        FROM pg_class c
+        WHERE c.relnamespace = current_schema()::regnamespace
+          AND c.relkind IN ('r', 'v')
+          AND c.relname ~ '^(dim|fact|pred|chat|v)_|^model_version$'
+    LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_web') THEN
+            EXECUTE format('REVOKE ALL ON %I FROM alpa_web', obj.nombre);
+            EXECUTE format('GRANT SELECT ON %I TO alpa_web', obj.nombre);
+            IF obj.nombre = ANY (chats) THEN
+                EXECUTE format('GRANT INSERT, UPDATE, DELETE ON %I TO alpa_web', obj.nombre);
+            END IF;
+        END IF;
+
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alpa_carga') THEN
+            EXECUTE format('REVOKE ALL ON %I FROM alpa_carga', obj.nombre);
+            -- La carga no lee conversaciones.
+            IF obj.nombre <> ALL (chats) THEN
+                EXECUTE format('GRANT SELECT ON %I TO alpa_carga', obj.nombre);
+                IF obj.relkind = 'r' THEN
+                    EXECUTE format('GRANT INSERT, UPDATE, DELETE ON %I TO alpa_carga', obj.nombre);
+                END IF;
+            END IF;
+        END IF;
+    END LOOP;
+
+    -- Secuencias de las columnas SERIAL sobre las que cada rol inserta.
+    FOR obj IN
+        SELECT s.relname AS secuencia, t.relname AS tabla
+        FROM pg_class s
+        JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') AND d.classid = 'pg_class'::regclass
+        JOIN pg_class t ON t.oid = d.refobjid
+        WHERE s.relkind = 'S' AND s.relnamespace = current_schema()::regnamespace
+          AND t.relname ~ '^(dim|fact|pred|chat)_|^model_version$'
+    LOOP
+        rol := CASE WHEN obj.tabla = ANY (chats) THEN 'alpa_web' ELSE 'alpa_carga' END;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rol) THEN
+            EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE %I TO %I', obj.secuencia, rol);
+        END IF;
+    END LOOP;
+
+    -- Antes de PostgreSQL 15 cualquier rol podía crear tablas en el esquema public.
+    EXECUTE format('REVOKE CREATE ON SCHEMA %I FROM PUBLIC', current_schema());
+
+    FOREACH rol IN ARRAY ARRAY['alpa_web', 'alpa_carga'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rol) THEN
+            EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', current_schema(), rol);
+        END IF;
+    END LOOP;
+
+    FOREACH rol IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rol) THEN
+            EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', current_schema(), rol);
+            EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %I FROM %I', current_schema(), rol);
+        END IF;
+    END LOOP;
+END
+$permisos$;

@@ -75,9 +75,7 @@ Colombia es una de las naciones con mayor diversidad agroclimática del mundo, c
 | **Clima** | `humedad_promedio_anual` | Humedad relativa promedio anual (%) |
 | **Clima** | `brillo_solar_promedio` | Horas de brillo solar diario promedio |
 | **Clima** | `lluvia_semestre_a` / `lluvia_semestre_b` | Lluvia por semestre A (Ene–Jun) y B (Jul–Dic) |
-| **ENSO** | `spi_promedio` | Índice de Precipitación Estandarizado |
-| **ENSO** | `anomalia_lluvia_pct` | Anomalía de precipitación (%) vs. normal histórica |
-| **ENSO** | `prob_deficit` / `prob_exceso` | Probabilidad de déficit o exceso hídrico |
+| **ENSO** | `oni_promedio` | Oceanic Niño Index de NOAA (°C), promedio del año |
 | **ENSO** | `es_anio_nino_int` | Bandera: ¿Es año El Niño? (0/1) |
 | **Mercado** | `precio_promedio_cop_kg` | Precio mayorista promedio del cultivo (COP/kg) |
 | **Insumos** | `precio_insumo_promedio` | Precio promedio de insumos agrícolas (COP) |
@@ -201,6 +199,7 @@ Para ver y probar la solución funcionando en tiempo real a través de los sigui
 | [Fuentes de Datos](docs/fuentes_datos.md) | Descripción completa de cada dataset |
 | [Diccionario de Datos](docs/diccionario_datos.md) | Definición de cada variable en la base de datos |
 | [Arquitectura del Sistema](docs/architecture.md) | Diagrama e infraestructura del sistema |
+| [Base de datos](docs/alpa/base-de-datos.md) | Migraciones, roles, TLS y actualización de una base existente |
 | [Guía de Validación](docs/validation_guide.md) | Cómo reproducir resultados y pruebas ANOVA |
 | [Conclusiones](docs/conclusiones.md) | Hallazgos, limitaciones y trabajo futuro |
 
@@ -208,20 +207,28 @@ Para ver y probar la solución funcionando en tiempo real a través de los sigui
 
 ## ⚙️ Cómo Correr Localmente
 
+Necesitas Docker, Python 3.11 o superior y Node.js.
+
 ```bash
-# 1. Instalar dependencias del frontend
-cd web && npm install
+# 1. Base de datos local (PostgreSQL 16 en el puerto 55432)
+docker compose up -d db
 
-# 2. Iniciar servidor de desarrollo
-npm run dev
-# → http://localhost:3000
+# 2. Variables: los ejemplos ya apuntan a esa base
+cp .env.example .env
+cp web/.env.example web/.env.local
 
-# 3. (Opcional) Regenerar gráficas ANOVA
-cd .. && python -m validate.anova_tests --verbose
+# 3. Dependencias de Python y esquema de la base
+pip install -r requirements.txt
+python -m load.migrate
 
-# 4. (Opcional) Ejecutar pipeline ETL completo
+# 4. Datos: descarga las fuentes, carga y entrena
 python run_pipeline.py --mode all --once
+
+# 5. Aplicación web → http://localhost:3000
+cd web && npm ci && npm run dev
 ```
+
+Esquema, permisos, certificados y actualización de la base desplegada: [docs/alpa/base-de-datos.md](docs/alpa/base-de-datos.md).
 
 ---
 

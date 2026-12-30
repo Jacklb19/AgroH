@@ -34,6 +34,7 @@ def load_dim_tiempo(engine, anios_nino: list = None):
                 "semestre":     semestre,
                 "nombre_mes":   MESES[mes - 1],
                 "es_anio_nino": anio in anios_nino,
+                "es_cierre_anual": mes == 12,
             })
     df = pd.DataFrame(rows)
     upsert(engine, "dim_tiempo", df, ["fecha"])

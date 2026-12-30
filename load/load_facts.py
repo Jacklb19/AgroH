@@ -173,7 +173,7 @@ def load_fact_alerta_enso(engine, df_boletines: pd.DataFrame):
         "id_tiempo",
         "id_region",
         "fase_enso",
-        "indice_spi",
+        "indice_oni",
         "fuente_origen",
         "es_sintetico",
     ]
@@ -182,11 +182,6 @@ def load_fact_alerta_enso(engine, df_boletines: pd.DataFrame):
             df_expanded[col] = None
 
     df_fact = df_expanded[cols].drop_duplicates(subset=["id_tiempo", "id_region"])
-    
-    # Rellenar anomalías con 0 si no existen en NOAA
-    df_fact["anomalia_precipitacion_pct"] = None
-    df_fact["probabilidad_deficit_hidrico"] = None
-    df_fact["probabilidad_exceso_hidrico"] = None
     df_fact["fuente_origen"] = df_fact["fuente_origen"].fillna("NOAA ONI")
     df_fact["es_sintetico"] = df_fact["es_sintetico"].fillna(False)
     

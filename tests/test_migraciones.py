@@ -1,0 +1,301 @@
+"""Migraciones sobre PostgreSQL real: base vacía, copia de la desplegada y base antigua sin registro."""
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+
+import psycopg2
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError, ProgrammingError
+
+from load import migrate
+from tests.conftest import FIXTURES, ejecutar_archivo
+
+pytestmark = pytest.mark.db
+
+MIGRACIONES = migrate.CARPETA
+NUEVAS = ["003_pred_pronostico.sql", "004_evidencia_modelo.sql", "005_indice_oni.sql",
+          "006_alinear_columnas.sql", "007_asistente.sql", "R__1_vistas.sql", "R__2_permisos.sql"]
+
+DATOS = """
+INSERT INTO dim_region_natural (nombre_region) VALUES ('Andina');
+INSERT INTO dim_municipio (id_municipio, nombre_municipio, id_departamento, nombre_departamento, id_region)
+    VALUES ('73268', 'Espinal', '73', 'Tolima', 1), ('73001', 'Ibagué', '73', 'Tolima', 1);
+INSERT INTO dim_tiempo (fecha, anio, mes, trimestre, semestre, nombre_mes)
+    VALUES ('2023-12-01', 2023, 12, 4, 'B', 'diciembre'), ('2024-12-01', 2024, 12, 4, 'B', 'diciembre');
+INSERT INTO dim_cultivo (nombre_cultivo, nombre_normalizado, tipo_ciclo) VALUES ('Maíz', 'MAIZ', 'transitorio');
+INSERT INTO fact_produccion_agricola (id_municipio, id_cultivo, id_tiempo, area_cosechada_ha, produccion_total_ton, rendimiento_t_ha)
+    VALUES ('73268', 1, 1, 100, 513, 9.9), ('73268', 1, 2, 100, 468, 9.4), ('73001', 1, 2, 0, 0, 7);
+INSERT INTO dim_estacion_ideam (id_estacion, nombre_estacion, id_municipio) VALUES ('E1', 'Estación 1', '73268');
+INSERT INTO fact_clima_mensual (id_estacion, id_municipio, id_tiempo, precipitacion_mm, temperatura_media_c)
+    VALUES ('E1', '73268', 2, 80, 27);
+"""
+TABLA_PRONOSTICO = (MIGRACIONES / "003_pred_pronostico.sql").read_text(encoding="utf-8").split("CREATE INDEX")[0]
+CHAT = (MIGRACIONES / "007_asistente.sql").read_text(encoding="utf-8").split("-- clave")[0]
+
+
+def sql(engine, sentencia, **params):
+    with engine.begin() as conn:
+        r = conn.execute(text(sentencia), params)
+        return [tuple(f) for f in r] if r.returns_rows else None
+
+
+def crudo(engine, sentencias):
+    with engine.begin() as conn:
+        conn.exec_driver_sql(sentencias)
+
+
+def base_desplegada(engine):
+    """Reproduce la base que usa la demo: esquema de develop, 000-002 a mano y pred_pronostico del entrenador."""
+    ejecutar_archivo(engine, FIXTURES / "esquema_desplegado.sql")
+    ejecutar_archivo(engine, MIGRACIONES / "000_schema_version.sql")
+    ejecutar_archivo(engine, MIGRACIONES / "001_add_columns.sql")
+    crudo(engine, CHAT + TABLA_PRONOSTICO + DATOS)
+    crudo(engine, """
+        INSERT INTO fact_alerta_enso (id_tiempo, id_region, fase_enso, indice_oni) VALUES (2, 1, 'La Niña', -0.6);
+        INSERT INTO model_version (nombre_modelo, activo) VALUES
+            ('xgboost_pronostico', TRUE), ('xgboost_pronostico', TRUE), ('otro', TRUE);
+        INSERT INTO pred_pronostico (id_version, id_municipio, id_cultivo, anio, tipo, escenario, rendimiento_predicho)
+            VALUES (2, '73268', 1, 2025, 'pronostico', 'Neutral', 4.7);
+    """)
+    ejecutar_archivo(engine, MIGRACIONES / "002_corregir_rendimiento.sql")
+
+
+def base_antigua(engine):
+    """Base creada con el schema.sql anterior de main: sin schema_migrations, con indice_spi."""
+    ejecutar_archivo(engine, FIXTURES / "esquema_main_anterior.sql")
+    crudo(engine, DATOS)
+    crudo(engine, "INSERT INTO fact_alerta_enso (id_tiempo, id_region, fase_enso, indice_spi) VALUES (2, 1, 'La Niña', -0.6)")
+
+
+def esquema(engine):
+    """Columnas, restricciones, índices y vistas, sin depender del orden de las columnas en las tablas."""
+    propias = "table_name NOT LIKE 'backup%'"
+    return {
+        "columnas": sql(engine, f"""
+            SELECT table_name, column_name, data_type, character_maximum_length, is_nullable
+            FROM information_schema.columns WHERE table_schema = 'public' AND {propias} ORDER BY 1, 2"""),
+        "restricciones": sql(engine, """
+            SELECT conrelid::regclass::text AS t, contype::text, pg_get_constraintdef(oid) FROM pg_constraint
+            WHERE connamespace = 'public'::regnamespace ORDER BY 1, 2, 3"""),
+        "indices": sql(engine, """
+            SELECT tablename, regexp_replace(indexdef, 'INDEX \\S+ ON', 'INDEX ON')
+            FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1, 2"""),
+        "vistas": sql(engine, """
+            SELECT table_name, column_name, ordinal_position FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name LIKE 'v\\_%' ORDER BY 1, 3"""),
+    }
+
+
+# ── Los tres puntos de partida ──────────────────────────────────────────
+def test_desde_una_base_vacia(bd_vacia):
+    assert migrate.estado(bd_vacia)["vacia"]
+    assert migrate.aplicar(bd_vacia) == ["schema.sql", *NUEVAS]
+    assert migrate.aplicar(bd_vacia) == []
+    assert migrate.estado(bd_vacia) == {"vacia": False, "aplicadas": list(range(8)), "pendientes": []}
+
+
+def test_sobre_una_copia_de_la_base_desplegada(bd_vacia):
+    base_desplegada(bd_vacia)
+    crudo(bd_vacia, "DROP ROLE IF EXISTS prueba_powerbi; CREATE ROLE prueba_powerbi; GRANT SELECT ON v_dashboard_agro TO prueba_powerbi")
+    try:
+        antes = sql(bd_vacia, "SELECT * FROM fact_produccion_agricola ORDER BY id")
+        columnas_antes = sql(bd_vacia, """SELECT table_name, column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name LIKE 'v\\_%' ORDER BY table_name, ordinal_position""")
+
+        assert migrate.aplicar(bd_vacia) == NUEVAS
+
+        assert sql(bd_vacia, "SELECT * FROM fact_produccion_agricola ORDER BY id") == antes
+        assert sql(bd_vacia, "SELECT fase_enso, indice_oni FROM fact_alerta_enso") == [("La Niña", -0.6)]
+        # Había dos versiones activas: queda la que la web ya leía.
+        assert sql(bd_vacia, "SELECT id_version FROM model_version WHERE activo ORDER BY 1") == [(2,), (3,)]
+        # Los tableros conectados siguen encontrando sus columnas y su permiso.
+        ahora = sql(bd_vacia, """SELECT table_name, column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name LIKE 'v\\_%'""")
+        assert set(columnas_antes) <= set(ahora)
+        assert sql(bd_vacia, "SELECT has_table_privilege('prueba_powerbi', 'v_dashboard_agro', 'SELECT')") == [(True,)]
+        # El año sin clima ya no desaparece del tablero.
+        assert sql(bd_vacia, "SELECT anio, temperatura_media_c FROM v_dashboard_agro WHERE codigo_divipola = '73268' ORDER BY 1") \
+            == [(2023, None), (2024, 27.0)]
+    finally:
+        crudo(bd_vacia, "DROP OWNED BY prueba_powerbi; DROP ROLE prueba_powerbi")
+
+
+def test_sobre_una_base_antigua_sin_registro(bd_vacia):
+    base_antigua(bd_vacia)
+    hechas = migrate.aplicar(bd_vacia)
+    assert hechas == ["000_schema_version.sql", "001_add_columns.sql", "003_pred_pronostico.sql",
+                      "002_corregir_rendimiento.sql", *NUEVAS[1:]]
+    assert sql(bd_vacia, "SELECT fase_enso, indice_oni FROM fact_alerta_enso") == [("La Niña", -0.6)]
+    # La 002 recalcula producción ÷ área y deja vacío lo que no se cosechó.
+    assert sql(bd_vacia, "SELECT rendimiento_t_ha FROM fact_produccion_agricola ORDER BY id") == [(5.13,), (4.68,), (None,)]
+    assert migrate.aplicar(bd_vacia) == []
+
+
+def test_los_tres_caminos_llegan_al_mismo_esquema(bd_vacia):
+    resultados = {}
+    for nombre, preparar in [("vacia", None), ("desplegada", base_desplegada), ("antigua", base_antigua)]:
+        crudo(bd_vacia, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+        if preparar:
+            preparar(bd_vacia)
+        migrate.aplicar(bd_vacia)
+        resultados[nombre] = esquema(bd_vacia)
+    for parte in ("columnas", "restricciones", "indices", "vistas"):
+        assert resultados["desplegada"][parte] == resultados["vacia"][parte], parte
+        assert resultados["antigua"][parte] == resultados["vacia"][parte], parte
+
+
+# ── Garantías del programa ──────────────────────────────────────────────
+@pytest.fixture
+def carpeta(tmp_path):
+    destino = tmp_path / "migrations"
+    shutil.copytree(MIGRACIONES, destino)
+    return destino
+
+
+def test_editar_una_migracion_aplicada_se_rechaza(bd, carpeta):
+    (carpeta / "004_evidencia_modelo.sql").write_text("SELECT 1;", encoding="utf-8")
+    with pytest.raises(migrate.ErrorMigracion, match="004_evidencia_modelo.sql ya estaba aplicada"):
+        migrate.aplicar(bd, carpeta)
+
+
+def test_los_saltos_de_linea_de_windows_no_cambian_la_huella(bd, carpeta):
+    for ruta in carpeta.glob("*.sql"):
+        ruta.write_bytes(ruta.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    assert migrate.aplicar(bd, carpeta) == []
+
+
+def test_si_una_falla_no_queda_nada_a_medias(bd_vacia, carpeta):
+    (carpeta / "008_rota.sql").write_text("CREATE TABLE a_medias (id INT); SELECT no_existe;", encoding="utf-8")
+    with pytest.raises(migrate.ErrorMigracion, match="Falló 008_rota.sql"):
+        migrate.aplicar(bd_vacia, carpeta)
+    assert sql(bd_vacia, "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'") == [(0,)]
+
+
+def test_el_ensayo_no_cambia_la_base(bd_vacia):
+    assert migrate.aplicar(bd_vacia, ensayo=True) == ["schema.sql", *NUEVAS]
+    assert migrate.estado(bd_vacia)["vacia"]
+
+
+def test_dos_procesos_a_la_vez(url_prueba, bd_vacia):
+    motores = [create_engine(url_prueba) for _ in range(3)]
+    with ThreadPoolExecutor(3) as hilos:
+        resultados = list(hilos.map(migrate.aplicar, motores))
+    for m in motores:
+        m.dispose()
+    assert sorted(map(len, resultados)) == [0, 0, 8]
+
+
+def test_cambiar_una_vista_reaplica_tambien_los_permisos(bd, carpeta):
+    vistas = carpeta / "R__1_vistas.sql"
+    vistas.write_text(vistas.read_text(encoding="utf-8") + "\n-- cambio\n", encoding="utf-8")
+    assert migrate.aplicar(bd, carpeta) == ["R__1_vistas.sql", "R__2_permisos.sql"]
+    assert sql(bd, "SELECT has_table_privilege('alpa_web', 'v_dashboard_agro', 'SELECT')") == [(True,)]
+
+
+@pytest.mark.parametrize("nombre", ["8_corta.sql", "008-guion.sql", "R_una.sql"])
+def test_nombres_invalidos(tmp_path, nombre):
+    (tmp_path / nombre).write_text("SELECT 1;", encoding="utf-8")
+    with pytest.raises(migrate.ErrorMigracion, match="Nombre de migración inválido"):
+        migrate.descubrir(tmp_path)
+
+
+# ── Reglas de los datos ─────────────────────────────────────────────────
+def test_solo_una_version_activa_por_modelo(bd):
+    crudo(bd, "INSERT INTO model_version (nombre_modelo, activo) VALUES ('m', TRUE), ('m', FALSE), ('otro', TRUE)")
+    with pytest.raises(IntegrityError):
+        crudo(bd, "INSERT INTO model_version (nombre_modelo, activo) VALUES ('m', TRUE)")
+
+
+FUENTE = '{"nombre": "EVA", "fecha_disponible": "2026-08-28", "referencia": "https://www.datos.gov.co/d/uejq-wxrr"}'
+
+
+def test_las_fuentes_del_modelo_se_validan(bd):
+    casos = [
+        (f"[{FUENTE}]", True),
+        (f"[{FUENTE}, {FUENTE}]", True),
+        ("[]", False),
+        ("{}", False),
+        ('[{"nombre": "EVA"}]', False),
+        (f'[{FUENTE}, {{"nombre": "", "fecha_disponible": "2026-08-28", "referencia": "x"}}]', False),
+        ('[{"nombre": "EVA", "fecha_disponible": "agosto", "referencia": "x"}]', False),
+    ]
+    insertar = "INSERT INTO model_version (nombre_modelo, fecha_corte, fuentes) VALUES ('m', '2026-08-28', CAST(:f AS jsonb))"
+    for fuentes, valida in casos:
+        try:
+            sql(bd, insertar, f=fuentes)
+            aceptada = True
+        except IntegrityError:
+            aceptada = False
+        assert aceptada is valida, fuentes
+
+
+# ── Permisos ────────────────────────────────────────────────────────────
+PERMISOS = [
+    ("alpa_web", "SELECT * FROM fact_produccion_agricola", True),
+    ("alpa_web", "SELECT * FROM v_dashboard_agro", True),
+    ("alpa_web", "INSERT INTO chat_rate VALUES ('global', CURRENT_DATE, 1)", True),
+    ("alpa_web", "INSERT INTO chat_session (id_session) VALUES (gen_random_uuid())", True),
+    ("alpa_web", "UPDATE model_version SET activo = FALSE", False),
+    ("alpa_web", "INSERT INTO dim_region_natural (nombre_region) VALUES ('x')", False),
+    ("alpa_web", "DELETE FROM fact_produccion_agricola", False),
+    ("alpa_web", "SELECT * FROM schema_migrations", False),
+    ("alpa_web", "CREATE TABLE x (id INT)", False),
+    ("alpa_carga", "INSERT INTO dim_region_natural (nombre_region) VALUES ('x')", True),
+    ("alpa_carga", "INSERT INTO model_version (nombre_modelo) VALUES ('x')", True),
+    ("alpa_carga", "SELECT * FROM chat_message", False),
+    ("alpa_carga", "TRUNCATE fact_produccion_agricola", False),
+    ("alpa_carga", "DROP TABLE pred_pronostico", False),
+    ("alpa_carga", "CREATE TABLE x (id INT)", False),
+]
+
+
+def puede(engine, rol, sentencia) -> bool:
+    with engine.connect() as conn:
+        conn.exec_driver_sql(f"SET ROLE {rol}")
+        try:
+            conn.exec_driver_sql(sentencia)
+            return True
+        except ProgrammingError as exc:
+            assert "permission denied" in str(exc) or "must be owner" in str(exc), exc
+            return False
+        finally:
+            conn.rollback()
+
+
+def test_permisos_de_los_roles(bd):
+    for rol, sentencia, permitido in PERMISOS:
+        assert puede(bd, rol, sentencia) is permitido, (rol, sentencia)
+
+
+def test_la_api_publica_de_supabase_queda_sin_acceso(bd_vacia):
+    existia = sql(bd_vacia, "SELECT 1 FROM pg_roles WHERE rolname = 'anon'")
+    if not existia:
+        crudo(bd_vacia, "CREATE ROLE anon")
+    try:
+        crudo(bd_vacia, "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon")
+        migrate.aplicar(bd_vacia)
+        abiertas = sql(bd_vacia, """SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
+            AND relkind IN ('r', 'v') AND has_table_privilege('anon', oid, 'SELECT, INSERT, UPDATE, DELETE')""")
+        assert abiertas == []
+    finally:
+        if not existia:
+            crudo(bd_vacia, "DROP OWNED BY anon; DROP ROLE anon")
+
+
+def test_la_clave_habilita_el_rol(bd, url_prueba):
+    previo = sql(bd, "SELECT rolcanlogin, rolpassword FROM pg_authid WHERE rolname = 'alpa_web'")[0]
+    parametros = dict(host=url_prueba.host, port=url_prueba.port, dbname=url_prueba.database, user="alpa_web")
+    clave = "clave-de-prueba-con-%-y-'comilla'"
+    try:
+        with pytest.raises(migrate.ErrorMigracion, match="al menos 12"):
+            migrate.fijar_clave(bd, "alpa_web", "corta")
+        migrate.fijar_clave(bd, "alpa_web", clave)
+        guardada = sql(bd, "SELECT rolpassword FROM pg_authid WHERE rolname = 'alpa_web'")[0][0]
+        assert guardada.startswith("SCRAM-SHA-256$") and clave not in guardada
+        psycopg2.connect(password=clave, **parametros).close()
+        with pytest.raises(psycopg2.OperationalError):
+            psycopg2.connect(password="otra-clave-cualquiera", **parametros)
+    finally:
+        with bd.begin() as conn:
+            conn.exec_driver_sql("ALTER ROLE alpa_web " + ("LOGIN" if previo[0] else "NOLOGIN"))
+            conn.exec_driver_sql("ALTER ROLE alpa_web PASSWORD " + (f"'{previo[1]}'" if previo[1] else "NULL"))
