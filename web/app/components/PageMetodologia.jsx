@@ -2,7 +2,7 @@
 import LluviaEnso from "./charts/LluviaEnso";
 import { CITA, DOCS_URL, LIMITACIONES, REPO_URL, TRABAJO_FUTURO } from "./contenido";
 import { Icon } from "./icons";
-import { aniosDePrueba, balance, comparacion, enLista, fechaDe, lecturaLluvia, numero, plural, sobreRepetidas } from "./lecturas";
+import { aniosDePrueba, balance, coberturaPorAnio, comparacion, enLista, fechaDe, lecturaLluvia, numero, plural, sobreRepetidas } from "./lecturas";
 import { Estado, SectionHead } from "./ui";
 import useConsulta from "./useConsulta";
 import { fmtCompact, fmtNum } from "@/lib/format";
@@ -26,7 +26,7 @@ const proceso = ([desde, hasta], prueba) => [
   },
   {
     icon: "checkCircle", titulo: "Validamos", tono: "violet",
-    texto: `Para ${prueba.length ? enLista(prueba) : "cada año de prueba"}, el modelo se entrena solo con los años anteriores y se compara con lo que realmente pasó. Así se simula predecir el futuro de verdad.`,
+    texto: `Para ${prueba.length ? enLista(prueba) : "cada año de prueba"}, el modelo se entrena solo con los años anteriores y se compara con lo que realmente pasó. No es una prueba completamente ciega: esos resultados estaban a la vista mientras se comparaban diseños.`,
   },
 ];
 
@@ -39,14 +39,36 @@ const VARIABLES = [
   { icon: "trend",    t: "Escala de producción",   d: "Área cosechada del último año registrado." },
 ];
 
+/* Aciertos del rango en cada año de prueba, si la versión del modelo los midió. */
+function PorAnio({ cobertura: { filas, texto } }) {
+  const pct = (v) => (v == null ? "—" : `${numero(v * 100)} %`);
+  return (
+    <>
+      <h4 className="mini-title spaced">Aciertos del rango por año</h4>
+      <div className="table-scroll" tabIndex={0} role="group" aria-label="Aciertos del rango por año">
+        <table className="data-table compact">
+          <thead><tr><th scope="col">Año</th><th scope="col">Todas las cifras</th><th scope="col">Solo las que cambiaron</th></tr></thead>
+          <tbody>
+            {filas.map((f) => (
+              <tr key={f.anio}><th scope="row">{f.anio}</th><td className="num">{pct(f.cobertura)}</td><td className="num">{pct(f.cobertura_actualizadas)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {texto && <p className="fine-print">{texto}</p>}
+    </>
+  );
+}
+
 function Precision({ consulta }) {
   if (!consulta.datos) return <Estado consulta={consulta} cargando="Cargando métricas del modelo…" fallo="Las métricas no están disponibles." />;
-  const { metricas, version } = consulta.datos;
+  const { metricas, version, anio_proximo: proximo } = consulta.datos;
   const m = metricas?.modelo;
   if (!m) return <p className="panel-empty">Todavía no hay un modelo entrenado con métricas en la base de datos.</p>;
   const grupos = comparacion(metricas);
   const anios = aniosDePrueba(metricas);
   const cambiaron = metricas.actualizadas?.modelo;
+  const cobertura = coberturaPorAnio(metricas);
   const entrenado = fechaDe(String(version.fecha).slice(0, 10));
   return (
     <>
@@ -86,8 +108,10 @@ function Precision({ consulta }) {
           </table>
         </div>
       )}
+      {cobertura && <PorAnio cobertura={cobertura} />}
       <p className="fine-print">
-        {anios.length > 0 && `Medido con cosechas de ${enLista(anios)} que el modelo no conocía. `}
+        {anios.length > 0 && `Medido con cosechas de ${enLista(anios)}, después de entrenar solo con los años anteriores. Esos resultados estaban a la vista mientras se comparaban diseños, así que no es una prueba completamente ciega. `}
+        {proximo && `La primera será la EVA de ${proximo}: el pronóstico ya quedó emitido, con su fecha de corte. `}
         {grupos.length > 0 && `${balance(grupos[0])} ${sobreRepetidas(metricas)} `}
         Lo que agrega el modelo es un rango con aciertos medidos, algo que repetir la cifra no da.
         Versión {version.id}{entrenado && `, entrenada el ${entrenado}`}.
@@ -323,7 +347,7 @@ export default function PageMetodologia() {
                   <ul>
                     <li>Pipeline ETL en Python: extracción de datos.gov.co, DANE, NOAA, CHIRPS y NASA, limpieza y carga (<code>run_pipeline.py</code>).</li>
                     <li>PostgreSQL con esquema estrella: dimensiones de municipio, cultivo y tiempo; hechos de producción, clima, ENSO, suelo y precios.</li>
-                    <li>Pronóstico: <code>models/train_pronostico.py</code> → XGBoost sobre el cambio logarítmico frente al último rendimiento (pérdida absoluta{metricas?.alpha != null && `, atenuación ${numero(metricas.alpha)}`}), validado con años que no vio y con un rango del 90 %.</li>
+                    <li>Pronóstico: <code>models/train_pronostico.py</code> → XGBoost sobre el cambio logarítmico frente al último rendimiento (pérdida absoluta{metricas?.alpha != null && `, atenuación ${numero(metricas.alpha)}`}), validado con años posteriores a los de entrenamiento y con un rango del 90 %.</li>
                     <li>Resultados en <code>pred_pronostico</code> (backtest y pronósticos por escenario) y métricas en <code>model_version</code>.</li>
                     <li>Web en Next.js; asistente con Claude o Groq y consultas SQL mediante herramientas.</li>
                   </ul>

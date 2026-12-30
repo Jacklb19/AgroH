@@ -239,13 +239,20 @@ test("si el modelo no gana en error medio, la página lo dice", { skip: omitir }
     referencias: { modelo_mismas_filas: error(200, 0.762, 3.215), anio_anterior: error(200, 0.743, 3.608), mediana_historica: error(200, 1.632, 4.994) },
     actualizadas: { modelo: error(88, 1.669, 4.828), anio_anterior: error(88, 1.691, 5.444), mediana_historica: error(88, 2.189, 5.653) },
   };
-  const respuestas = { "/api/modelo": { fromDB: true, version: { id: 9, fecha: "2026-12-30" }, metricas, anios: [], enso: null, modelo_alertas: null } };
+  const fila = (anio, cobertura_actualizadas) => ({ horizonte: 1, anio, n: 200, cobertura: 0.95, cobertura_actualizadas });
+  metricas.cobertura_por_anio = [fila(2024, 0.83), fila(2025, 0.927)];
+  const activo = { fromDB: true, version: { id: 9, fecha: "2026-12-30" }, metricas, anios: [], anio_oficial: 2025, anio_proximo: 2026, enso: null, modelo_alertas: null };
+  const respuestas = { "/api/modelo": activo };
   for (const [ruta, zona] of [["/metodologia", "#precision"], ["/datos", "[role=tabpanel]:not([hidden])"]]) {
     const p = await abrir("datos", ruta, { respuestas });
     const leido = await texto(p, zona);
     assert.match(leido, /el modelo no le gana a repetir la última cifra \(0,76 frente a 0,74 t\/ha\), pero reduce los errores grandes/, ruta);
     assert.match(leido, /El 56\s% de los rendimientos de 2025 es idéntico al anterior/, ruta);
     assert.match(leido, /96,8 %/, ruta);
+    if (ruta === "/metodologia") {
+      assert.match(leido, /no es una prueba completamente ciega\. La primera será la EVA de 2026/);
+      assert.match(leido, /En 2024 el rango acertó menos: contuvo el 83\s% de las cifras que cambiaron/);
+    }
     await revisar(p, ruta);
     await p.cerrar();
   }

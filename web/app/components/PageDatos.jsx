@@ -36,8 +36,8 @@ function CalidadModelo({ metricas }) {
           <h2>¿Qué tan bien predice el modelo?</h2>
           {m && (
             <p className="panel-sub">
-              Lo probamos con {anios.length ? `cosechas de ${enLista(anios)}` : "cosechas"} que no había visto:
-              {" "}{plural(m.n, "pronóstico comparado", "pronósticos comparados")} con lo que realmente pasó.
+              Lo entrenamos solo con los años anteriores y comparamos {plural(m.n, "pronóstico", "pronósticos")}
+              {anios.length > 0 && ` de ${enLista(anios)}`} con lo que realmente pasó.
             </p>
           )}
         </div>
