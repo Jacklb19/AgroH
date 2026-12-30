@@ -200,6 +200,7 @@ AgroIA_Informe_Diseno_Web.docx
 *.tfstate
 *.tfstate.*
 *.tfvars
+plan.bin
 
 # Estado del despliegue en el servidor
 infra/ecs/.version
