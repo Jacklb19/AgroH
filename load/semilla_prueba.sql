@@ -12,21 +12,21 @@
 INSERT INTO dim_region_natural (nombre_region)
 VALUES ('Andina'), ('Caribe'), ('Pacífico'), ('Orinoquía'), ('Amazonía') ON CONFLICT DO NOTHING;
 
-INSERT INTO dim_municipio (id_municipio, nombre_municipio, id_departamento, nombre_departamento, id_region, latitud_centroide, longitud_centroide)
-SELECT v.id, v.nombre, LEFT(v.id, 2), v.depto, r.id_region, v.lat, v.lon
+INSERT INTO dim_municipio (id_municipio, nombre_municipio, id_departamento, nombre_departamento, id_region, latitud_centroide, longitud_centroide, altitud_msnm)
+SELECT v.id, v.nombre, LEFT(v.id, 2), v.depto, r.id_region, v.lat, v.lon, v.altitud
 FROM (VALUES
-    ('73268', 'ESPINAL', 'TOLIMA',    4.15, -74.88),
-    ('73671', 'SALDAÑA', 'TOLIMA',    3.93, -75.02),
-    ('73275', 'FLANDES', 'TOLIMA',    4.28, -74.82),
-    ('73001', 'IBAGUÉ',  'TOLIMA',    4.43, -75.20),
-    ('63001', 'ARMENIA', 'QUINDÍO',   4.53, -75.69),
-    ('05059', 'ARMENIA', 'ANTIOQUIA', 6.16, -75.79)       -- mismo nombre y código con cero inicial
-) AS v(id, nombre, depto, lat, lon)
+    ('73268', 'ESPINAL', 'TOLIMA',    4.15, -74.88, 320),
+    ('73671', 'SALDAÑA', 'TOLIMA',    3.93, -75.02, 310),
+    ('73275', 'FLANDES', 'TOLIMA',    4.28, -74.82, 290),
+    ('73001', 'IBAGUÉ',  'TOLIMA',    4.43, -75.20, 1285),
+    ('63001', 'ARMENIA', 'QUINDÍO',   4.53, -75.69, 1480),
+    ('05059', 'ARMENIA', 'ANTIOQUIA', 6.16, -75.79, 1800)       -- mismo nombre y código con cero inicial
+) AS v(id, nombre, depto, lat, lon, altitud)
 JOIN dim_region_natural r ON r.nombre_region = 'Andina';
 
-INSERT INTO dim_cultivo (nombre_cultivo, nombre_normalizado, tipo_ciclo) VALUES
-    ('Maíz', 'maiz', 'transitorio'), ('Arroz', 'arroz', 'transitorio'), ('Papa', 'papa', 'transitorio'),
-    ('Papaya', 'papaya', 'permanente'), ('Café', 'cafe', 'permanente');
+INSERT INTO dim_cultivo (nombre_cultivo, nombre_normalizado, tipo_ciclo, familia_botanica) VALUES
+    ('Maíz', 'MAIZ', 'transitorio', 'Cereales'), ('Arroz', 'ARROZ', 'transitorio', 'Cereales'), ('Papa', 'PAPA', 'transitorio', 'Tubérculos'),
+    ('Papaya', 'PAPAYA', 'permanente', 'Frutales'), ('Café', 'CAFE', 'permanente', 'Tropicales tradicionales');
 
 INSERT INTO dim_tiempo (fecha, anio, mes, trimestre, semestre, nombre_mes, es_cierre_anual)
 SELECT f, EXTRACT(YEAR FROM f), EXTRACT(MONTH FROM f), EXTRACT(QUARTER FROM f), CASE WHEN EXTRACT(MONTH FROM f) <= 6 THEN 'A' ELSE 'B' END,
@@ -40,7 +40,7 @@ SELECT s.muni, c.id_cultivo, t.id_tiempo, 1100, h.ha, h.ha * (s.base + d.desvio)
 FROM (VALUES ('73268', 'maiz', 5.0), ('73671', 'maiz', 4.0), ('73275', 'maiz', 5.0), ('63001', 'maiz', 3.0), ('05059', 'maiz', 2.0),
              ('73268', 'arroz', 7.0), ('73671', 'arroz', 7.5), ('63001', 'cafe', 1.0), ('05059', 'cafe', 1.2),
              ('63001', 'papa', 20.0), ('73268', 'papaya', 30.0)) AS s(muni, cultivo, base)
-JOIN dim_cultivo c ON c.nombre_normalizado = s.cultivo
+JOIN dim_cultivo c ON LOWER(c.nombre_normalizado) = s.cultivo
 CROSS JOIN (VALUES (2019, 0.0), (2020, 0.1), (2021, 0.2), (2022, 0.1), (2023, 0.0), (2024, 0.3), (2025, 0.5)) AS d(anio, desvio)
 JOIN dim_tiempo t ON t.anio = d.anio AND t.es_cierre_anual
 CROSS JOIN LATERAL (SELECT CASE WHEN s.muni = '73671' AND s.cultivo = 'arroz' AND d.anio = 2023 THEN 0 ELSE 1000 END AS ha) h;
@@ -66,7 +66,7 @@ CROSS JOIN (VALUES ('73268', 'maiz', 5.2, 4.2, 6.2), ('73671', 'maiz', 3.1, 2.1,
                    ('63001', 'maiz', 3.2, 2.2, 4.2), ('05059', 'maiz', 2.2, 1.2, 3.2),
                    ('73268', 'arroz', 7.2, 6.2, 8.2), ('73671', 'arroz', 7.6, 6.6, 8.6), ('63001', 'cafe', 1.1, 0.8, 1.4),
                    ('63001', 'papa', 21.0, 18.0, 24.0), ('73268', 'papaya', 31.0, 25.0, 37.0)) AS s(muni, cultivo, yhat, low, high)
-JOIN dim_cultivo c ON c.nombre_normalizado = s.cultivo
+JOIN dim_cultivo c ON LOWER(c.nombre_normalizado) = s.cultivo
 LEFT JOIN LATERAL (
     SELECT f.rendimiento_t_ha AS valor, t.anio FROM fact_produccion_agricola f JOIN dim_tiempo t USING (id_tiempo)
     WHERE f.id_municipio = s.muni AND f.id_cultivo = c.id_cultivo AND f.rendimiento_t_ha IS NOT NULL
@@ -85,27 +85,50 @@ INSERT INTO fact_alerta_enso (id_tiempo, id_region, fase_enso, indice_oni, fuent
 SELECT t.id_tiempo, r.id_region, CASE WHEN t.mes >= 7 THEN 'El Niño' ELSE 'Neutro' END, t.mes * 0.1 - 0.2, 'SINTÉTICO', TRUE
 FROM dim_tiempo t CROSS JOIN dim_region_natural r WHERE t.anio = 2026 AND t.mes <= 10;
 
-INSERT INTO fact_aptitud_suelo (id_municipio, id_cultivo, clase_aptitud)
-SELECT s.muni, c.id_cultivo, s.clase
-FROM (VALUES ('73268', 'maiz', 'alta'), ('73671', 'arroz', 'alta'), ('73268', 'papa', 'no_apta')) AS s(muni, cultivo, clase)
-JOIN dim_cultivo c ON c.nombre_normalizado = s.cultivo;
+INSERT INTO fact_aptitud_suelo (id_municipio, id_cultivo, clase_aptitud, alcance, pct_alta, pct_media, pct_baja, pct_no_apta, pct_exclusion_legal)
+SELECT s.muni, c.id_cultivo, s.clase, c.nombre_cultivo, s.alta, 10, 5, 80 - s.alta, 5
+FROM (VALUES ('73268', 'maiz', 'alta', 70), ('73671', 'arroz', 'alta', 60), ('73268', 'papa', 'no_apta', 0)) AS s(muni, cultivo, clase, alta)
+JOIN dim_cultivo c ON LOWER(c.nombre_normalizado) = s.cultivo;
 
-INSERT INTO dim_estacion_ideam (id_estacion, nombre_estacion, id_municipio, latitud, longitud) VALUES ('SINT-01', 'Estación sintética', '73268', 4.15, -74.88);
-INSERT INTO fact_clima_mensual (id_estacion, id_municipio, id_tiempo, precipitacion_mm)
-SELECT 'SINT-01', '73268', id_tiempo, mes * 10 FROM dim_tiempo WHERE anio = 2026 AND mes <= 11;
+INSERT INTO dim_estacion_ideam (id_estacion, nombre_estacion, tipo_estacion, id_municipio, latitud, longitud, altitud_msnm, estado_activa)
+VALUES ('SINT-01', 'Estación sintética', 'Pluviométrica', '73268', 4.15, -74.88, 320, TRUE);
+INSERT INTO fact_clima_mensual (id_estacion, id_municipio, id_tiempo, precipitacion_mm, temperatura_media_c, temperatura_max_c,
+                                temperatura_min_c, humedad_relativa_pct, brillo_solar_horas_dia, temperatura_estimada)
+SELECT 'SINT-01', '73268', id_tiempo, mes * 10, 28, 34, 23, 70, 5.5, TRUE FROM dim_tiempo WHERE anio = 2026 AND mes <= 11;
+
+-- Clima mensual completo de cada municipio: 2026 es seco de mayo a agosto.
+INSERT INTO fact_clima_municipio (id_municipio, id_tiempo, precipitacion_mm, precipitacion_normal_mm, spi_3, clase_spi, percentil_lluvia_3m,
+                                  temperatura_media_c, temperatura_max_c, temperatura_min_c, anomalia_temperatura_c,
+                                  humedad_relativa_pct, brillo_solar_horas_dia)
+SELECT m.id_municipio, t.id_tiempo, CASE WHEN s.seco THEN 30 ELSE 100 END, 100, CASE WHEN s.seco THEN -2.1 ELSE 0 END,
+       CASE WHEN s.seco THEN 'Sequía extrema' ELSE 'Normal' END, CASE WHEN s.seco THEN 1.8 ELSE 50 END,
+       30 - m.altitud_msnm * 0.006, 35 - m.altitud_msnm * 0.006, 25 - m.altitud_msnm * 0.006, CASE WHEN s.seco THEN 2 ELSE 0 END, 75, 5
+FROM dim_municipio m CROSS JOIN dim_tiempo t CROSS JOIN LATERAL (SELECT t.anio = 2026 AND t.mes BETWEEN 5 AND 8 AS seco) s
+WHERE t.fecha <= DATE '2026-11-01';
+
+INSERT INTO fact_censo_agropecuario (id_municipio, id_tiempo, anio_censo, area_total_ha, area_agropecuaria_ha, area_bosques_ha, area_no_agropecuaria_ha,
+                                     area_otros_usos_ha, area_pastos_ha, area_rastrojo_ha, area_agricola_ha, area_infraestructura_ha,
+                                     area_cultivos_ha, area_descanso_ha, area_barbecho_ha)
+SELECT id_municipio, (SELECT MIN(id_tiempo) FROM dim_tiempo), 2014, 1000, 800, 100, 50, 50, 300, 50, 400, 50, 350, 30, 20 FROM dim_municipio;
 
 -- Una fila marcada como sintética comprueba que /api/economia no publica ese tipo de datos.
-INSERT INTO fact_precios_insumos (id_tiempo, tipo_insumo, nombre_insumo, precio_cop_unidad, unidad_medida, fuente_origen, es_sintetico)
-SELECT t.id_tiempo, i.tipo, i.nombre, i.base + (t.anio - 2025) * 12 + t.mes, 'índice', 'SINTÉTICO', i.nombre = 'relleno'
+INSERT INTO fact_precios_insumos (id_tiempo, tipo_insumo, nombre_insumo, precio_cop_unidad, unidad_medida, id_region, fuente_origen, es_sintetico)
+SELECT t.id_tiempo, i.tipo, i.nombre, i.base + (t.anio - 2025) * 12 + t.mes, 'índice', r.id_region, 'SINTÉTICO', i.nombre = 'relleno'
 FROM dim_tiempo t CROSS JOIN (VALUES ('fertilizante', 'urea_46', 100), ('fertilizante', 'dap_18_46', 120), ('agroquimico', 'glifosato', 80), ('agroquimico', 'relleno', 999)) AS i(tipo, nombre, base)
+CROSS JOIN dim_region_natural r
 WHERE t.anio IN (2025, 2026) AND t.fecha <= DATE '2026-10-01';
 
 INSERT INTO dim_central_abastos (nombre_central, ciudad, id_municipio) VALUES ('Central sintética', 'IBAGUÉ', '73001');
-INSERT INTO fact_precios_mayoristas (id_central, id_cultivo, id_tiempo, precio_min_cop_kg, precio_max_cop_kg, precio_promedio_cop_kg)
-SELECT a.id_central, c.id_cultivo, t.id_tiempo, 900, 1100, 1000 + c.id_cultivo
-FROM dim_central_abastos a CROSS JOIN dim_cultivo c JOIN dim_tiempo t ON t.fecha = DATE '2026-11-01'
-WHERE c.nombre_normalizado IN ('maiz', 'papa');
+INSERT INTO dim_producto_mayorista (nombre_producto, id_cultivo)
+SELECT v.producto, c.id_cultivo FROM (VALUES ('Maíz amarillo', 'maiz'), ('Papa parda', 'papa')) AS v(producto, cultivo)
+JOIN dim_cultivo c ON LOWER(c.nombre_normalizado) = v.cultivo;
+INSERT INTO fact_precios_mayoristas (id_central, id_producto, id_cultivo, id_tiempo, precio_min_cop_kg, precio_max_cop_kg, precio_promedio_cop_kg)
+SELECT a.id_central, p.id_producto, p.id_cultivo, t.id_tiempo, 900, 1100, 1000 + p.id_cultivo
+FROM dim_central_abastos a CROSS JOIN dim_producto_mayorista p JOIN dim_tiempo t ON t.fecha = DATE '2026-11-01';
+INSERT INTO fact_abastecimiento (id_central, id_producto, id_tiempo, toneladas)
+SELECT id_central, id_producto, id_tiempo, 120 FROM fact_precios_mayoristas;
 
-INSERT INTO fuente_dato (id_fuente, nombre, entidad, referencia, tabla, nivel, periodo, unidad, fecha_disponible, fecha_descarga, filas_origen, es_sintetico, calidad)
-VALUES ('uejq-wxrr', 'Datos sintéticos de prueba', 'Equipo del proyecto', 'load/semilla_prueba.sql', 'fact_produccion_agricola', 'municipio', '2019-2025', 't/ha',
-        '2026-08-28', '2026-12-01', 77, TRUE, '{"completitud_pct": {"produccion_total_ton": 100, "rendimiento_t_ha": 98.7}, "duplicados": 0}');
+INSERT INTO fuente_dato (id_fuente, nombre, entidad, referencia, licencia, tabla, nivel, periodo, unidad, fecha_version, fecha_disponible, fecha_descarga,
+                         filas_origen, sha256, es_sintetico, calidad)
+VALUES ('uejq-wxrr', 'Datos sintéticos de prueba', 'Equipo del proyecto', 'load/semilla_prueba.sql', 'Sin licencia: datos de prueba',
+        'fact_produccion_agricola', 'municipio', '2019-2025', 't/ha', '2026-08-28', '2026-08-28', '2026-12-01', 77, REPEAT('0', 64), TRUE, '{"completitud_pct": {"produccion_total_ton": 100, "rendimiento_t_ha": 98.7}, "duplicados": 0}');

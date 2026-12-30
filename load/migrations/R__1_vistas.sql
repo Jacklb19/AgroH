@@ -1,15 +1,58 @@
--- Vistas de Power BI (repetible: se vuelve a aplicar cuando cambia este archivo o hay una migración nueva).
+-- Vistas para Power BI (repetible: se vuelve a aplicar cuando cambia este archivo o hay una migración nueva).
 --
--- Conservan los nombres y columnas que ya usan los tableros conectados a la base desplegada y agregan las
--- que solo existían en schema.sql. DROP sin CASCADE a propósito: si otro objeto dependiera de una vista,
--- la migración falla y no cambia nada, en lugar de borrarlo.
+-- Ninguna columna sale vacía, salvo el valor real de un año que todavía no ocurre. Las reglas para armar los tableros
+-- están en web/POWERBI_INTEGRATION.md, y validate/auditar_nulos.py comprueba que esto se cumpla.
+--
+-- Las cuatro primeras conservan los nombres y columnas que ya usan los tableros conectados. DROP sin CASCADE a
+-- propósito: si otro objeto dependiera de una vista, la migración falla y no cambia nada, en lugar de borrarlo.
 
 DROP VIEW IF EXISTS v_dashboard_agro;
 DROP VIEW IF EXISTS v_monitor_climatico;
 DROP VIEW IF EXISTS v_predicciones_modelo;
 DROP VIEW IF EXISTS v_alertas_climaticas;
+DROP VIEW IF EXISTS v_clima_municipal;
+DROP VIEW IF EXISTS v_pronosticos;
+DROP VIEW IF EXISTS v_precios_mayoristas;
+DROP VIEW IF EXISTS v_abastecimiento;
+DROP VIEW IF EXISTS v_precios_insumos;
+DROP VIEW IF EXISTS v_aptitud_suelo;
+DROP VIEW IF EXISTS v_censo_agropecuario;
+DROP VIEW IF EXISTS v_municipio;
+DROP VIEW IF EXISTS v_enso_mensual;
 
--- 1 · Producción anual por municipio y cultivo, con el clima de ese año
+-- Piezas comunes ─────────────────────────────────────────────────────────
+
+CREATE VIEW v_municipio AS
+SELECT m.id_municipio AS codigo_divipola,
+       m.nombre_municipio,
+       m.nombre_departamento,
+       COALESCE(rn.nombre_region, 'Sin dato') AS nombre_region,
+       m.latitud_centroide,
+       m.longitud_centroide,
+       m.altitud_msnm
+FROM dim_municipio m
+LEFT JOIN dim_region_natural rn ON rn.id_region = m.id_region;
+
+-- El Niño de cada mes. La NOAA publica el índice con un mes de retraso: un mes reciente usa el último publicado, y
+-- mes_indice dice de cuándo es. Más de tres meses sin índice es "Sin dato".
+CREATE VIEW v_enso_mensual AS
+SELECT t.id_tiempo,
+       COALESCE(o.fase_enso, 'Sin dato') AS fase_enso,
+       o.indice_oni,
+       o.fecha AS mes_indice
+FROM dim_tiempo t
+LEFT JOIN LATERAL (
+    SELECT f.fase_enso, f.indice_oni, tf.fecha
+    FROM fact_alerta_enso f
+    JOIN dim_tiempo tf ON tf.id_tiempo = f.id_tiempo
+    WHERE NOT f.es_sintetico AND tf.fecha <= t.fecha AND tf.fecha > t.fecha - INTERVAL '3 months'
+    ORDER BY tf.fecha DESC, f.id_region
+    LIMIT 1
+) o ON TRUE;
+
+-- 1 · Producción anual por municipio y cultivo, con el clima de ese año ───
+-- rendimiento_t_ha es 0 cuando no hubo cosecha, como lo publica la EVA; estado_cosecha lo distingue. Para agrupar no se
+-- promedia el rendimiento: es la suma de la producción entre la suma del área cosechada.
 CREATE VIEW v_dashboard_agro AS
 WITH produccion_anual AS (
     SELECT DISTINCT ON (fp.id_municipio, fp.id_cultivo, t.anio) fp.*, t.anio
@@ -23,27 +66,28 @@ clima_anual AS (
            AVG(fc.precipitacion_mm)       AS precipitacion_mm_prom,
            SUM(fc.precipitacion_mm)       AS precipitacion_mm_total,
            AVG(fc.temperatura_media_c)    AS temperatura_media_c,
-           AVG(GREATEST(fc.temperatura_max_c, fc.temperatura_min_c)) AS temperatura_max_c,
-           AVG(LEAST(fc.temperatura_max_c, fc.temperatura_min_c))    AS temperatura_min_c,
+           AVG(fc.temperatura_max_c)      AS temperatura_max_c,
+           AVG(fc.temperatura_min_c)      AS temperatura_min_c,
            AVG(fc.humedad_relativa_pct)   AS humedad_relativa_pct,
-           AVG(fc.brillo_solar_horas_dia) AS brillo_solar_horas_dia
-    FROM fact_clima_mensual fc
+           AVG(fc.brillo_solar_horas_dia) AS brillo_solar_horas_dia,
+           MIN(fc.spi_3)                  AS spi_3_minimo
+    FROM fact_clima_municipio fc
     JOIN dim_tiempo t ON t.id_tiempo = fc.id_tiempo
     GROUP BY fc.id_municipio, t.anio
 )
-SELECT m.id_municipio         AS codigo_divipola,
+SELECT m.codigo_divipola,
        m.nombre_municipio,
        m.nombre_departamento,
-       rn.nombre_region,
+       m.nombre_region,
        m.latitud_centroide,
        m.longitud_centroide,
        c.nombre_cultivo,
-       c.tipo_ciclo,
+       COALESCE(c.tipo_ciclo, 'sin dato') AS tipo_ciclo,
        p.anio,
        p.area_sembrada_ha,
        p.area_cosechada_ha,
        p.produccion_total_ton,
-       p.rendimiento_t_ha,
+       COALESCE(p.rendimiento_t_ha, 0) AS rendimiento_t_ha,
        ca.precipitacion_mm_prom,
        ca.precipitacion_mm_total,
        ca.temperatura_media_c,
@@ -52,19 +96,23 @@ SELECT m.id_municipio         AS codigo_divipola,
        ca.anio                AS clima_fuente_anio,
        ca.ultimo_mes          AS clima_fuente_mes,
        ca.humedad_relativa_pct,
-       ca.brillo_solar_horas_dia
+       ca.brillo_solar_horas_dia,
+       COALESCE(c.familia_botanica, 'Sin dato') AS grupo_cultivo,
+       CASE WHEN p.area_cosechada_ha > 0 THEN 'Cosechado' ELSE 'Sin cosecha' END AS estado_cosecha,
+       ca.spi_3_minimo
 FROM produccion_anual p
-JOIN dim_municipio m ON m.id_municipio = p.id_municipio
-JOIN dim_cultivo c   ON c.id_cultivo = p.id_cultivo
-LEFT JOIN dim_region_natural rn ON rn.id_region = m.id_region
+JOIN v_municipio m ON m.codigo_divipola = p.id_municipio
+JOIN dim_cultivo c ON c.id_cultivo = p.id_cultivo
 LEFT JOIN clima_anual ca ON ca.id_municipio = p.id_municipio AND ca.anio = p.anio;
 
--- 2 · Clima mensual por estación, con la fase de El Niño / La Niña
+-- 2 · Lluvia medida en cada estación del IDEAM ───────────────────────────
+-- La temperatura, la humedad y el brillo solar son estimados para el punto de la estación. Para mapas y series
+-- completas se usa v_clima_municipal.
 CREATE VIEW v_monitor_climatico AS
-SELECT m.id_municipio AS codigo_divipola,
+SELECT m.codigo_divipola,
        m.nombre_municipio,
        m.nombre_departamento,
-       rn.nombre_region,
+       m.nombre_region,
        m.latitud_centroide,
        m.longitud_centroide,
        e.nombre_estacion,
@@ -76,25 +124,25 @@ SELECT m.id_municipio AS codigo_divipola,
        fc.temperatura_media_c,
        GREATEST(fc.temperatura_max_c, fc.temperatura_min_c) AS temperatura_max_c,
        LEAST(fc.temperatura_max_c, fc.temperatura_min_c)    AS temperatura_min_c,
-       COALESCE(fe.fase_enso, 'Sin dato') AS fase_enso,
-       fe.indice_oni,
+       n.fase_enso,
+       n.indice_oni,
        t.es_anio_nino,
        fc.humedad_relativa_pct,
        fc.brillo_solar_horas_dia
 FROM fact_clima_mensual fc
 JOIN dim_estacion_ideam e ON e.id_estacion = fc.id_estacion
-JOIN dim_municipio m ON m.id_municipio = fc.id_municipio
+JOIN v_municipio m ON m.codigo_divipola = fc.id_municipio
 JOIN dim_tiempo t ON t.id_tiempo = fc.id_tiempo
-LEFT JOIN dim_region_natural rn ON rn.id_region = m.id_region
-LEFT JOIN fact_alerta_enso fe ON fe.id_tiempo = fc.id_tiempo AND fe.id_region = m.id_region;
+JOIN v_enso_mensual n ON n.id_tiempo = fc.id_tiempo;
 
--- 3 · Real vs. predicho de la versión activa del pronóstico
---     Backtest: predicción hecha sin conocer ese año, con su valor real. Años siguientes: escenario neutral.
+-- 3 · Real vs. predicho de la versión activa del pronóstico ──────────────
+-- Backtest: predicción hecha sin conocer ese año, con su valor real. Años siguientes: escenario neutral, y el real
+-- queda vacío porque todavía no ocurre.
 CREATE VIEW v_predicciones_modelo AS
-SELECT m.id_municipio AS codigo_divipola,
+SELECT m.codigo_divipola,
        m.nombre_municipio,
        m.nombre_departamento,
-       rn.nombre_region,
+       m.nombre_region,
        m.latitud_centroide,
        m.longitud_centroide,
        c.nombre_cultivo,
@@ -112,30 +160,158 @@ SELECT m.id_municipio AS codigo_divipola,
        mv.fecha_corte
 FROM pred_pronostico p
 JOIN model_version mv ON mv.id_version = p.id_version AND mv.activo AND mv.nombre_modelo = 'xgboost_pronostico'
-JOIN dim_municipio m  ON m.id_municipio = p.id_municipio
-JOIN dim_cultivo c    ON c.id_cultivo = p.id_cultivo
-LEFT JOIN dim_region_natural rn ON rn.id_region = m.id_region
+JOIN v_municipio m ON m.codigo_divipola = p.id_municipio
+JOIN dim_cultivo c ON c.id_cultivo = p.id_cultivo
 WHERE p.tipo = 'backtest' OR p.escenario = 'Neutral';
 
--- 4 · Clasificación histórica de riesgo climático (modelo experimental)
+-- 4 · Sequía y exceso de lluvia, mes a mes ───────────────────────────────
+-- Sale del Índice Estandarizado de Precipitación (OMM), no de un modelo: compara los últimos tres meses con lo que llovió
+-- en esa época entre 1991 y 2020. score_probabilidad dice qué tan raro es (0,95: solo 5 de cada 100 años son más extremos).
 CREATE VIEW v_alertas_climaticas AS
-SELECT m.id_municipio AS codigo_divipola,
+SELECT m.codigo_divipola,
        m.nombre_municipio,
        m.nombre_departamento,
-       rn.nombre_region,
+       m.nombre_region,
        m.latitud_centroide,
        m.longitud_centroide,
        t.anio,
        t.mes,
        t.nombre_mes,
-       pa.nivel_riesgo,
-       pa.tipo_evento,
-       pa.score_probabilidad,
-       pa.descripcion_generada,
-       mv.nombre_modelo
-FROM pred_alerta_climatica pa
-JOIN dim_municipio m ON m.id_municipio = pa.id_municipio
-JOIN dim_tiempo t ON t.id_tiempo = pa.id_tiempo
-LEFT JOIN model_version mv ON mv.id_version = pa.id_version
-LEFT JOIN dim_region_natural rn ON rn.id_region = m.id_region
-WHERE pa.activa;
+       CASE WHEN ABS(fc.spi_3) >= 1.5 THEN 'ALTO' WHEN ABS(fc.spi_3) >= 1 THEN 'MEDIO' ELSE 'BAJO' END AS nivel_riesgo,
+       CASE WHEN fc.spi_3 <= -1 THEN 'SEQUIA' WHEN fc.spi_3 >= 1 THEN 'EXCESO_LLUVIA' ELSE 'NORMAL' END AS tipo_evento,
+       ABS(2 * fc.percentil_lluvia_3m / 100 - 1) AS score_probabilidad,
+       fc.clase_spi || ': de cada 100 años, en ' || ROUND(fc.percentil_lluvia_3m)
+           || ' llueve eso o menos en los mismos tres meses' AS descripcion_generada,
+       'Índice Estandarizado de Precipitación (SPI-3)'::text AS nombre_modelo,
+       fc.spi_3
+FROM fact_clima_municipio fc
+JOIN v_municipio m ON m.codigo_divipola = fc.id_municipio
+JOIN dim_tiempo t ON t.id_tiempo = fc.id_tiempo;
+
+-- 5 · Clima mensual completo de los 1.122 municipios ─────────────────────
+CREATE VIEW v_clima_municipal AS
+SELECT m.*,
+       t.fecha,
+       t.anio,
+       t.mes,
+       t.nombre_mes,
+       fc.precipitacion_mm,
+       fc.precipitacion_normal_mm,
+       fc.precipitacion_mm - fc.precipitacion_normal_mm AS diferencia_con_lo_normal_mm,
+       fc.spi_3,
+       fc.clase_spi,
+       fc.percentil_lluvia_3m,
+       fc.temperatura_media_c,
+       fc.temperatura_max_c,
+       fc.temperatura_min_c,
+       fc.anomalia_temperatura_c,
+       fc.humedad_relativa_pct,
+       fc.brillo_solar_horas_dia,
+       n.fase_enso,
+       n.indice_oni,
+       n.mes_indice
+FROM fact_clima_municipio fc
+JOIN v_municipio m ON m.codigo_divipola = fc.id_municipio
+JOIN dim_tiempo t ON t.id_tiempo = fc.id_tiempo
+JOIN v_enso_mensual n ON n.id_tiempo = fc.id_tiempo;
+
+-- 6 · Pronóstico de los próximos años, con sus escenarios ────────────────
+CREATE VIEW v_pronosticos AS
+SELECT m.*,
+       c.nombre_cultivo,
+       p.anio,
+       p.escenario,
+       p.rendimiento_predicho,
+       p.limite_inferior,
+       p.limite_superior,
+       p.referencia_t_ha,
+       p.referencia_anio,
+       CASE WHEN p.limite_superior < p.referencia_t_ha THEN 'Revisar' ELSE 'Monitorear' END AS prioridad_revision,
+       mv.id_version,
+       mv.fecha_corte
+FROM pred_pronostico p
+JOIN model_version mv ON mv.id_version = p.id_version AND mv.activo AND mv.nombre_modelo = 'xgboost_pronostico'
+JOIN v_municipio m ON m.codigo_divipola = p.id_municipio
+JOIN dim_cultivo c ON c.id_cultivo = p.id_cultivo
+WHERE p.tipo = 'pronostico' AND p.referencia_t_ha IS NOT NULL;
+
+-- 7 · Mercado, insumos, suelo y censo ────────────────────────────────────
+CREATE VIEW v_precios_mayoristas AS
+SELECT m.*,
+       ca.nombre_central,
+       pr.nombre_producto,
+       c.nombre_cultivo,
+       t.fecha,
+       t.anio,
+       t.mes,
+       f.precio_min_cop_kg,
+       f.precio_max_cop_kg,
+       f.precio_promedio_cop_kg
+FROM fact_precios_mayoristas f
+JOIN dim_central_abastos ca ON ca.id_central = f.id_central
+JOIN v_municipio m ON m.codigo_divipola = ca.id_municipio
+JOIN dim_producto_mayorista pr ON pr.id_producto = f.id_producto
+JOIN dim_cultivo c ON c.id_cultivo = pr.id_cultivo
+JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo;
+
+CREATE VIEW v_abastecimiento AS
+SELECT m.*,
+       ca.nombre_central,
+       pr.nombre_producto,
+       c.nombre_cultivo,
+       t.fecha,
+       t.anio,
+       t.mes,
+       f.toneladas
+FROM fact_abastecimiento f
+JOIN dim_central_abastos ca ON ca.id_central = f.id_central
+JOIN v_municipio m ON m.codigo_divipola = ca.id_municipio
+JOIN dim_producto_mayorista pr ON pr.id_producto = f.id_producto
+JOIN dim_cultivo c ON c.id_cultivo = pr.id_cultivo
+JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo;
+
+-- El índice es nacional y la tabla lo repite por región: aquí sale una sola vez.
+CREATE VIEW v_precios_insumos AS
+SELECT DISTINCT
+       t.fecha,
+       t.anio,
+       t.mes,
+       f.tipo_insumo,
+       f.nombre_insumo,
+       f.precio_cop_unidad AS indice,
+       f.unidad_medida
+FROM fact_precios_insumos f
+JOIN dim_tiempo t ON t.id_tiempo = f.id_tiempo
+WHERE NOT f.es_sintetico;
+
+CREATE VIEW v_aptitud_suelo AS
+SELECT m.*,
+       c.nombre_cultivo,
+       f.alcance,
+       f.clase_aptitud,
+       f.pct_alta,
+       f.pct_media,
+       f.pct_baja,
+       f.pct_no_apta,
+       f.pct_exclusion_legal
+FROM fact_aptitud_suelo f
+JOIN v_municipio m ON m.codigo_divipola = f.id_municipio
+JOIN dim_cultivo c ON c.id_cultivo = f.id_cultivo;
+
+CREATE VIEW v_censo_agropecuario AS
+SELECT m.*,
+       f.anio_censo,
+       f.area_total_ha,
+       f.area_agropecuaria_ha,
+       f.area_bosques_ha,
+       f.area_no_agropecuaria_ha,
+       f.area_otros_usos_ha,
+       f.area_pastos_ha,
+       f.area_rastrojo_ha,
+       f.area_agricola_ha,
+       f.area_infraestructura_ha,
+       f.area_cultivos_ha,
+       f.area_descanso_ha,
+       f.area_barbecho_ha
+FROM fact_censo_agropecuario f
+JOIN v_municipio m ON m.codigo_divipola = f.id_municipio;
