@@ -219,17 +219,21 @@ def a_toneladas(df: pd.DataFrame, ajuste: float) -> pd.DataFrame:
 # ── Validación y pronóstico ─────────────────────────────────────────────
 def validar(prod: pd.DataFrame, ctx: dict, horizonte: int) -> pd.DataFrame:
     """
-    Pronostica hasta cuatro años pasados sin conocerlos. El primero solo sirve para calibrar el rango de los siguientes,
-    así que sale sin límites.
+    Pronostica hasta cuatro años pasados sin conocerlos. El rango se calibra con los años que ya se sabían al emitir cada
+    pronóstico; mientras no haya ninguno, sale sin límites. `descartada` marca las cifras reales que la limpieza toma por
+    errores de reporte: no calibran, y las métricas se dan con y sin ellas.
     """
     fin, inicio = int(prod["anio"].max()), int(prod["anio"].min())
     partes = []
     for anio in range(max(fin - 3, inicio + 2 * horizonte), fin + 1):
         panel = limpiar_objetivo(prod, anio - horizonte)
         modelo = Modelo(ejemplos(panel, ctx, horizonte, anio - horizonte))
-        prueba = modelo.predecir(con_real(construir_features(panel, ctx, anio, horizonte), panel))
-        if partes:
-            prueba = a_toneladas(prueba, ajuste_del_rango(pd.concat(partes)))
+        prueba = modelo.predecir(con_real(construir_features(panel, ctx, anio, horizonte), prod[prod["rendimiento"] > 0]))
+        limpias = pd.MultiIndex.from_frame(panel.loc[panel["rendimiento"].notna(), [*LLAVE, "anio"]])
+        prueba["descartada"] = ~pd.MultiIndex.from_frame(prueba[[*LLAVE, "anio"]]).isin(limpias)
+        sabidas = [p[~p["descartada"]] for p in partes if p["anio"].iat[0] <= anio - horizonte]
+        if sabidas:
+            prueba = a_toneladas(prueba, ajuste_del_rango(pd.concat(sabidas)))
         else:
             prueba["yhat"] = prueba["ultimo"] * np.exp(prueba["c"])
         partes.append(prueba)
@@ -246,7 +250,7 @@ def pronosticar(prod: pd.DataFrame, ctx: dict, horizonte: int, validacion: pd.Da
     central, aportes, ajuste = modelo.predecir(base), modelo.aportes(base), ajuste_del_rango(validacion)
     salida = []
     for escenario, efecto in efecto_del_oni(panel, ctx, base).items():
-        f = a_toneladas(central.assign(c=central["c"] + efecto), ajuste).assign(escenario=escenario)
+        f = a_toneladas(central.assign(**{v: central[v] + efecto for v in ("c", "c_inf", "c_sup")}), ajuste).assign(escenario=escenario)
         f["shap_top"] = _explicar(aportes.assign(oni=efecto), f["yhat"])
         salida.append(f)
     peso = aportes.abs().mean()
@@ -281,9 +285,24 @@ def _comparar(v: pd.DataFrame) -> dict:
     return r
 
 
-def resumir(validaciones: dict[int, pd.DataFrame], anios_datos: tuple[int, int]) -> dict:
-    """Métricas del último año. `actualizadas` deja solo las cifras que no repiten la anterior."""
+def _cobertura(validaciones: dict[int, pd.DataFrame]) -> list[dict]:
+    """Cuántas veces el valor real cayó dentro del rango, por horizonte y año."""
+    salida = []
+    for horizonte, v in validaciones.items():
+        for anio, d in v.dropna(subset=["lim_sup"]).groupby("anio"):
+            dentro = d["rendimiento"].between(d["lim_inf"], d["lim_sup"])
+            salida.append({"horizonte": horizonte, "anio": int(anio), "n": len(d), "cobertura": float(dentro.mean()),
+                           "cobertura_actualizadas": float(dentro[~d["repetida"]].mean())})
+    return salida
+
+
+def resumir(completas: dict[int, pd.DataFrame], anios_datos: tuple[int, int]) -> dict:
+    """
+    Métricas del último año. `actualizadas` deja solo las cifras que no repiten la anterior, y `con_descartadas` agrega las
+    que la limpieza toma por errores de reporte.
+    """
     fin = anios_datos[1]
+    validaciones = {h: v[~v["descartada"]] for h, v in completas.items()}
     v = validaciones[1]
     final, previas = v[v["anio"] == fin], v[v["anio"] < fin]
     general = _comparar(final)
@@ -299,6 +318,8 @@ def resumir(validaciones: dict[int, pd.DataFrame], anios_datos: tuple[int, int])
         "cobertura_rango_90": general["cobertura_rango_90"],
         "cifras_repetidas": float(final["repetida"].mean()),
         "actualizadas": _comparar(final[~final["repetida"]]),
+        "con_descartadas": _comparar(completas[1][completas[1]["anio"] == fin]),
+        "cobertura_por_anio": _cobertura(validaciones),
         "ajuste": {"anios": sorted(int(a) for a in previas["anio"].unique()), **_comparar(previas)},
         "a_dos_anios": _comparar(validaciones[2][validaciones[2]["anio"] == fin]),
         "params": PARAMS, "alpha": ALPHA, "features": FEATURES, "escenarios_oni": ESCENARIOS, "anios_datos": list(anios_datos),
@@ -323,6 +344,7 @@ def entrenar(ctx: dict) -> dict:
     prod = ctx["prod"]
     validaciones = {h: validar(prod, ctx, h) for h in HORIZONTES}
     metricas = resumir(validaciones, (int(prod["anio"].min()), int(prod["anio"].max())))
+    validaciones = {h: v[~v["descartada"]] for h, v in validaciones.items()}
     partes = [pronosticar(prod, ctx, h, validaciones[h]) for h in HORIZONTES]
     pronostico = pd.concat([p for p, _ in partes], ignore_index=True)
     metricas["anios_pronostico"] = sorted(int(a) for a in pronostico["anio"].unique())
