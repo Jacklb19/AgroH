@@ -87,7 +87,8 @@ qué causa el rendimiento.
 3. **Valor central:** pérdida absoluta con todas las cifras. Se aplica el 70 % del cambio estimado (`ALPHA`).
 4. **Rango:** cuantiles 5 % y 95 % ajustados solo con las cifras que cambiaron, ensanchados según el error de los años de
    validación (predicción conforme). Con todas las cifras, la repetición parecía certeza y el rango cubría apenas el 85 %.
-   Cada año se calibra solo con errores que ya se conocían al emitir su pronóstico.
+   Cada año se calibra solo con errores que ya se conocían al emitir su pronóstico. Si el valor central cae por fuera de los
+   cuantiles, el rango se extiende hasta él antes de ensancharlo: siempre queda margen a los dos lados.
 5. **Escenarios:** al valor central y a su rango se les suma el efecto que tuvo el índice ONI en los años de la EVA (ONI de +1
    y de −1).
 
@@ -115,7 +116,7 @@ Los parámetros se eligieron con 2022-2024. Los resultados de 2025 estaban a la 
 - **Monitorear:** hay evidencia suficiente y no se cumple lo anterior.
 - **Sin evidencia:** falta la referencia, el rango, una fuente o la fecha de corte.
 
-Con un rango honesto, `revisar` aparece en 11 de 32.538 pronósticos. En el piloto todo queda en `monitorear`. La regla es la del
+Con un rango honesto, `revisar` aparece en 8 de 32.538 pronósticos. En el piloto todo queda en `monitorear`. La regla es la del
 contrato (`docs/alpa/contrato-api.md`) y falta que el equipo la valide con un técnico agrícola antes de darla por definitiva.
 
 ## Uso

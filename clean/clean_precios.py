@@ -53,7 +53,13 @@ SIN_CULTIVO = {
 MES_PARCIAL = 0.5     # de las toneladas de un mes corriente; por debajo, el DANE publicó el mes a medias
 
 # Mercados cuya ciudad tiene homónimos y no traen el departamento, o usan un nombre corto.
-MERCADO_AMBIGUO = {"GRANADA": "50313", "SAN MARTIN": "50689", "SAN VICENTE": "05674", "VILLANUEVA": "85440"}
+MERCADO_AMBIGUO = {"GRANADA": "50313", "SAN MARTIN": "50689", "VILLANUEVA": "85440"}
+# Mercados que el DANE cambió de nombre: uno deja de reportar y el otro sigue, sin una sola fecha en común.
+MERCADO_RENOMBRADO = {
+    "Cali, Santa Helena": "Cali, Santa Elena",                      # febrero de 2022
+    "San Vicente (Antioquia)": "San Vicente Ferrer (Antioquia)",    # noviembre de 2023
+    "Pereira, La 41": "Pereira, La 41-Impala",                      # julio de 2025
+}
 CIUDAD = re.compile(r"^(?P<ciudad>Bogotá, D\.C\.|[^,(]+?)\s*(?:\((?P<depto>[^)]+)\))?(?:,.*)?$")
 
 
@@ -91,14 +97,15 @@ def municipio_de(mercado: str, municipios: Municipios) -> str:
 
 def normalizar_sipsa(*tablas: pd.DataFrame, antes_de: date) -> list[pd.DataFrame]:
     """
-    Deja las consultas del SIPSA con año, mes y un solo nombre por producto ("Limón Común" y "Limón común" son el
-    mismo). Solo meses completos: los anteriores a `antes_de`.
+    Deja las consultas del SIPSA con año, mes y un solo nombre por mercado y por producto ("Limón Común" y "Limón
+    común" son el mismo). Solo meses completos: los anteriores a `antes_de`.
     """
     tablas = [t[t["fecha"] < pd.Timestamp(antes_de)] for t in tablas]
     originales = pd.unique(pd.concat([t["producto"] for t in tablas]))
     por_clave = {clave(nombre_producto(p)): nombre_producto(p) for p in originales}
     nombres = {p: por_clave[clave(nombre_producto(p))] for p in originales}
-    return [t.assign(producto=t["producto"].map(nombres), anio=t["fecha"].dt.year, mes=t["fecha"].dt.month) for t in tablas]
+    return [t.assign(producto=t["producto"].map(nombres), mercado=t["mercado"].replace(MERCADO_RENOMBRADO),
+                     anio=t["fecha"].dt.year, mes=t["fecha"].dt.month) for t in tablas]
 
 
 def _con_cultivo(df: pd.DataFrame) -> pd.DataFrame:

@@ -99,6 +99,18 @@ def test_el_rango_se_calibra_con_las_cifras_que_cambiaron():
     assert cambiaron["cambio"].between(-0.5 - ajuste, 0.5 + ajuste).mean() == pytest.approx(0.9, abs=0.01)
 
 
+def test_el_valor_central_siempre_deja_margen_en_el_rango(ctx, monkeypatch):
+    panel = tp.limpiar_objetivo(ctx["prod"], 2025)
+    tr = tp.ejemplos(panel, ctx, 1, 2025)
+    modelo = tp.Modelo(tr)
+    # Los cuantiles se predicen aparte: aquí quedan todos por debajo del valor central.
+    monkeypatch.setattr(modelo, "rango", type("Rango", (), {"predict": lambda self, x: np.tile([-9.0, -8.0], (len(x), 1))})())
+    p = modelo.predecir(tr)
+    assert (p["c_sup"] == p["c"]).all() and (p["c_inf"] == -9).all()
+    t = tp.a_toneladas(p, 0.1)
+    np.testing.assert_allclose(t["lim_sup"] / t["yhat"], np.exp(0.1), rtol=1e-6)
+
+
 # ── Versión completa ────────────────────────────────────────────────────
 def test_la_version_se_puede_publicar(version):
     f = version["filas"]

@@ -182,9 +182,12 @@ class Modelo:
         self.rango = _ajustar(tr[~tr["repetida"]], FEATURES, objective="reg:quantileerror", quantile_alpha=np.array([cola, 1 - cola]))
 
     def predecir(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Copia de `df` con el cambio esperado (`c`) y los límites sin calibrar (`c_inf`, `c_sup`)."""
-        limites = self.rango.predict(_x(df, FEATURES))
-        return df.assign(c=ALPHA * self.central.predict(_x(df, FEATURES)), c_inf=limites.min(axis=1), c_sup=limites.max(axis=1))
+        """
+        Copia de `df` con el cambio esperado (`c`) y los límites sin calibrar (`c_inf`, `c_sup`). Son dos modelos y a veces
+        el valor central cae por fuera del rango: entonces el rango se extiende hasta él, antes de calibrarlo.
+        """
+        c, limites = ALPHA * self.central.predict(_x(df, FEATURES)), self.rango.predict(_x(df, FEATURES))
+        return df.assign(c=c, c_inf=np.minimum(limites.min(axis=1), c), c_sup=np.maximum(limites.max(axis=1), c))
 
     def aportes(self, df: pd.DataFrame) -> pd.DataFrame:
         """Aporte de cada grupo de variables al cambio (SHAP), en logaritmo."""

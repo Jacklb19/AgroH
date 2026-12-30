@@ -131,7 +131,8 @@ SELECT m.codigo_divipola,
        n.indice_oni,
        t.es_anio_nino,
        fc.humedad_relativa_pct,
-       fc.brillo_solar_horas_dia
+       fc.brillo_solar_horas_dia,
+       t.fecha
 FROM fact_clima_mensual fc
 JOIN dim_estacion_ideam e ON e.id_estacion = fc.id_estacion
 JOIN v_municipio m ON m.codigo_divipola = fc.id_municipio
@@ -223,7 +224,8 @@ SELECT m.codigo_divipola,
        fc.clase_spi || ': de cada 100 años, en ' || ROUND(fc.percentil_lluvia_3m)
            || ' llueve eso o menos en los mismos tres meses' AS descripcion_generada,
        'Índice Estandarizado de Precipitación (SPI-3)'::text AS nombre_modelo,
-       fc.spi_3
+       fc.spi_3,
+       t.fecha
 FROM fact_clima_municipio fc
 JOIN v_municipio m ON m.codigo_divipola = fc.id_municipio
 JOIN dim_tiempo t ON t.id_tiempo = fc.id_tiempo;

@@ -11,7 +11,7 @@ python run_pipeline.py --once --mode extended  # solo clima, precios, insumos, s
 python -m validate.auditar_nulos               # comprueba que no queden huecos
 ```
 
-La primera vez descarga cerca de 40 años de clima y tarda más. Después reutiliza lo guardado en `data/raw/`.
+La primera vez descarga cerca de 40 años de clima y tarda más. Después reutiliza lo guardado en `data/raw/`. La lluvia por estación es lo más lento: datos.gov.co agota el tiempo en algunos meses. Si ese paso falla, se repite el comando y solo pide los meses que faltan.
 
 - Cada fuente es un paso independiente. Si una falla, su tabla queda como estaba y el comando termina con código 1.
 - Cada tabla se reemplaza en una sola transacción. Si la carga trae menos del 80 % de las filas que había, se rechaza y la tabla queda como estaba.
@@ -29,7 +29,7 @@ Una actualización de prueba conviene hacerla en una base local. Cargar en la ba
 | Clima de cada municipio | 268.158 | noviembre de 2026 |
 | Lluvia medida en estaciones | 23.381 | octubre de 2026 |
 | El Niño / La Niña (ONI) | 1.190 | octubre de 2026 |
-| Precios mayoristas | 141.311 | noviembre de 2026 |
+| Precios mayoristas | 141.255 | noviembre de 2026 |
 | Abastecimiento | 118.177 | noviembre de 2026 |
 | Índice de precios de insumos | 26.275 | octubre de 2026 |
 | Aptitud del suelo | 22.420 | mapas vigentes |
@@ -68,9 +68,11 @@ El error es el de los valores normales. El de un mes concreto puede ser mayor.
 
 Solo quedan los meses con al menos el 90 % de los días y de las lecturas. Se descartan los pluviómetros descompuestos (el de Malpelo llegó a marcar 455.000 mm en un mes) y los tapados, comparándolos con el satélite. La temperatura de esa tabla es estimada y `temperatura_estimada` lo indica.
 
-La fuente tiene dos trampas que inflan la lluvia, y las dos se corrigen: algunos meses repite todas las lecturas, y 28 estaciones tienen dos sensores que miden lo mismo. Se usa uno por mes: el que cubre más días y, si empatan, el más cercano al satélite.
+La fuente tiene dos trampas que inflan la lluvia, y las dos se corrigen: algunos meses repite todas las lecturas, y 28 estaciones tienen dos sensores que miden lo mismo. Se usa uno por mes: el que cubre más días y, si empatan, el más cercano al satélite. Entre enero de 2018 y febrero de 2019 no se separaron, porque ninguna de esas 28 pasa entonces de las 144 lecturas diarias de un solo sensor, y el segundo aparece desde septiembre de 2023.
 
 **Meses sin ninguna estación:** enero de 2021; marzo, noviembre y diciembre de 2022; febrero de 2024; febrero y mayo de 2025; julio, agosto y noviembre de 2026. En ellos el IDEAM perdió varios días y ninguna llega al 90 %. El clima de cada municipio no tiene ese hueco.
+
+**Meses con menos de 50 estaciones**, cuando la mitad de los meses tiene más de 250: diciembre de 2023 (1), abril de 2024 (2), agosto de 2022 (3), septiembre de 2023 (7), septiembre de 2022 (23), febrero de 2022 (25), mayo de 2021 (26), mayo de 2023 (30) y octubre de 2024 (36). Su promedio nacional no representa al país.
 
 Cada estación queda en el municipio que declara el IDEAM. Si el nombre no está en DIVIPOLA ni en `config/synonyms_municipios.csv`, queda en la cabecera más cercana y se avisa.
 
@@ -80,9 +82,11 @@ Cada departamento pertenece completo a su región predominante, porque no hay un
 
 ### Precios y abastecimiento
 
-Los precios mayoristas juntan dos consultas del SIPSA: la diaria (36 productos desde 2020) y la mensual (unos 360 desde febrero de 2023). El DANE no publicó abril de 2023, agosto de 2024 ni abril de 2025 en la mensual, y en diciembre de 2024 la repite con cifras distintas; esos meses solo tienen los productos de la diaria. Cada producto apunta al cultivo de la EVA que le corresponde. Los importados y procesados se excluyen.
+Los precios mayoristas juntan dos consultas del SIPSA: la diaria (36 productos desde 2020) y la mensual (unos 360 desde **febrero de 2023**). El DANE no publicó abril de 2023, agosto de 2024 ni abril de 2025 en la mensual, y en diciembre de 2024 la repite con cifras distintas; esos meses solo tienen los productos de la diaria. Cada producto apunta al cultivo de la EVA que le corresponde. Los importados y procesados se excluyen.
 
-Por eso el promedio de un cultivo salta en esos meses: entran menos productos, no cambia el precio. En abril de 2023 el maíz pasa de 2.652 a 1.706 pesos por kilogramo solo porque queda un producto de siete. Las series se comparan **por producto**.
+Por eso el promedio de un cultivo salta en febrero de 2023, cuando entran 162 productos más, y en los meses incompletos: cambia la mezcla, no el precio. El maíz sube de 1.535 a 2.667 pesos por kilogramo en febrero de 2023. En abril el maíz pasa de 2.652 a 1.706 pesos por kilogramo solo porque queda un producto de siete. Las series se comparan **por producto**.
+
+Tres mercados cambiaron de nombre y quedan con el actual, para que su serie no se corte: Santa Helena pasó a Santa Elena (Cali, febrero de 2022), San Vicente a San Vicente Ferrer (Antioquia, noviembre de 2023) y La 41 a La 41-Impala (Pereira, julio de 2025). El DANE nunca reporta el nombre viejo y el nuevo en la misma fecha.
 
 **Abastecimiento, meses que faltan:** diciembre de 2020, todo 2021, enero, abril, agosto y diciembre de 2022, enero, abril, agosto y diciembre de 2023, y abril, agosto y diciembre de 2024 y de 2025. El DANE no los publica o entrega una parte mínima: abril de 2024 trae 19.544 toneladas frente a unas 480.000 habituales. Los incompletos se omiten.
 

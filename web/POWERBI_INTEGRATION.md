@@ -28,7 +28,8 @@ Las columnas de cada una están en el [diccionario de datos](../docs/diccionario
 ## 3. Relacionar
 
 - `v_municipio[codigo_divipola]` (uno) → `codigo_divipola` de las demás (varios). Usa los filtros de municipio, departamento y región de `v_municipio`.
-- Un calendario por mes para las vistas mensuales y uno por año para `v_dashboard_agro` y `v_pronosticos`.
+- Un calendario por mes para las vistas mensuales, unido por `fecha` (el día 1 de cada mes), y uno por año para `v_dashboard_agro` y `v_pronosticos`.
+- `v_metricas_modelo` y `v_cobertura_modelo` no se relacionan con ninguna: describen al modelo, no a un municipio.
 - **`codigo_divipola` es texto.** Si Power BI lo convierte en número se pierde el cero inicial de Antioquia y Atlántico: cámbialo a *Texto* al importar.
 - Para mapas, marca `latitud_centroide` y `longitud_centroide` como latitud y longitud. Es la cabecera del municipio.
 
@@ -70,11 +71,13 @@ AVERAGEX ( VALUES ( v_dashboard_agro[codigo_divipola] ), CALCULATE ( MAX ( v_das
 | `v_precios_insumos` | Es un índice (enero de 2021 = 100), no pesos. Los `total_…` son índices de grupo: no los mezcles con los insumos |
 | `v_alertas_climaticas` | Trae todos los meses, también los normales (`nivel_riesgo = "BAJO"`). Describe lo que ya ocurrió: no es una alerta oficial |
 | `v_predicciones_modelo` | `rendimiento_real` y `error_absoluto` están vacíos en los años por venir. Para medir el error, filtra `tipo = "backtest"` |
+| `v_metricas_modelo` | Una fila por método, horizonte y grupo de casos. Filtra `anios_adelante` y `casos_evaluados`: los errores no se suman ni se promedian |
+| `v_cobertura_modelo` | Una fila por horizonte y año. Filtra `anios_adelante` y no la promedies |
 | `v_clima_municipal` | Es una estimación en la cabecera, no una medición. `docs/alpa/datos.md` trae el error |
 | `v_precios_mayoristas` | Es el precio en la central de abastos, no el que recibe quien produce |
-| `v_precios_mayoristas` | Grafica **por producto**. El promedio por cultivo salta cuando faltan productos: abril de 2023, agosto y diciembre de 2024, y abril de 2025 |
+| `v_precios_mayoristas` | Grafica **por producto**. Un promedio por cultivo no se compara entre antes y después de **febrero de 2023**: ese mes pasa de 35 a 197 productos, y el maíz, de 1.535 a 2.667 pesos por kilogramo solo por eso. También salta donde faltan productos: abril de 2023, agosto y diciembre de 2024, y abril de 2025 |
 | `v_abastecimiento` | Faltan meses enteros (2021 y otros 15). Un total anual solo se compara entre años con los mismos meses. [Lista completa](../docs/alpa/datos.md#precios-y-abastecimiento) |
-| `v_monitor_climatico` | Faltan 10 meses en los que el IDEAM perdió lecturas. Para una serie sin cortes, `v_clima_municipal` |
+| `v_monitor_climatico` | Faltan 10 meses en los que el IDEAM perdió lecturas, y otros tienen muy pocas estaciones: diciembre de 2023 tiene una y abril de 2024, dos. Muestra al lado `DISTINCTCOUNT ( v_monitor_climatico[nombre_estacion] )`. Para una serie sin cortes, `v_clima_municipal`. [Lista completa](../docs/alpa/datos.md#lluvia-medida-en-estaciones) |
 | Todas las que tienen región | Es la del departamento completo: Pasto aparece en Pacífico |
 | `v_censo_agropecuario` | Es de 2014 |
 

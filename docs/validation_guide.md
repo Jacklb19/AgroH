@@ -8,7 +8,7 @@ Cómo comprobar, desde cero, lo que afirma el proyecto. Primero sigue «Correrlo
 python -m validate.auditar_nulos
 ```
 
-Debe terminar con «No hay nulos inesperados». Lista cada vacío aceptado con su razón; las razones se explican en [Datos](alpa/datos.md#valores-vacíos).
+Debe terminar con «No hay huecos inesperados». Lista cada vacío aceptado con su razón; las razones se explican en [Datos](alpa/datos.md#valores-vacíos).
 
 Conteos para comparar, de la carga del 30 de diciembre de 2026. Una carga posterior tendrá más filas:
 
@@ -21,7 +21,7 @@ SELECT id_fuente, periodo, filas_origen, fecha_version FROM fuente_dato ORDER BY
 | `dim_municipio` | 1.122 |
 | `fact_produccion_agricola` | 109.878 |
 | `fact_clima_municipio` | 268.158 |
-| `fact_precios_mayoristas` | 141.311 |
+| `fact_precios_mayoristas` | 141.255 |
 
 ## 2. Una cifra coincide con su fuente
 
