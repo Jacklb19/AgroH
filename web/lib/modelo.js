@@ -28,7 +28,7 @@ export const RENDIMIENTO_REAL = `CASE WHEN f.area_cosechada_ha > 0 AND f.producc
   THEN f.produccion_total_ton / f.area_cosechada_ha END`;
 
 /* Con qué se compara el pronóstico `p`: el último rendimiento que el modelo aceptó y su año. No es siempre el último de la
-   EVA, porque el entrenador descarta los que parecen errores de reporte. Con to_jsonb(), una base sin la migración 009
+   EVA, porque el entrenador descarta los años en que el rendimiento o el área parecen errores de reporte. Con to_jsonb(), una base sin la migración 009
    da null en lugar de fallar. */
 export const REFERENCIA      = "(to_jsonb(p)->>'referencia_t_ha')::float8";
 export const REFERENCIA_ANIO = "(to_jsonb(p)->>'referencia_anio')::int";

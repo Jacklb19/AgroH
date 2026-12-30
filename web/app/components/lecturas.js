@@ -22,10 +22,13 @@ export function fechaDe(iso) {
   return fecha && !Number.isNaN(fecha.getTime()) && fecha.toISOString().startsWith(iso) ? diaLargo.format(fecha) : null;
 }
 
+/* Por qué el modelo no usó una cifra publicada. Puede ser el rendimiento o una caída brusca del área; no se guarda cuál. */
+export const NO_USADA = "que el modelo no usó: el rendimiento o el área parecen un error de reporte";
+
 /* Aviso de que la EVA trae una cifra posterior a la referencia, que el modelo descartó; vacío si no la hay. */
 export function cifraDescartada(ultimo, anioReferencia) {
   if (anioReferencia == null || !(ultimo?.anio > anioReferencia)) return "";
-  return `La EVA trae una cifra más reciente, ${fmtNum(ultimo.valor)} t/ha en ${ultimo.anio}, que el modelo descartó por parecer un error de reporte.`;
+  return `La EVA trae una cifra más reciente, ${fmtNum(ultimo.valor)} t/ha en ${ultimo.anio}, ${NO_USADA}.`;
 }
 
 /* Por qué el año que se muestra todavía es un pronóstico; vacío si no se sabe. */

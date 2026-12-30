@@ -31,7 +31,7 @@ Nunca se rellena un valor que falte. El detalle de un fallo queda en el registro
 | `yhat`, `low`, `high` | rendimiento esperado y rango probable del 90 %, en t/ha |
 | `escenarios[]` | `escenario` (`Neutral`, `El Niño`, `La Niña`), `yhat`, `low`, `high` |
 | `historia[]` | `anio`, `real` (producción ÷ área cosechada; `null` si no hubo cosecha) y `backtest` |
-| `ultimo_real` | último rendimiento publicado en la EVA: `{ anio, valor }` o `null`. Si su año es posterior a `referencia_anio`, el modelo lo descartó |
+| `ultimo_real` | último rendimiento publicado en la EVA: `{ anio, valor }` o `null`. Si su año es posterior a `referencia_anio`, el modelo no lo usó: el rendimiento o el área parecen un error de reporte |
 | `variabilidad` | cuánto ha variado el rendimiento, sin contar lo publicado después de la referencia; `null` con menos de tres años |
 | `precision_cultivo` | error mediano (un decimal) y cobertura del rango, en %, solo en los casos de prueba en que la cifra cambió frente al año anterior; `null` con menos de veinte |
 
@@ -54,7 +54,7 @@ Lo que la versión no registró llega como `null` o lista vacía.
 | `monitorear` | hay evidencia completa y no se cumple lo anterior |
 | `sin_evidencia` | falta la versión, el corte, la procedencia, la referencia o el rango. `motivo` dice qué falta y `referencia_t_ha` es `null` |
 
-`referencia_t_ha` es el último rendimiento observado que el modelo aceptó y que ya se conocía en la fecha de corte, y `referencia_anio` su año. La guarda el entrenador en `pred_pronostico`; la API no la deduce. Puede ser distinta de `ultimo_real`, que es el último valor de la EVA tal como se publicó, aunque el modelo lo haya descartado por parecer un error de reporte.
+`referencia_t_ha` es el último rendimiento observado que el modelo aceptó y que ya se conocía en la fecha de corte, y `referencia_anio` su año. La guarda el entrenador en `pred_pronostico`; la API no la deduce. Puede ser distinta de `ultimo_real`, que es el último valor de la EVA tal como se publicó, aunque el modelo no lo haya usado porque el rendimiento o el área parecen un error de reporte.
 
 **Todo cambio esperado se calcula frente a `referencia_t_ha`**, en esta ruta y en `/api/prioridades`, `/api/comparativo`, `/api/mapa` y `/api/cultivo`. Compararlo con una cifra descartada daría cambios absurdos. Sin referencia no hay cambio.
 

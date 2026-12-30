@@ -273,7 +273,7 @@ const SPEC = {
     }),
     UltimoReal: {
       ...oNulo(objeto({ anio: entero, valor: numero })),
-      description: "Último rendimiento publicado en la EVA, aunque el modelo lo haya descartado; si es posterior a la referencia, se descartó",
+      description: "Último rendimiento publicado en la EVA, lo haya usado o no el modelo. Si es posterior a la referencia, no lo usó: el rendimiento o el área parecen un error de reporte",
     },
     Prediccion: objeto({
       fromDB: DE_BD,

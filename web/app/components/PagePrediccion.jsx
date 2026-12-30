@@ -6,7 +6,7 @@ import ForecastReview from "./ForecastReview";
 import SerieChart from "./charts/SerieChart";
 import TourOverlay from "./TourOverlay";
 import { Icon } from "./icons";
-import { cifraDescartada, numero, plural, porQueAnio, sinPronostico, supuestosEscenarios } from "./lecturas";
+import { NO_USADA, cifraDescartada, numero, plural, porQueAnio, sinPronostico, supuestosEscenarios } from "./lecturas";
 import { Panel, Tabs } from "./Tabs";
 import { Estado, Fallo, SectionHead, RiskBadge } from "./ui";
 import useConsulta from "./useConsulta";
@@ -240,7 +240,7 @@ function Comparativo({ r }) {
       </div>
       <p className="panel-foot">
         La referencia es el último rendimiento que aceptó el modelo en cada municipio.
-        {data.filas.some((f) => cifraDescartada(f.ultimo_real, f.referencia_anio)) && " * La EVA trae una cifra más reciente que el modelo descartó por parecer un error de reporte."}
+        {data.filas.some((f) => cifraDescartada(f.ultimo_real, f.referencia_anio)) && ` * La EVA trae una cifra más reciente ${NO_USADA}.`}
         {" "}Las diferencias reflejan lo que cada municipio ha reportado en las Evaluaciones Agropecuarias Municipales (EVA).
       </p>
     </>
