@@ -1,0 +1,273 @@
+/* Las cinco páginas en un navegador real contra la web construida: con la semilla sintética, con la base migrada pero
+   vacía y con la base caída. Sin Chrome ni Edge se omite, salvo en CI. */
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { promisify } from "node:util";
+import { consultar } from "../lib/db.js";
+import { RAIZ_WEB, arrancarWeb, proveedorFalso } from "./apoyo.mjs";
+import { EJECUTABLE, abrirNavegador } from "./navegador.mjs";
+
+const PAGINAS = ["/", "/prediccion", "/datos", "/asistente", "/metodologia"];
+/* Base migrada y sin datos. Sin DB_VACIA se crea con load.migrate, que necesita Python con requirements.txt, y se borra
+   al terminar. */
+const PROPIA = !process.env.DB_VACIA;
+const VACIA = process.env.DB_VACIA || `alpa_paginas_${process.pid}`;
+const omitir = !EJECUTABLE && !process.env.CI && "No hay un Chrome o Edge instalado (CHROME_PATH permite indicarlo).";
+
+let navegador;
+let modelo;
+const web = {};
+
+before(async () => {
+  if (omitir) return;
+  if (PROPIA) {
+    await consultar(`CREATE DATABASE ${VACIA}`, [], { reintentar: false });
+    await promisify(execFile)("python", ["-m", "load.migrate"], {
+      cwd: path.join(RAIZ_WEB, ".."), env: { ...process.env, DB_NAME: VACIA, PYTHONUTF8: "1" },
+    });
+  }
+  modelo = await proveedorFalso([{
+    id: "msg_1", type: "message", role: "assistant", model: "claude-sonnet-5-6", stop_reason: "end_turn", stop_sequence: null,
+    content: [{ type: "text", text: "Se esperan **5,2 t/ha**." }], usage: { input_tokens: 1, output_tokens: 1 },
+  }]);
+  const sinClaves = { ANTHROPIC_API_KEY: "", GROQ_API_KEY: "" };
+  [web.datos, web.vacia, web.caida, navegador] = await Promise.all([
+    arrancarWeb({ ...sinClaves, ANTHROPIC_API_KEY: "clave-de-prueba", ANTHROPIC_BASE_URL: modelo.url, CHAT_HASH_SALT: "paginas" }),
+    arrancarWeb({ ...sinClaves, DB_NAME: VACIA }),
+    arrancarWeb({ ...sinClaves, DB_HOST: "127.0.0.1", DB_PORT: "1" }),
+    abrirNavegador(),
+  ]);
+});
+after(async () => {
+  await navegador?.cerrar();
+  await Promise.all([...Object.values(web).map((w) => w.cerrar()), modelo?.cerrar()]);
+  if (PROPIA && !omitir) await consultar(`DROP DATABASE IF EXISTS ${VACIA} WITH (FORCE)`, [], { reintentar: false });
+  await globalThis._alpaPool?.end();
+});
+
+/* Abre una ruta sin salir a internet. `respuestas` sustituye lo que devuelve la API: { "/api/x": cuerpo }. */
+async function abrir(caso, ruta, { respuestas, ...medidas } = {}) {
+  const p = await navegador.abrirPagina(medidas);
+  await p.cdp("Network.setBlockedURLs", { urls: ["*fonts.googleapis.com*", "*fonts.gstatic.com*", "*app.powerbi.com*", "*/api/clima/*"] });
+  if (respuestas) {
+    await p.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `
+      const respuestas = ${JSON.stringify(respuestas)}, original = window.fetch;
+      window.fetch = (url, ...resto) => (url in respuestas ? Promise.resolve(Response.json(respuestas[url])) : original(url, ...resto));` });
+  }
+  await p.ir(web[caso].url + ruta);
+  return p;
+}
+const texto = (p, selector) => p.evaluar((s) => document.querySelector(s)?.innerText.trim() ?? null, selector);
+const pulsar = async (p, selector, contenido = "") => {
+  await p.evaluar((s, t) => {
+    const el = [...document.querySelectorAll(s)].find((x) => x.textContent.includes(t));
+    el.focus();
+    el.click();
+  }, selector, contenido);
+  await p.reposo();
+};
+/* React solo se entera del cambio si el valor se pone con el método nativo del campo. */
+const escribir = async (p, selector, valor) => {
+  await p.evaluar((s, v) => {
+    const el = document.querySelector(s);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, v);
+    el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+  }, selector, valor);
+  await p.reposo();
+};
+
+/* Lo que debe cumplir cualquier página, haya datos o no. */
+async function revisar(p, nombre) {
+  const r = await p.evaluar(() => {
+    const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
+    const niveles = [...document.querySelectorAll("main :is(h1, h2, h3, h4, h5, h6)")].filter((h) => h.checkVisibility()).map((h) => Number(h.tagName[1]));
+    const sinNombre = [...document.querySelectorAll("button, a[href], select, textarea, input")]
+      .filter((e) => !(e.textContent.trim() || e.ariaLabel || e.labels?.length)).map((e) => e.outerHTML.slice(0, 120));
+    return {
+      cuerpo: document.body.innerText,
+      principal: document.querySelector("main")?.innerText.length ?? 0,
+      h1: document.querySelectorAll("h1").length,
+      saltos: niveles.filter((n, i) => n > (niveles[i - 1] ?? 0) + 1),
+      repetidos: ids.filter((id, i) => ids.indexOf(id) !== i),
+      sinNombre,
+      sinAlt: document.querySelectorAll("img:not([alt])").length,
+      desborde: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  assert.doesNotMatch(r.cuerpo, /Application error|This page couldn.t load|undefined|NaN|\[object/, nombre);
+  assert.ok(r.principal > 200, `${nombre}: la página quedó casi en blanco`);
+  assert.deepEqual(
+    { h1: r.h1, saltos: r.saltos, repetidos: r.repetidos, sinNombre: r.sinNombre, sinAlt: r.sinAlt, desborde: Math.max(0, r.desborde) },
+    { h1: 1, saltos: [], repetidos: [], sinNombre: [], sinAlt: 0, desborde: 0 }, nombre);
+  assert.deepEqual(p.errores, [], nombre);
+}
+
+for (const [caso, titulo] of [["datos", "con datos"], ["vacia", "con la base vacía"], ["caida", "con la base caída"]]) {
+  test(`ninguna página se rompe ${titulo}, en escritorio ni en móvil`, { skip: omitir }, async () => {
+    for (const medidas of [{ ancho: 1280, alto: 900 }, { ancho: 375, alto: 812 }]) {
+      for (const ruta of PAGINAS) {
+        const nombre = `${ruta} a ${medidas.ancho} px`;
+        const p = await abrir(caso, ruta, medidas);
+        await revisar(p, nombre);
+        const avisos = await p.evaluar(() => document.querySelectorAll("[role=alert]").length);
+        assert.equal(avisos > 0, caso === "caida" && ruta !== "/asistente", `${nombre}: ${avisos} avisos de fallo`);
+        if (ruta === "/datos") {
+          for (const pestana of ["Precios", "Panorama"]) {
+            await pulsar(p, "[role=tab]", pestana);
+            await revisar(p, `${nombre}, ${pestana}`);
+          }
+        }
+        await p.cerrar();
+      }
+    }
+  });
+}
+
+test("Predicción abre con El Espinal y maíz, y muestra los tres estados de la tarjeta", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/prediccion");
+  const elegido = await p.evaluar(() => ["f-depto", "f-muni", "f-cultivo"].map((id) => document.getElementById(id).selectedOptions[0].text));
+  assert.deepEqual(elegido, ["Tolima", "Espinal", "Maíz"]);
+
+  const vistos = new Set();
+  for (const [municipio, etiqueta, detalle] of [
+    ["73268", "Monitorear", /Rendimiento de referencia\s+[\d,]+ t\/ha en 20\d\d/],
+    ["73671", "Priorizar revisión", /Rendimiento de referencia\s+[\d,]+ t\/ha en 20\d\d/],
+    ["73001", "Sin evidencia suficiente", /Falta /],
+  ]) {
+    await escribir(p, "#f-muni", municipio);
+    assert.equal(await texto(p, ".forecast-review"), null, "cambiar el municipio debe borrar el pronóstico anterior");
+    await pulsar(p, "form button[type=submit]");
+    assert.equal(await texto(p, ".forecast-review-status"), etiqueta);
+    assert.match(await texto(p, ".forecast-review"), detalle);
+    assert.match(await texto(p, ".result-card [role=status]"), /^Pronóstico listo: Maíz en /);
+    vistos.add(await p.evaluar(() => {
+      const { borderLeftStyle, borderLeftColor } = getComputedStyle(document.querySelector(".forecast-review"));
+      return `${document.querySelector(".forecast-review-status svg").innerHTML} ${borderLeftStyle} ${borderLeftColor}`;
+    }));
+    await revisar(p, etiqueta);
+  }
+  assert.equal(vistos.size, 3, "cada estado debe tener su icono y su borde");
+  await p.cerrar();
+});
+
+test("un pronóstico y un último dato en cero no rompen la página", { skip: omitir }, async () => {
+  const cero = {
+    municipio: { id: "73268", nombre: "Espinal", departamento: "Tolima" }, cultivo: { id: 1, nombre: "Maíz" }, anio: 2027,
+    yhat: 0, low: 0, high: 0, shap: [], historia: [{ anio: 2025, real: 0, backtest: null }], ultimo_real: { anio: 2025, valor: 0 },
+    escenarios: ["Neutral", "El Niño", "La Niña"].map((escenario) => ({ escenario, yhat: 0, low: 0, high: 0 })),
+    variabilidad: null, precision_cultivo: null, evidencia: null, prioridad_revision: null,
+  };
+  const p = await abrir("datos", "/prediccion", { respuestas: { "/api/prediccion": cero } });
+  await pulsar(p, "form button[type=submit]");
+  assert.match(await texto(p, ".result-num"), /^0,0\s*t\/ha$/);
+  assert.equal(await texto(p, ".forecast-review-status"), "Sin evidencia suficiente");
+  await revisar(p, "pronóstico en cero");
+  await p.cerrar();
+});
+
+test("si el modelo no gana en error medio, la página lo dice", { skip: omitir }, async () => {
+  const error = (n, mae, rmse) => ({ n, mae, rmse, r2: 0.9, error_relativo_mediano: 0.01 });
+  const metricas = {
+    validacion: "Año 2025, pronosticado sin conocerlo", anios_datos: [2019, 2025], cobertura_rango_90: 0.968, cifras_repetidas: 0.56,
+    modelo: error(200, 0.762, 3.215),
+    referencias: { modelo_mismas_filas: error(200, 0.762, 3.215), anio_anterior: error(200, 0.743, 3.608), mediana_historica: error(200, 1.632, 4.994) },
+    actualizadas: { modelo: error(88, 1.669, 4.828), anio_anterior: error(88, 1.691, 5.444), mediana_historica: error(88, 2.189, 5.653) },
+  };
+  const respuestas = { "/api/modelo": { fromDB: true, version: { id: 9, fecha: "2026-12-30" }, metricas, anios: [], enso: null, modelo_alertas: null } };
+  for (const [ruta, zona] of [["/metodologia", "#precision"], ["/datos", "[role=tabpanel]:not([hidden])"]]) {
+    const p = await abrir("datos", ruta, { respuestas });
+    const leido = await texto(p, zona);
+    assert.match(leido, /el modelo no le gana a repetir la última cifra \(0,76 frente a 0,74 t\/ha\), pero reduce los errores grandes/, ruta);
+    assert.match(leido, /El 56 % de los rendimientos de 2025 es idéntico al anterior/, ruta);
+    assert.match(leido, /96,8 %/, ruta);
+    await revisar(p, ruta);
+    await p.cerrar();
+  }
+});
+
+test("los precios mayoristas se buscan por producto o cultivo y empiezan con una lista corta", { skip: omitir }, async () => {
+  const producto = (nombre, cultivo) => ({ producto: nombre, cultivo, promedio: 2000, minimo: 1500, maximo: 2500, centrales: 3 });
+  const productos = [
+    ...Array.from({ length: 18 }, (_, i) => producto(`Producto ${i + 1}`, null)), producto("Hartón verde", "Plátano"), producto("Papa criolla", "Papa"),
+  ];
+  const mayoristas = { periodo: "Noviembre de 2026", ciudades: ["Ibagué", "Neiva", "Pasto"], productos };
+  const p = await abrir("datos", "/datos", { respuestas: { "/api/economia": { fromDB: true, indice: [], insumos: [], mayoristas } } });
+  await pulsar(p, "[role=tab]", "Precios");
+  const filas = () => p.evaluar(() => [...document.querySelectorAll("[aria-label='Tabla de precios mayoristas'] tbody th")].map((x) => x.innerText));
+  assert.match(await texto(p, "[role=tabpanel]:not([hidden])"), /en noviembre de 2026, el último mes cargado, en 3 ciudades/);
+  assert.equal((await filas()).length, 15);
+  await pulsar(p, ".ver-mas");
+  assert.equal((await filas()).length, 20);
+  await escribir(p, "#buscar-producto", "platano");
+  assert.deepEqual(await filas(), ["Hartón verde"]);
+  await escribir(p, "#buscar-producto", "xyz");
+  assert.match(await texto(p, ".buscador [role=status]"), /No hay productos que coincidan/);
+  await revisar(p, "precios");
+  await p.cerrar();
+});
+
+test("sin conexión, el catálogo dice que no se sabe cuántas filas hay", { skip: omitir }, async () => {
+  const fuente = { id: "eva", titulo: "EVA", entidad: "UPRA", uri: "load/schema.sql", estrategico: true, filas: null, periodo: null, fecha_disponible: null };
+  const p = await abrir("caida", "/metodologia", { respuestas: { "/api/catalogo": [fuente] } });
+  assert.match(await texto(p, "#fuentes tbody"), /Sin conexión con la base[\s\S]*Sin enlace público/);
+  await p.cerrar();
+});
+
+test("las pestañas se recorren con el teclado y muestran su panel", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/datos");
+  await p.evaluar(() => document.querySelector("[role=tab][aria-selected=true]").focus());
+  const estado = () => p.evaluar(() => {
+    const t = document.activeElement;
+    const visibles = [...document.querySelectorAll("[role=tabpanel]")].filter((x) => x.checkVisibility());
+    return [t.innerText.trim(), t.ariaSelected, visibles.length === 1 && visibles[0].id === t.getAttribute("aria-controls")];
+  });
+  for (const [tecla, pestana] of [["ArrowRight", "Precios e insumos"], ["End", "Clima"], ["ArrowRight", "Resumen"], ["ArrowLeft", "Clima"], ["Home", "Resumen"]]) {
+    await p.tecla(tecla);
+    assert.deepEqual(await estado(), [pestana, "true", true], tecla);
+  }
+  await p.cerrar();
+});
+
+test("la guía retiene el foco, se cierra con Escape y lo devuelve", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/prediccion");
+  await pulsar(p, ".btn-tour-start");
+  const foco = () => p.evaluar(() => [document.activeElement.innerText.trim(), Boolean(document.activeElement.closest("dialog[open][aria-modal=true]"))]);
+  assert.deepEqual(await foco(), ["Siguiente", true]);
+  await p.tecla("Enter");
+  assert.equal(await texto(p, "#tour-titulo"), "Qué vas a sembrar");
+  for (let i = 0; i < 5; i++) {
+    await p.tecla("Tab");
+    /* Al dar la vuelta, el navegador puede pasar por su propia barra: el foco nunca llega a la página de atrás. */
+    assert.ok(await p.evaluar(() => document.activeElement === document.body || Boolean(document.activeElement.closest("dialog"))));
+  }
+  await p.tecla("Escape");
+  await p.reposo();
+  assert.deepEqual([await texto(p, "dialog"), (await foco())[0]], [null, "Ver guía paso a paso"]);
+  await p.cerrar();
+});
+
+test("el asistente responde y, si falla, dice el motivo y no reenvía la pregunta perdida", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/asistente");
+  await pulsar(p, ".chat-chip", "maíz en El Espinal");
+  assert.match(await texto(p, ".chat-bubble.ai"), /Se esperan 5,2 t\/ha\./);
+  assert.deepEqual(p.errores, []);
+  await p.cerrar();
+
+  const q = await abrir("caida", "/asistente");
+  await pulsar(q, ".chat-chip", "maíz en El Espinal");
+  const aviso = await texto(q, "[role=alert]");
+  const { error } = await fetch(`${web.caida.url}/api/chat`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "hola" }] }),
+  }).then((r) => r.json());
+  assert.ok(aviso.startsWith(error), `La página dice «${aviso}» y la API «${error}»`);
+  await q.evaluar(() => {
+    window.enviados = [];
+    const original = window.fetch;
+    window.fetch = (url, opciones) => { window.enviados.push(JSON.parse(opciones.body).messages.length); return original(url, opciones); };
+  });
+  await pulsar(q, "[role=alert] button", "Reintentar");
+  assert.deepEqual(await q.evaluar(() => window.enviados), [1]);
+  await q.cerrar();
+});
