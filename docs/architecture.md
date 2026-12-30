@@ -1,285 +1,74 @@
-# Arquitectura del Sistema — AgroIA Colombia
+# Arquitectura
 
-## Diagrama de Arquitectura
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                        FUENTES DE DATOS EXTERNAS                            │
-│                                                                             │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐     │
-│  │  IDEAM   │  │   DANE   │  │   UPRA   │  │   NOAA   │  │   NASA   │     │
-│  │datos.gov │  │datos.gov │  │ GeoServer│  │   ENSO   │  │  POWER   │     │
-│  │  Socrata │  │  Socrata │  │  WFS/GeoJ│  │  (ASCII) │  │ (MERRA2) │     │
-│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘     │
-│       │              │              │              │              │          │
-└───────┼──────────────┼──────────────┼──────────────┼──────────────┼─────────┘
-        │              │              │              │              │
-        ▼              ▼              ▼              ▼              ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         CAPA ETL (Python)                                   │
-│                                                                             │
-│  ┌───────────────────┐   ┌────────────────────┐   ┌─────────────────────┐  │
-│  │   extract/        │   │      clean/         │   │       load/         │  │
-│  │                   │   │                     │   │                     │  │
-│  │ extract_ideam_*   │──▶│ clean_clima.py      │──▶│ load_dimensions.py  │  │
-│  │ extract_produccion│   │ clean_municipios.py │   │ load_facts.py       │  │
-│  │ extract_noaa_enso │   │ clean_precios.py    │   │ db.py (SQLAlchemy)  │  │
-│  │ extract_sipsa.py  │   │ clean_insumos.py    │   │ schema.sql (DDL)    │  │
-│  │ extract_sipra.py  │   │ clean_suelo.py      │   │                     │  │
-│  │ extract_nasa_*    │   │                     │   │                     │  │
-│  └───────────────────┘   └────────────────────┘   └──────────┬──────────┘  │
-│                                                               │             │
-│  Orquestador: run_pipeline.py  ─────────────────────────────▶│             │
-└──────────────────────────────────────────────────────────────┼─────────────┘
-                                                               │
-                                                               ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                 BASE DE DATOS (PostgreSQL 15 — Supabase)                    │
-│                                                                             │
-│  DIMENSIONES:                           HECHOS:                            │
-│  ┌────────────────────┐                 ┌────────────────────────────────┐  │
-│  │ dim_region_natural │                 │ fact_produccion_agricola       │  │
-│  │ dim_municipio      │◀──FK──────────▶│ fact_clima_mensual             │  │
-│  │ dim_tiempo         │                 │ fact_precios_mayoristas        │  │
-│  │ dim_cultivo        │                 │ fact_precios_insumos           │  │
-│  │ dim_estacion_ideam │                 │ fact_alerta_enso               │  │
-│  │ dim_central_abastos│                 │ fact_aptitud_suelo             │  │
-│  └────────────────────┘                 └────────────────────────────────┘  │
-│                                                                             │
-│  MODELO IA:                             VISTAS (Power BI):                 │
-│  ┌────────────────────────────────┐     ┌────────────────────────────────┐  │
-│  │ model_version (métricas JSONB) │     │ v_dashboard_agro               │  │
-│  │ pred_rendimiento + shap_top    │     │ v_monitor_climatico            │  │
-│  │ pred_alerta_climatica          │     │ v_predicciones_modelo          │  │
-│  │ chat_session / chat_message    │     │ v_alertas_climaticas           │  │
-│  └────────────────────────────────┘     └────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────────────┘
-                          │                          │
-               ┌──────────▼──────────┐   ┌──────────▼──────────┐
-               │  MODELOS IA (Python) │   │  Power BI Desktop    │
-               │                     │   │                      │
-               │ models/             │   │ AgroIA_PowerBI_      │
-               │  build_features.py  │   │ Theme.json           │
-               │  train_rendimiento  │   │ v_dashboard_agro     │
-               │  train_alerta_*     │   │ v_monitor_climatico  │
-               │  detect_anomalies   │   │                      │
-               │                     │   │ (Informe corporativo)│
-               │ validate/           │   └─────────────────────┘
-               │  anova_tests.py     │
-               │  quality_report.py  │
-               └──────────┬──────────┘
-                          │ predicciones + SHAP
-                          ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                    CAPA FRONTEND (Next.js 14 + React 18)                    │
-│                                                                             │
-│  web/app/                                                                   │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐         │
-│  │  Inicio  │ │Dashboard │ │Predicción│ │Asistente │ │Metodolog.│         │
-│  │          │ │          │ │          │ │    IA    │ │+ ANOVA   │         │
-│  │ Mapa SVG │ │ Gráficas │ │Formulario│ │   Chat   │ │Boxplots  │         │
-│  │ KPIs     │ │ Clima    │ │ XGBoost  │ │  con     │ │Estadíst. │         │
-│  │ Alertas  │ │ Producción│ │ SHAP    │ │ memoria  │ │          │         │
-│  │  ENSO    │ │ Precios  │ │ explain  │ │ sesión   │ │          │         │
-│  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └──────────┘         │
-│                                                                             │
-│                    Despliegue: Vercel (CI/CD automático)                    │
-└─────────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+  subgraph Fuentes públicas
+    A[datos.gov.co<br/>EVA · DIVIPOLA · IDEAM · IPIA · aptitud]
+    B[DANE<br/>SIPSA · censo]
+    C[NOAA · CHIRPS<br/>NASA POWER · Copernicus]
+  end
+  subgraph Python
+    D[extract → clean → load]
+    E[models.train_pronostico]
+    F[models.versiones]
+  end
+  G[(PostgreSQL)]
+  H[API de Next.js]
+  I[Página]
+  J[Asistente<br/>Claude o Groq]
+  K[Power BI]
+  A & B & C --> D --> G
+  G -- exportar --> E -- paquete de la versión --> F -- publicar --> G
+  G -- rol de solo lectura --> H --> I
+  H <--> J
+  G -- vistas v_* --> K
 ```
 
----
+## Piezas
 
-## Componentes Principales
+| Pieza | Carpeta | Qué hace |
+|---|---|---|
+| Extracción | `extract/` | Un módulo por fuente. Descarga completa, con reintentos y sin sustituir lo que falte |
+| Limpieza | `clean/` | Nombres y códigos de municipios, agregados de producción y precios, clima municipal, control de calidad de la lluvia |
+| Carga | `load/` | Reemplazo atómico de cada tabla, registro de fuentes, migraciones y roles |
+| Modelo | `models/` | Variables, entrenamiento, validación y publicación de versiones |
+| Validación | `validate/` | Auditoría de vacíos y análisis de la lluvia con El Niño |
+| API | `web/app/api/` | Lee la base con `web/lib/db.js`. La especificación está en `/api/openapi` |
+| Asistente | `web/lib/asistente/` | Consultas fijas de solo lectura que el modelo de lenguaje elige; nunca escribe SQL |
+| Página | `web/app/` | Inicio, predicción, datos, asistente y cómo funciona |
 
-### 1. Pipeline ETL — `run_pipeline.py`
+`run_pipeline.py` encadena extracción, limpieza, carga y modelo. `--mode` acepta `core`, `extended`, `models` y `all`.
 
-Orquestador que coordina la ejecución de todos los módulos en 5 pasos:
+## Base de datos
 
-| Paso | Módulo | Descripción |
-|------|--------|-------------|
-| PASO 1 | `run_core_etl()` | Extrae DIVIPOLA, Producción EVA, Estaciones IDEAM, Clima mensual. Carga dimensiones y hechos core. |
-| PASO 2 | `run_extended_etl()` | Extrae ENSO, SIPSA precios, SIPRA suelos, Insumos. Carga hechos extendidos. |
-| PASO 3 | `run_nasa_fill()` | Rellena brechas de clima con datos satelitales NASA POWER. |
-| PASO 4 | `run_models()` | Entrena XGBoost (rendimiento) y modelo de alertas climáticas. Persiste predicciones y SHAP. |
-| PASO 5 | `run_anova()` | Ejecuta las 4 pruebas ANOVA y genera boxplots en `data/quality_reports/`. |
+Un esquema en estrella: dimensiones (`dim_*`), hechos (`fact_*`), pronósticos (`pred_pronostico`, `model_version`) y procedencia (`fuente_dato`). La página y los tableros leen de ahí; nada se calcula sobre archivos.
 
-**Comando de ejecución:**
-```bash
-python run_pipeline.py --mode all --once
-```
+- El esquema cambia solo con migraciones numeradas ([Base de datos](alpa/base-de-datos.md)).
+- `alpa_web` lee; `alpa_carga` escribe datos; ninguno puede cambiar el esquema.
+- Los pronósticos se guardan por versión. Publicar una nueva o volver a la anterior es un cambio de una fila.
 
-**Modos disponibles:**
-```
---mode all        → Ejecuta todos los pasos
---mode etl        → Solo ETL (pasos 1-3)
---mode models     → Solo modelos (paso 4)
---mode validate   → Solo ANOVA (paso 5)
---once            → Ejecutar una sola vez (sin loop)
-```
+## Recorrido de un pronóstico
 
----
+1. La página pide `/api/municipios`, luego `/api/cultivos?muni=…` y envía la elección a `POST /api/prediccion`.
+2. La API valida la entrada y lee la versión activa: rango, escenarios, historia, factores y fuentes.
+3. Agrega `evidencia` (versión, fecha de corte, fuentes) y `prioridad_revision` ([Contrato](alpa/contrato-api.md)).
+4. Si no hay pronóstico responde `sin_datos`; si la base no responde, 503. Nunca devuelve un número de relleno.
 
-### 2. Base de Datos — Star Schema
+## El asistente
 
-**Motor**: PostgreSQL 15 (Supabase)  
-**Conexión**: SQLAlchemy + psycopg2  
-**Configuración**: Variables de entorno en `.env`
+Recibe la pregunta y elige entre unas pocas consultas preparadas: pronóstico, clima, suelo, precios, comparación y fase de El Niño. Solo contesta con lo que devuelven. No guarda la conversación. Un contador diario por visitante, con la IP convertida en huella, limita el gasto.
 
-```
-SUPABASE_DB_HOST=xxx.supabase.co
-SUPABASE_DB_PORT=5432
-SUPABASE_DB_NAME=postgres
-SUPABASE_DB_USER=postgres
-SUPABASE_DB_PASSWORD=***
-```
+## Entornos
 
-**Estadísticas del esquema:**
-- 6 tablas de dimensión
-- 6 tablas de hechos
-- 2 tablas de predicciones IA
-- 2 tablas de chat (Asistente IA)
-- 4 vistas SQL optimizadas para Power BI
-- ~18 tablas en total
+| Entorno | Web | Base de datos |
+|---|---|---|
+| Local | `npm run dev` | `docker compose up -d db` |
+| Integración continua | GitHub Actions: compila y prueba con PostgreSQL 15, 16 y 17 | contenedor por ejecución |
+| Demo actual | Vercel | Supabase |
+| Objetivo para el concurso | Huawei Cloud: ECS con HTTPS | RDS privada, con TLS verificado |
 
----
+El despliegue en Huawei Cloud está preparado y ensayado en local, pero **no se ha ejecutado en la nube**: falta la cuenta del equipo.
 
-### 3. Modelos de Inteligencia Artificial
+## Versiones
 
-#### Modelo de Rendimiento (`xgboost_rendimiento`)
-- **Tipo**: Regresión (XGBRegressor)
-- **Target**: `rendimiento_t_ha` (toneladas por hectárea)
-- **Features**: ~35 variables (clima, ENSO, precios, suelos, lags temporales)
-- **Optimización**: Optuna TPE — 200 experimentos
-- **Validación**: TimeSeriesSplit 5-fold + hold-out temporal (últimos 20% de años)
-- **Salida**: `pred_rendimiento` con intervalos de confianza y valores SHAP
-
-#### Modelo de Alertas Climáticas (`train_alerta_climatica`)
-- **Tipo**: Clasificación (BAJO / MEDIO / ALTO)
-- **Target**: Nivel de riesgo climático por municipio-mes
-- **Salida**: `pred_alerta_climatica` con score de probabilidad y descripción
-
-#### Detección de Anomalías (`detect_anomalies.py`)
-- Identifica municipios con rendimientos anormalmente bajos respecto a su historial.
-- Complementa el sistema de alertas.
-
----
-
-### 4. Análisis Estadístico ANOVA
-
-```
-validate/anova_tests.py
-    │
-    ├── Test 1: Precipitación vs. ENSO (El Niño / La Niña / Neutro)
-    │   └── Boxplot: anova_enso_lluvia.png
-    │
-    ├── Test 2: Precio vs. Tipo de Insumo
-    │   └── Boxplot: anova_insumos_precio.png
-    │
-    ├── Test 3: Precipitación vs. Trimestre
-    │   └── Boxplot: anova_estacionalidad_lluvia.png
-    │
-    └── Test 4: Precipitación NASA vs. Municipio
-        └── Boxplot: anova_nasa_municipio.png
-
-Protocolo por prueba:
-1. Test de Levene (homogeneidad de varianzas)
-2. ANOVA f_oneway (scipy.stats)
-3. Tukey HSD post-hoc (statsmodels)
-4. Visualización con matplotlib
-```
-
----
-
-### 5. Frontend — Next.js 14
-
-**Directorio**: `web/`  
-**Despliegue**: Vercel (CI/CD automático desde GitHub)
-
-| Archivo/Directorio | Descripción |
-|--------------------|-------------|
-| `web/app/` | Páginas de la aplicación (App Router Next.js) |
-| `web/lib/` | Clientes de Supabase y utilidades |
-| `web/public/` | Assets estáticos (imágenes, íconos) |
-| `web/next.config.mjs` | Configuración de Next.js |
-| `web/.env` | Variables de entorno del frontend |
-| `web/POWERBI_INTEGRATION.md` | Documentación de integración Power BI |
-
-**Variables de entorno del frontend:**
-```
-NEXT_PUBLIC_SUPABASE_URL=https://xxx.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=***
-NEXT_PUBLIC_OPENAI_API_KEY=***  (Asistente IA)
-```
-
----
-
-### 6. Contenedorización — Docker
-
-```dockerfile
-# Dockerfile — Imagen del pipeline ETL
-FROM python:3.11-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
-CMD ["python", "run_pipeline.py", "--mode", "all", "--once"]
-```
-
-```bash
-# Construcción y ejecución
-docker build -t agroia/colombia:latest .
-docker run --env-file .env agroia/colombia:latest
-```
-
-**Railway deployment** (`railway.json`): Configurado para despliegue automático del pipeline en Railway.app con variables de entorno secretas.
-
----
-
-## Flujo de Datos — Diagrama de Secuencia
-
-```
-Usuario ──[Abre la app]──▶ Next.js (Vercel)
-                              │
-                              ├──[/inicio]──▶ Supabase
-                              │               └── v_alertas_climaticas
-                              │               └── pred_alerta_climatica
-                              │
-                              ├──[/prediccion]──▶ Supabase
-                              │                  └── pred_rendimiento + shap_top
-                              │
-                              ├──[/dashboard]──▶ Supabase
-                              │                 └── v_dashboard_agro
-                              │                 └── v_monitor_climatico
-                              │
-                              └──[/asistente]──▶ OpenAI API
-                                                └── Contexto: chat_session/message
-
-run_pipeline.py (nocturno/manual)
-    │
-    ├── Extrae datos de APIs externas
-    ├── Limpia y normaliza
-    ├── Carga a PostgreSQL (Supabase)
-    ├── Entrena modelos XGBoost + Optuna
-    ├── Persiste predicciones + SHAP
-    └── Ejecuta pruebas ANOVA → genera boxplots
-```
-
----
-
-## Tecnologías y Versiones
-
-| Componente | Tecnología | Versión |
-|-----------|-----------|---------|
-| Python | Python | 3.11+ |
-| ETL | pandas, SQLAlchemy | 2.x |
-| ML | XGBoost, Optuna, SHAP | latest |
-| Estadística | scipy, statsmodels | latest |
-| BD | PostgreSQL (Supabase) | 15 |
-| Frontend | Next.js + React | 14 / 18 |
-| Despliegue web | Vercel | — |
-| Despliegue pipeline | Railway / Docker | — |
-| BI | Power BI Desktop | — |
-
----
-
-*Versión del documento: 1.0 — Julio 2026*
+Python 3.11, XGBoost, pandas 3, SQLAlchemy 2 · Next.js 16, React 19, Node.js 24 · PostgreSQL 15 a 17. Las exactas están en `requirements.lock` y `web/package-lock.json`.

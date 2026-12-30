@@ -50,8 +50,7 @@ precios_anual AS (
         dt.anio,
         fp.id_cultivo,
         AVG(fp.precio_promedio_cop_kg) AS precio_promedio_cop_kg,
-        STDDEV(fp.precio_promedio_cop_kg) AS precio_std_cop_kg,
-        AVG(fp.volumen_abastecimiento_ton) AS volumen_promedio_ton
+        STDDEV(fp.precio_promedio_cop_kg) AS precio_std_cop_kg
     FROM fact_precios_mayoristas fp
     JOIN dim_tiempo dt ON dt.id_tiempo = fp.id_tiempo
     GROUP BY dt.anio, fp.id_cultivo
@@ -113,7 +112,6 @@ SELECT
     -- precios mercado
     pr.precio_promedio_cop_kg,
     pr.precio_std_cop_kg,
-    pr.volumen_promedio_ton,
     -- insumos
     ins.precio_insumo_promedio,
     ins.precio_insumo_std,

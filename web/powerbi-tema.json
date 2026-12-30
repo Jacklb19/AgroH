@@ -1,18 +1,5 @@
 {
-  "_meta": {
-    "proyecto": "AgroIA Colombia",
-    "version": "1.0",
-    "descripcion": "Tema Power BI derivado del diseño web. Importar en Power BI Desktop: Vista → Temas → Examinar temas.",
-    "dashboards": [
-      "Dashboard 1 — Panorama Ejecutivo",
-      "Dashboard 2 — Producción y Rendimiento",
-      "Dashboard 3 — Clima y Alertas",
-      "Dashboard 4 — Calidad de Datos",
-      "Dashboard 5 — Modelos y Evidencia"
-    ]
-  },
-
-  "name": "AgroIA Colombia",
+  "name": "Alpa",
 
   "dataColors": [
     "#1a7a4a",

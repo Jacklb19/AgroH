@@ -2,6 +2,8 @@
 
 **Proyecto:** AgroIA Colombia · **Rama:** `rediseno-web` (GitHub `Jacklb19/AgroH`) · **Base:** `main` en `9b0d2cc` · **Fecha:** 24 de septiembre de 2026
 
+> **Documento histórico.** Describe el rediseño de septiembre de 2026. La base de datos, la API, el modelo y las cifras cambiaron después: para el estado actual ve al [README](../README.md).
+
 Este documento describe **todo** lo que se cambió, por qué y cómo trasladarlo a otro repositorio. Está pensado para que otra persona (o un asistente de código) pueda reproducir el trabajo sin haber estado en la sesión.
 
 ---

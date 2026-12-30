@@ -1,7 +1,9 @@
-# Diccionario de Datos — AgroIA Colombia
+# Diccionario de datos — Alpa
 
 Definición completa de cada variable en las tablas de la base de datos PostgreSQL.  
-Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
+Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **estrella**
+
+«Nulo: Sí» dice lo que permite la columna, no que falten datos: `python -m validate.auditar_nulos` comprueba cuáles tienen vacíos y por qué. Una prueba (`tests/test_diccionario.py`) verifica que este documento liste las mismas tablas, columnas y vistas que la base.
 
 ---
 
@@ -37,8 +39,9 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 | `id_departamento` | CHAR(2) | No | Primeros 2 dígitos del código DIVIPOLA (código del departamento) |
 | `nombre_departamento` | VARCHAR(100) | No | Nombre oficial del departamento |
 | `id_region` | INT (FK) | Sí | Referencia a `dim_region_natural.id_region` |
-| `latitud_centroide` | DOUBLE PRECISION | Sí | Latitud del centroide del municipio (WGS84) |
-| `longitud_centroide` | DOUBLE PRECISION | Sí | Longitud del centroide del municipio (WGS84) |
+| `latitud_centroide` | DOUBLE PRECISION | Sí | Latitud de la cabecera municipal según DIVIPOLA (WGS84) |
+| `longitud_centroide` | DOUBLE PRECISION | Sí | Longitud de la cabecera municipal según DIVIPOLA (WGS84) |
+| `altitud_msnm` | DOUBLE PRECISION | Sí | Altitud de la cabecera, en metros (Copernicus DEM de 90 m) |
 
 ---
 
@@ -80,7 +83,7 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 | `latitud` | DOUBLE PRECISION | Sí | Latitud geográfica de la estación (WGS84) |
 | `longitud` | DOUBLE PRECISION | Sí | Longitud geográfica de la estación (WGS84) |
 | `altitud_msnm` | DOUBLE PRECISION | Sí | Altitud en metros sobre el nivel del mar |
-| `id_municipio` | CHAR(5) (FK) | Sí | Municipio asignado por join espacial (radio 50 km) |
+| `id_municipio` | CHAR(5) (FK) | Sí | Municipio que declara el IDEAM; si el nombre no se reconoce, el de la cabecera más cercana |
 | `estado_activa` | BOOLEAN | Sí | `TRUE` si la estación está activa actualmente |
 
 ---
@@ -90,7 +93,7 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 | Columna | Tipo | Nulo | Descripción |
 |---------|------|:----:|-------------|
 | `id_central` | SERIAL (PK) | No | Identificador único de la central de abastos |
-| `nombre_central` | VARCHAR(150) | No | Nombre de la central (ej. `Corabastos`) |
+| `nombre_central` | VARCHAR(150) | No | Nombre del mercado en el SIPSA (ej. `Bogotá, D.C., Corabastos`) |
 | `ciudad` | VARCHAR(100) | No | Ciudad donde se ubica |
 | `id_municipio` | CHAR(5) (FK) | Sí | Municipio asociado |
 
@@ -111,8 +114,8 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 | `area_sembrada_ha` | DOUBLE PRECISION | Sí | Hectáreas sembradas ese año |
 | `area_cosechada_ha` | DOUBLE PRECISION | Sí | Hectáreas efectivamente cosechadas |
 | `produccion_total_ton` | DOUBLE PRECISION | Sí | Producción total en toneladas |
-| `rendimiento_t_ha` | DOUBLE PRECISION | Sí | **Rendimiento en t/ha — Variable objetivo del modelo ML** |
-| `fuente_origen` | VARCHAR(50) | Sí | Fuente del dato: `EVA_A04`, `EVA_A05`, etc. |
+| `rendimiento_t_ha` | DOUBLE PRECISION | Sí | Producción entre área cosechada, en t/ha. Vacío si ese año no hubo cosecha |
+| `fuente_origen` | VARCHAR(50) | Sí | Fuente del dato |
 
 **Restricción única**: `(id_municipio, id_cultivo, id_tiempo)`
 
@@ -120,20 +123,55 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 
 ### `fact_clima_mensual`
 
+Lluvia **medida** en estaciones automáticas del IDEAM. Solo están los meses completos y creíbles.
+
 | Columna | Tipo | Nulo | Descripción |
 |---------|------|:----:|-------------|
 | `id` | SERIAL (PK) | No | Identificador de fila |
-| `id_estacion` | VARCHAR(20) (FK) | No | Estación IDEAM que tomó la medición |
-| `id_municipio` | CHAR(5) (FK) | No | Municipio al que se asigna la estación |
-| `id_tiempo` | INT (FK) | No | Período (mes y año) |
-| `precipitacion_mm` | DOUBLE PRECISION | Sí | Precipitación mensual acumulada en milímetros |
-| `temperatura_media_c` | DOUBLE PRECISION | Sí | Temperatura promedio mensual en °C |
-| `temperatura_max_c` | DOUBLE PRECISION | Sí | Temperatura máxima mensual en °C |
-| `temperatura_min_c` | DOUBLE PRECISION | Sí | Temperatura mínima mensual en °C |
-| `humedad_relativa_pct` | DOUBLE PRECISION | Sí | Humedad relativa promedio mensual (%) |
-| `brillo_solar_horas_dia` | DOUBLE PRECISION | Sí | Horas promedio de brillo solar diario |
+| `id_estacion` | VARCHAR(20) (FK) | No | Estación del IDEAM |
+| `id_municipio` | CHAR(5) (FK) | No | Municipio de la estación |
+| `id_tiempo` | INT (FK) | No | Mes |
+| `precipitacion_mm` | DOUBLE PRECISION | Sí | Lluvia medida, en milímetros |
+| `temperatura_media_c` | DOUBLE PRECISION | Sí | Temperatura media **estimada** en el punto de la estación, en °C |
+| `temperatura_max_c` | DOUBLE PRECISION | Sí | Máxima media estimada, en °C |
+| `temperatura_min_c` | DOUBLE PRECISION | Sí | Mínima media estimada, en °C |
+| `humedad_relativa_pct` | DOUBLE PRECISION | Sí | Humedad relativa estimada (%) |
+| `brillo_solar_horas_dia` | DOUBLE PRECISION | Sí | Horas de sol al día, estimadas |
+| `temperatura_estimada` | BOOLEAN | No | `TRUE`: temperatura, humedad y brillo solar son estimados, no medidos |
 
 **Restricción única**: `(id_estacion, id_tiempo)`
+
+---
+
+### `fact_clima_municipio`
+
+Clima mensual completo en la cabecera de cada municipio. Es una **estimación**: [Datos](alpa/datos.md) explica el método y su error.
+
+| Columna | Tipo | Nulo | Descripción |
+|---------|------|:----:|-------------|
+| `id_municipio` | CHAR(5) (PK, FK) | No | Municipio |
+| `id_tiempo` | INT (PK, FK) | No | Mes |
+| `precipitacion_mm` | DOUBLE PRECISION | No | Lluvia del mes, en milímetros (CHIRPS v3) |
+| `precipitacion_normal_mm` | DOUBLE PRECISION | No | Lluvia promedio de ese mes entre 1991 y 2020 |
+| `spi_3` | DOUBLE PRECISION | No | Índice Estandarizado de Precipitación de tres meses: por debajo de −1 hay sequía |
+| `clase_spi` | VARCHAR(30) | No | Clase del SPI según la OMM, de `Sequía extrema` a `Extremadamente húmedo` |
+| `percentil_lluvia_3m` | DOUBLE PRECISION | No | De cada 100 años normales, en cuántos llueve eso o menos en los mismos tres meses |
+| `temperatura_media_c` | DOUBLE PRECISION | No | Temperatura media, en °C |
+| `temperatura_max_c` | DOUBLE PRECISION | No | Promedio de las máximas diarias, en °C |
+| `temperatura_min_c` | DOUBLE PRECISION | No | Promedio de las mínimas diarias, en °C |
+| `anomalia_temperatura_c` | DOUBLE PRECISION | No | Diferencia con la temperatura normal de ese mes (1991-2020) |
+| `humedad_relativa_pct` | DOUBLE PRECISION | No | Humedad relativa media (%) |
+| `brillo_solar_horas_dia` | DOUBLE PRECISION | No | Horas de sol al día |
+
+---
+
+### `dim_producto_mayorista`
+
+| Columna | Tipo | Nulo | Descripción |
+|---------|------|:----:|-------------|
+| `id_producto` | SERIAL (PK) | No | Identificador del producto |
+| `nombre_producto` | VARCHAR(100) | No | Nombre en el SIPSA, por ejemplo `Papa criolla` — UNIQUE |
+| `id_cultivo` | INT (FK) | No | Cultivo de la EVA al que corresponde, por ejemplo `Papa` |
 
 ---
 
@@ -142,13 +180,26 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 | Columna | Tipo | Nulo | Descripción |
 |---------|------|:----:|-------------|
 | `id` | SERIAL (PK) | No | Identificador de fila |
-| `id_central` | INT (FK) | No | Central de abastos donde se reportó el precio |
-| `id_cultivo` | INT (FK) | No | Producto agrícola |
-| `id_tiempo` | INT (FK) | No | Período mensual |
-| `precio_min_cop_kg` | DOUBLE PRECISION | Sí | Precio mínimo en COP/kg |
-| `precio_max_cop_kg` | DOUBLE PRECISION | Sí | Precio máximo en COP/kg |
-| `precio_promedio_cop_kg` | DOUBLE PRECISION | Sí | Precio promedio ponderado en COP/kg |
-| `volumen_abastecimiento_ton` | DOUBLE PRECISION | Sí | Volumen total abastecido en toneladas |
+| `id_central` | INT (FK) | No | Mercado donde se reportó el precio |
+| `id_producto` | INT (FK) | No | Producto del SIPSA |
+| `id_cultivo` | INT (FK) | No | Cultivo de ese producto |
+| `id_tiempo` | INT (FK) | No | Mes |
+| `precio_min_cop_kg` | DOUBLE PRECISION | Sí | Precio más bajo del mes, en COP/kg |
+| `precio_max_cop_kg` | DOUBLE PRECISION | Sí | Precio más alto del mes, en COP/kg |
+| `precio_promedio_cop_kg` | DOUBLE PRECISION | Sí | Precio promedio del mes, en COP/kg |
+
+**Restricción única**: `(id_central, id_producto, id_tiempo)`
+
+---
+
+### `fact_abastecimiento`
+
+| Columna | Tipo | Nulo | Descripción |
+|---------|------|:----:|-------------|
+| `id_central` | INT (PK, FK) | No | Mercado al que llegó el producto |
+| `id_producto` | INT (PK, FK) | No | Producto del SIPSA |
+| `id_tiempo` | INT (PK, FK) | No | Mes |
+| `toneladas` | DOUBLE PRECISION | No | Toneladas que ingresaron ese mes |
 
 ---
 
@@ -159,7 +210,38 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 | `id` | SERIAL (PK) | No | Identificador de fila |
 | `id_municipio` | CHAR(5) (FK) | No | Municipio evaluado |
 | `id_cultivo` | INT (FK) | Sí | Cultivo evaluado |
-| `clase_aptitud` | VARCHAR(20) | Sí | `alta`, `moderada`, `marginal` o `no_apta` |
+| `clase_aptitud` | VARCHAR(20) | Sí | `alta`, `moderada`, `marginal` o `no_apta`: la clase que ocupa más área del municipio |
+| `alcance` | VARCHAR(100) | Sí | Variedad o sistema que evalúa el mapa, por ejemplo `Aguacate Hass` |
+| `pct_alta` | DOUBLE PRECISION | Sí | Porcentaje del municipio con aptitud alta. Las cinco columnas `pct_` suman 100 |
+| `pct_media` | DOUBLE PRECISION | Sí | Porcentaje con aptitud media |
+| `pct_baja` | DOUBLE PRECISION | Sí | Porcentaje con aptitud baja |
+| `pct_no_apta` | DOUBLE PRECISION | Sí | Porcentaje no apto |
+| `pct_exclusion_legal` | DOUBLE PRECISION | Sí | Porcentaje donde la ley no permite cultivar; en la clase cuenta como no apto |
+
+---
+
+### `fact_censo_agropecuario`
+
+Uso del suelo según el Censo Nacional Agropecuario de 2014, en hectáreas.
+
+| Columna | Tipo | Nulo | Descripción |
+|---------|------|:----:|-------------|
+| `id` | SERIAL (PK) | No | Identificador de fila |
+| `id_municipio` | CHAR(5) (FK) | No | Municipio |
+| `id_tiempo` | INT (FK) | Sí | Periodo del censo en el calendario |
+| `anio_censo` | SMALLINT | No | 2014 |
+| `area_total_ha` | DOUBLE PRECISION | Sí | Área rural censada |
+| `area_bosques_ha` | DOUBLE PRECISION | Sí | Bosques naturales |
+| `area_agropecuaria_ha` | DOUBLE PRECISION | Sí | Uso agropecuario: agrícola, pastos, rastrojo e infraestructura |
+| `area_no_agropecuaria_ha` | DOUBLE PRECISION | Sí | Uso no agropecuario |
+| `area_otros_usos_ha` | DOUBLE PRECISION | Sí | Otros usos |
+| `area_pastos_ha` | DOUBLE PRECISION | Sí | Pastos |
+| `area_rastrojo_ha` | DOUBLE PRECISION | Sí | Tierra que se dejó de trabajar y se cubre de maleza |
+| `area_agricola_ha` | DOUBLE PRECISION | Sí | Cultivos, descanso y barbecho |
+| `area_infraestructura_ha` | DOUBLE PRECISION | Sí | Infraestructura agropecuaria |
+| `area_cultivos_ha` | DOUBLE PRECISION | Sí | Cultivos |
+| `area_descanso_ha` | DOUBLE PRECISION | Sí | Tierra en descanso |
+| `area_barbecho_ha` | DOUBLE PRECISION | Sí | Tierra en barbecho |
 
 ---
 
@@ -170,7 +252,7 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 | `id` | SERIAL (PK) | No | Identificador de fila |
 | `id_tiempo` | INT (FK) | No | Período mensual |
 | `id_region` | INT (FK) | No | Región natural afectada |
-| `fase_enso` | VARCHAR(20) | Sí | `El Niño`, `La Niña` o `Neutro` |
+| `fase_enso` | VARCHAR(20) | Sí | `El Niño`, `La Niña` o `Neutro`, con la regla de la NOAA: al menos cinco trimestres móviles seguidos fuera de ±0,5 °C |
 | `indice_oni` | DOUBLE PRECISION | Sí | Oceanic Niño Index de NOAA, en °C (≥ 0,5 El Niño; ≤ −0,5 La Niña) |
 | `fuente_origen` | VARCHAR(100) | Sí | Fuente: `NOAA`, `IDEAM`, `sintetico` |
 | `es_sintetico` | BOOLEAN | No | `TRUE` si el dato fue generado sintéticamente para completar brechas |
@@ -183,11 +265,11 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 |---------|------|:----:|-------------|
 | `id` | SERIAL (PK) | No | Identificador de fila |
 | `id_tiempo` | INT (FK) | No | Período mensual |
-| `tipo_insumo` | VARCHAR(50) | Sí | Categoría: `fertilizante`, `agroquimico`, `semilla`, `combustible`, `mano_de_obra` |
+| `tipo_insumo` | VARCHAR(50) | Sí | `fertilizante`, `herbicida`, `fungicida`, `insecticida` o `agregado` (índices de grupo que publica la UPRA) |
 | `nombre_insumo` | VARCHAR(100) | Sí | Nombre específico del insumo |
-| `precio_cop_unidad` | DOUBLE PRECISION | Sí | Precio en COP por unidad de medida |
-| `unidad_medida` | VARCHAR(50) | Sí | `kg`, `litro`, `bulto`, `jornal`, etc. |
-| `id_region` | INT (FK) | Sí | Región donde aplica el precio |
+| `precio_cop_unidad` | DOUBLE PRECISION | Sí | Índice de precios, enero de 2021 = 100. **No son pesos**, pese al nombre de la columna |
+| `unidad_medida` | VARCHAR(50) | Sí | `Índice (enero de 2021 = 100)` |
+| `id_region` | INT (FK) | Sí | Región. El índice es nacional: el valor se repite en las cinco |
 | `fuente_origen` | VARCHAR(100) | Sí | Fuente del dato |
 | `es_sintetico` | BOOLEAN | No | `TRUE` si el dato fue generado sintéticamente |
 
@@ -204,7 +286,7 @@ Motor: **PostgreSQL** (probado en 15, 16 y 17) · Esquema: **Star Schema**
 | `id_version` | SERIAL (PK) | No | Identificador de versión del modelo |
 | `nombre_modelo` | VARCHAR(100) | No | Nombre: `xgboost_rendimiento`, `alerta_climatica` |
 | `fecha_entrenamiento` | TIMESTAMPTZ | Sí | Fecha y hora de entrenamiento |
-| `metricas_json` | JSONB | Sí | MAE, RMSE, R², parámetros Optuna, SHAP top features |
+| `metricas_json` | JSONB | Sí | Errores del modelo y de los métodos sencillos en los mismos casos, cobertura del rango, parámetros y peso de las variables |
 | `activo` | BOOLEAN | No | `TRUE` si es la versión que lee la web. Solo puede haber una por modelo |
 | `fecha_corte` | DATE | Sí | Fecha de la información más reciente que usó el modelo (no es el año pronosticado) |
 | `fuentes` | JSONB | Sí | Lista de `{nombre, fecha_disponible, referencia}`; la base rechaza listas incompletas |
@@ -230,10 +312,14 @@ Es la tabla que alimenta la ficha municipal.
 | `limite_inferior` / `limite_superior` | DOUBLE PRECISION | Sí | Rango probable del 90 % (t/ha) |
 | `rendimiento_real` | DOUBLE PRECISION | Sí | Valor observado; solo en backtest |
 | `shap_top` | JSONB | Sí | Factores que más pesaron |
+| `referencia_t_ha` | DOUBLE PRECISION | Sí | Último rendimiento observado que el modelo aceptó y que ya se conocía en la fecha de corte; decide la prioridad de revisión |
+| `referencia_anio` | SMALLINT | Sí | Año de esa referencia, siempre anterior a `anio`. Las dos columnas van juntas o vacías |
 
 **Restricción única**: `(id_version, id_municipio, id_cultivo, anio, escenario)`
 
 ---
+
+Las tres tablas que siguen son de modelos anteriores. La web y los tableros nuevos ya no las usan.
 
 ### `pred_rendimiento`
 
@@ -248,6 +334,8 @@ Es la tabla que alimenta la ficha municipal.
 | `intervalo_confianza_superior` | DOUBLE PRECISION | Sí | Límite superior: predicción + MAE |
 | `id_version` | INT (FK) | Sí | Versión del modelo que generó la predicción |
 | `shap_top` | JSONB | Sí | Top-3 variables SHAP con sus valores de impacto |
+| `es_anomalia` | BOOLEAN | Sí | `TRUE` si `models/detect_anomalies.py` la marcó como atípica |
+| `anomalia_score` | DOUBLE PRECISION | Sí | Puntaje de esa detección |
 
 ---
 
@@ -267,9 +355,26 @@ Es la tabla que alimenta la ficha municipal.
 
 ---
 
-## Tablas del Asistente IA (Memoria Conversacional)
+### `pred_clima_forecast`
+
+| Columna | Tipo | Nulo | Descripción |
+|---------|------|:----:|-------------|
+| `id` | SERIAL (PK) | No | Identificador de fila |
+| `id_municipio` | CHAR(5) (FK) | No | Municipio |
+| `fecha` | DATE | No | Mes estimado |
+| `horizonte_meses` | SMALLINT | No | Meses de anticipación |
+| `precipitacion_mm` | DOUBLE PRECISION | Sí | Lluvia estimada |
+| `temperatura_med_c` | DOUBLE PRECISION | Sí | Temperatura media estimada |
+| `metodo` | VARCHAR(50) | No | Cómo se calculó |
+| `fecha_calculo` | TIMESTAMPTZ | No | Cuándo se calculó |
 
 ---
+
+## Tablas del Asistente IA
+
+---
+
+La web ya no escribe en `chat_session` ni en `chat_message`: guardaba preguntas que nada leía. Las tablas siguen por compatibilidad con la versión anterior, y lo que tengan se borra a mano cuando el equipo lo decida. `chat_rate` sí se usa, para el límite diario.
 
 ### `chat_session`
 
@@ -301,7 +406,7 @@ Es la tabla que alimenta la ficha municipal.
 |---------|------|:----:|-------------|
 | `clave` | TEXT (PK) | No | `global` o el hash con sal de la IP (la IP no se guarda) |
 | `dia` | DATE (PK) | No | Día del conteo |
-| `n` | INT | No | Mensajes enviados |
+| `n` | INT | No | Mensajes contados; `global` no incluye los rechazados por el límite de un visitante |
 
 ---
 
@@ -329,7 +434,7 @@ Una fila por fuente, con lo que se sabe de su última carga. De aquí salen `/ap
 | `fecha_descarga` | DATE | No | Cuándo se descargó |
 | `filas_origen` | BIGINT | Sí | Filas descargadas |
 | `sha256` | CHAR(64) | Sí | Huella del archivo, para repetir la carga con los mismos datos |
-| `es_sintetico` | BOOLEAN | No | `TRUE` si no son datos reales |
+| `es_sintetico` | BOOLEAN | No | `TRUE` si no son datos reales; la API no los publica ni los cuenta |
 | `calidad` | JSONB | Sí | `{completitud_pct: {columna: %}, duplicados: n}` |
 
 ---
@@ -342,13 +447,21 @@ Una fila por fuente, con lo que se sabe de su última carga. De aquí salen `/ap
 
 ## Vistas SQL (Power BI)
 
-| Vista | Descripción |
-|-------|-------------|
-| `v_dashboard_agro` | Producción agrícola por municipio × cultivo × año, cruzada con clima anual |
-| `v_monitor_climatico` | Datos climáticos mensuales por estación y municipio, con fase ENSO e índice ONI |
-| `v_predicciones_modelo` | Real vs. predicho de la versión activa: backtest y escenario neutral de los años siguientes |
-| `v_alertas_climaticas` | Alertas climáticas activas con nivel de riesgo y descripción |
+Ninguna columna sale vacía, salvo el valor real de un año que todavía no ocurre. La guía para armar tableros está en
+[POWERBI_INTEGRATION.md](../web/POWERBI_INTEGRATION.md).
 
----
-
-*Versión del documento: 1.0 — Julio 2026*
+| Vista | Una fila por | Contenido |
+|-------|--------------|-----------|
+| `v_municipio` | municipio | Nombre, departamento, región, coordenadas y altitud |
+| `v_dashboard_agro` | municipio, cultivo y año | Área, producción, rendimiento y clima de ese año |
+| `v_clima_municipal` | municipio y mes | Lluvia, sequía, temperatura, humedad, sol y fase de El Niño |
+| `v_monitor_climatico` | estación y mes | Lluvia medida por el IDEAM |
+| `v_enso_mensual` | mes | Fase de El Niño / La Niña e índice ONI |
+| `v_alertas_climaticas` | municipio y mes con lluvia fuera de lo normal | Sequías y excesos de lluvia según el SPI |
+| `v_pronosticos` | municipio, cultivo, año y escenario | Pronóstico, rango, referencia y prioridad de revisión |
+| `v_predicciones_modelo` | municipio, cultivo y año | Real y pronosticado de la versión activa |
+| `v_precios_mayoristas` | mercado, producto y mes | Precio en COP/kg |
+| `v_abastecimiento` | mercado, producto y mes | Toneladas que ingresaron |
+| `v_precios_insumos` | insumo y mes | Índice de precios (enero de 2021 = 100) |
+| `v_aptitud_suelo` | municipio y cultivo | Clase de aptitud y porcentajes |
+| `v_censo_agropecuario` | municipio | Uso del suelo en 2014 |

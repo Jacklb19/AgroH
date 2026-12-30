@@ -1,216 +1,43 @@
-# Fuentes de Datos — AgroIA Colombia
+# Fuentes de datos
 
-Descripción detallada de cada una de las **10 fuentes de datos** integradas en el sistema.
+Todas son públicas y gratuitas. El registro vigente, con la fecha y la huella de cada descarga, está en la tabla `fuente_dato` y en `/api/catalogo`. Cómo se procesan: [Datos](alpa/datos.md).
 
----
+## datos.gov.co
 
-## Fuentes de datos.gov.co (Open Data Colombia)
+Licencia Creative Commons Atribución-CompartirIgual 4.0. `datos.gov.co/d/<id>` abre la ficha.
 
----
+| Fuente | Entidad | Id | Detalle | Periodo | Tabla |
+|---|---|---|---|---|---|
+| Evaluaciones Agropecuarias Municipales (EVA) | UPRA | [`uejq-wxrr`](https://www.datos.gov.co/d/uejq-wxrr) | municipio y cultivo, anual | 2019-2025 | `fact_produccion_agricola` |
+| División político-administrativa (DIVIPOLA) | DANE | [`gdxc-w37w`](https://www.datos.gov.co/d/gdxc-w37w) | 1.122 municipios y áreas no municipalizadas | vigente | `dim_municipio` |
+| Precipitación de estaciones automáticas | IDEAM | [`s54a-sgyg`](https://www.datos.gov.co/d/s54a-sgyg) | estación, cada pocos minutos | 2018-2026 | `fact_clima_mensual` |
+| Catálogo nacional de estaciones | IDEAM | [`hp9r-jxuu`](https://www.datos.gov.co/d/hp9r-jxuu) | 9.935 estaciones | vigente | `dim_estacion_ideam` |
+| Normales climatológicas | IDEAM | [`nsz2-kzcq`](https://www.datos.gov.co/d/nsz2-kzcq) | estación y mes | 1991-2020 | `fact_clima_municipio` |
+| Índice de precios de insumos agrícolas (IPIA) | UPRA | [`gwbi-fnzs`](https://www.datos.gov.co/d/gwbi-fnzs) | insumo, mensual, nacional | 2018-12 a 2026-10 | `fact_precios_insumos` |
+| Zonificación de aptitud del suelo | UPRA | 28 mapas, uno o varios por cultivo (`extract/extract_aptitud.py`) | polígonos, 20 cultivos | vigente | `fact_aptitud_suelo` |
 
-### 1. Producción Agrícola Municipal — EVA (DANE)
+## Otras fuentes
 
-| Atributo | Valor |
-|----------|-------|
-| **Nombre oficial** | Evaluaciones Agropecuarias Municipales (EVA) — A04 y A05 |
-| **Entidad** | DANE (Departamento Administrativo Nacional de Estadística) |
-| **Portal** | [datos.gov.co](https://www.datos.gov.co/Agricultura-y-Desarrollo-Rural/Evaluaciones-Agropecuarias-Municipales-EVA/uejq-wxrr) |
-| **Recurso ID** | `uejq-wxrr` |
-| **URL API** | `https://www.datos.gov.co/resource/uejq-wxrr.json` |
-| **Formato** | JSON (Socrata OData) |
-| **Cobertura temporal** | 2007 – 2025 |
-| **Cobertura geográfica** | Nacional — todos los municipios con producción reportada |
-| **Número de registros** | ~200.000 filas |
-| **Frecuencia de actualización** | Anual |
-| **Licencia** | Datos abiertos del Estado colombiano — libre uso |
+| Fuente | Entidad | Detalle | Periodo | Tabla | Condiciones |
+|---|---|---|---|---|---|
+| [SIPSA](https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/sistema-de-informacion-de-precios-sipsa), precios mayoristas y abastecimiento | DANE | mercado y producto | 2020-02 a 2026-11 | `fact_precios_mayoristas`, `fact_abastecimiento` | Se puede usar y transformar [citando la fuente](https://www.dane.gov.co/index.php/terrminos-y-condiciones-dane) |
+| [Censo Nacional Agropecuario 2014](https://www.dane.gov.co/index.php/estadisticas-por-tema/agropecuario/censo-nacional-agropecuario-2014) | DANE | municipio | 2014 | `fact_censo_agropecuario` | Las mismas del DANE |
+| [Índice ONI](https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt) | NOAA | trimestre móvil | 1950-2026 | `fact_alerta_enso` | [Dominio público](https://www.weather.gov/disclaimer) |
+| [CHIRPS v3.0](https://doi.org/10.15780/G2JQ0P) | Climate Hazards Center, UC Santa Bárbara | malla de 0,05°, mensual | 1991-2026 | `fact_clima_municipio` | CC BY 4.0 |
+| [NASA POWER](https://power.larc.nasa.gov) | NASA Langley Research Center | malla de 0,5° y 1°, mensual | 1991-2026 | `fact_clima_municipio` | Libre, [citando el proyecto](https://power.larc.nasa.gov/docs/referencing/) |
+| [Copernicus DEM GLO-90](https://doi.org/10.5270/ESA-c5d3d65) | Agencia Espacial Europea, vía Open-Meteo | 90 m | 2021 | `dim_municipio` | Libre, con atribución |
+| [Open-Meteo](https://open-meteo.com) | Open-Meteo | clima de hoy y tres días | en vivo | no se guarda | CC BY 4.0; gratis para uso no comercial |
 
-**Variables principales utilizadas:**
+## Cómo citarlas
 
-| Variable Original | Variable Limpia | Tipo | Descripción |
-|-------------------|-----------------|------|-------------|
-| `a_o` | `anio` | Integer | Año de la cosecha |
-| `municipio` | `municipio` | String | Nombre del municipio |
-| `c_digo_dane_municipio` | `id_municipio` | CHAR(5) | Código DIVIPOLA |
-| `cultivo` | `cultivo` | String | Nombre del cultivo |
-| `grupo_cultivo` | `grupo_de_cultivo` | String | Familia botánica |
-| `ciclo_del_cultivo` | `ciclo_de_cultivo` | String | Transitorio / Permanente |
-| `rea_sembrada` | `area_sembrada_ha` | Float | Área sembrada en hectáreas |
-| `rea_cosechada` | `area_cosechada_ha` | Float | Área cosechada en hectáreas |
-| `producci_n` | `produccion_total_ton` | Float | Producción total en toneladas |
-| `rendimiento` | `rendimiento_t_ha` | Float | **Rendimiento (t/ha) — Variable Objetivo** |
+> Fuente: Departamento Administrativo Nacional de Estadística (DANE), dane.gov.co · UPRA e IDEAM, datos.gov.co (CC BY-SA 4.0) · NOAA Climate Prediction Center · CHIRPS v3.0, Climate Hazards Center, UC Santa Bárbara (CC BY 4.0) · Proyecto POWER del Langley Research Center de la NASA, con fondos de su División de Ciencias de la Tierra · Copernicus DEM © ESA.
 
----
+Quien redistribuya la base debe conservar la licencia CompartirIgual de los conjuntos de datos.gov.co.
 
-### 2. Catálogo de Estaciones Hidrometeorológicas — IDEAM
+## Fuentes que el proyecto citaba y ya no usa
 
-| Atributo | Valor |
-|----------|-------|
-| **Nombre oficial** | Catálogo de estaciones del IDEAM |
-| **Entidad** | IDEAM (Instituto de Hidrología, Meteorología y Estudios Ambientales) |
-| **Portal** | [datos.gov.co](https://www.datos.gov.co/Medio-Ambiente-y-Desarrollo-Sostenible/Catalogo-de-estaciones-del-IDEAM/hp9r-jxuu) |
-| **Recurso ID** | `hp9r-jxuu` |
-| **URL API** | `https://www.datos.gov.co/resource/hp9r-jxuu.json` |
-| **Formato** | JSON (Socrata OData) |
-| **Cobertura geográfica** | Nacional — 991 estaciones terrestres |
-| **Número de registros** | 991 estaciones |
-| **Frecuencia de actualización** | Semestral |
-
-**Variables principales utilizadas:**
-
-| Variable | Tipo | Descripción |
-|----------|------|-------------|
-| `codigo` | VARCHAR(20) | ID único de la estación |
-| `nombre` | String | Nombre de la estación |
-| `categoria` | String | Tipo: Climatológica, Pluviométrica, Hidrológica |
-| `latitud` | Float | Coordenada geográfica |
-| `longitud` | Float | Coordenada geográfica |
-| `altitud` | Float | Altitud en metros sobre el nivel del mar |
-| `estado` | String | ACTIVA / INACTIVA |
-| `municipio` | String | Municipio donde se ubica |
-
----
-
-### 3. Precipitación IDEAM — Series Históricas
-
-| Atributo | Valor |
-|----------|-------|
-| **Nombre oficial** | Datos de precipitación — Estaciones IDEAM |
-| **Recurso ID** | `s54a-sgyg` |
-| **URL API** | `https://www.datos.gov.co/resource/s54a-sgyg.json` |
-| **Cobertura temporal** | 2015 – 2026 |
-| **Granularidad** | Cada 10 minutos (agregada a mensual en el pipeline) |
-| **Número de registros** | ~5 millones |
-| **Variable clave** | `valor_mm`: precipitación en milímetros |
-
----
-
-### 4. Variables Climáticas Combinadas IDEAM
-
-| Atributo | Valor |
-|----------|-------|
-| **Nombre oficial** | Datos de estaciones IDEAM y terceros — Variables combinadas |
-| **Recurso ID** | `57sv-p2fu` |
-| **URL API** | `https://www.datos.gov.co/resource/57sv-p2fu.json` |
-| **Cobertura temporal** | 2018 – 2026 |
-| **Variables clave** | Temperatura máx/mín/media (°C), Humedad relativa (%), Brillo solar (horas/día) |
-
----
-
-### 5. DIVIPOLA — División Político-Administrativa
-
-| Atributo | Valor |
-|----------|-------|
-| **Nombre oficial** | DIVIPOLA — Códigos de municipios de Colombia |
-| **Entidad** | DANE |
-| **Recurso ID** | `gdxc-w37w` |
-| **URL API** | `https://www.datos.gov.co/resource/gdxc-w37w.json` |
-| **Número de registros** | 1.122 municipios + 32 departamentos |
-| **Variable clave** | `cod_mpio` (CHAR 5): Código DIVIPOLA único por municipio |
-
----
-
-## Fuentes de Datos Externas
-
----
-
-### 6. Índice ENSO Mensual — NOAA
-
-| Atributo | Valor |
-|----------|-------|
-| **Nombre** | ENSO Monthly Index — ONI (Oceanic Niño Index) |
-| **Entidad** | NOAA — National Oceanic and Atmospheric Administration |
-| **URL** | `https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt` |
-| **Cobertura temporal** | 2000 – 2026 |
-| **Formato** | Texto plano (ASCII) |
-| **Frecuencia** | Mensual |
-| **Variables clave** | `fase_enso` (El Niño / La Niña / Neutro), `oni_value` (índice numérico) |
-
-**Lógica de clasificación:**
-- **El Niño**: ONI ≥ +0.5°C por 5 trimestres consecutivos
-- **La Niña**: ONI ≤ −0.5°C por 5 trimestres consecutivos
-- **Neutro**: −0.5 < ONI < +0.5
-
----
-
-### 7. Precios Mayoristas Agrícolas — SIPSA (DANE)
-
-| Atributo | Valor |
-|----------|-------|
-| **Nombre** | Sistema de Información de Precios y Abastecimiento del Sector Agropecuario (SIPSA) |
-| **Entidad** | DANE |
-| **Acceso** | Microdatos DANE — Catálogo 776 |
-| **URL** | `https://microdatos.dane.gov.co/index.php/catalog/776` |
-| **Cobertura temporal** | 2013 – 2025 |
-| **Cobertura geográfica** | 52 centrales de abasto en 32 ciudades de Colombia |
-| **Variables clave** | `precio_min_cop_kg`, `precio_max_cop_kg`, `precio_promedio_cop_kg`, `volumen_abastecimiento_ton` |
-
----
-
-### 8. Aptitud Agrícola del Suelo — SIPRA (UPRA)
-
-| Atributo | Valor |
-|----------|-------|
-| **Nombre** | Sistema de Información para la Planificación Rural Agropecuaria (SIPRA) |
-| **Entidad** | UPRA (Unidad de Planificación Rural Agropecuaria) |
-| **URL GeoServer** | `https://sipra.upra.gov.co/geoserver/ows` |
-| **Formato** | GeoJSON (WFS) |
-| **Variables clave** | `clase_aptitud`: alta / moderada / marginal / no_apta |
-| **Granularidad** | Por municipio × cultivo |
-
-**Escala de aptitud utilizada en el modelo:**
-
-| Clase | Score ML |
-|-------|----------|
-| Alta | 3 |
-| Moderada | 2 |
-| Marginal | 1 |
-| No apta | 0 |
-
----
-
-### 9. Clima Diario Satelital — NASA POWER (MERRA-2)
-
-| Atributo | Valor |
-|----------|-------|
-| **Nombre** | NASA Prediction Of Worldwide Energy Resources (POWER) |
-| **Entidad** | NASA Goddard Space Flight Center |
-| **URL API** | `https://power.larc.nasa.gov/api/temporal/daily/point` |
-| **Formato** | JSON |
-| **Cobertura temporal** | 1984 – presente (MERRA-2 reanalysis) |
-| **Granularidad** | Diaria por punto geográfico (lat/lon) |
-| **Autenticación** | Pública, sin API Key |
-| **Variables clave** | `PRECTOTCORR` (precipitación), `T2M` (temperatura a 2m), `RH2M` (humedad) |
-| **Uso en el proyecto** | Validación cruzada de datos IDEAM y completado de brechas espaciales |
-
----
-
-### 10. Precios de Insumos Agropecuarios — DANE SIPSA Insumos
-
-| Atributo | Valor |
-|----------|-------|
-| **Nombre** | SIPSA Insumos — Índice de Precios de Insumos Agropecuarios |
-| **Entidad** | DANE |
-| **Cobertura temporal** | 2018 – 2025 |
-| **Cobertura geográfica** | Por región natural |
-| **Variables clave** | `tipo_insumo` (fertilizante/agroquimico/semilla/combustible/mano_de_obra), `precio_cop_unidad`, `unidad_medida` |
-
----
-
-## Resumen Integrado de Datasets
-
-| # | Dataset | Entidad | Tipo | Registros aprox. | Datos.gov.co |
-|---|---------|---------|------|-----------------|:------------:|
-| 1 | Producción EVA | DANE | CSV/JSON | 200.000 | ✅ |
-| 2 | Estaciones IDEAM | IDEAM | JSON | 991 | ✅ |
-| 3 | Precipitación IDEAM | IDEAM | JSON | 5.000.000+ | ✅ |
-| 4 | Variables Combinadas IDEAM | IDEAM | JSON | 2.000.000+ | ✅ |
-| 5 | DIVIPOLA | DANE | JSON | 1.122 | ✅ |
-| 6 | Índice ENSO | NOAA | TXT | 3.000 | ❌ (externo) |
-| 7 | Precios Mayoristas SIPSA | DANE | Excel | 800.000 | ❌ (microdatos) |
-| 8 | Aptitud Suelo SIPRA | UPRA | GeoJSON | 50.000 | ❌ (GeoServer) |
-| 9 | Clima Satelital NASA | NASA | JSON | Continuo | ❌ (externo) |
-| 10 | Insumos SIPSA | DANE | Excel | 500.000 | ❌ (microdatos) |
-
----
-
-*Versión del documento: 1.0 — Julio 2026*
+| Fuente | Por qué |
+|---|---|
+| Variables combinadas del IDEAM (`57sv-p2fu`) | No trae series mensuales utilizables de temperatura; se reemplazó por las normales del IDEAM y NASA POWER |
+| Microdatos 776 del DANE | Los reemplazó el servicio web del SIPSA, con datos hasta el mes anterior |
+| Precios de insumos en pesos | Los que había eran simulados y se retiraron. Queda el índice oficial |

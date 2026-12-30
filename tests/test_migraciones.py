@@ -115,7 +115,10 @@ def test_sobre_una_copia_de_la_base_desplegada(bd_vacia):
             WHERE table_schema = 'public' AND table_name LIKE 'v\\_%'""")
         assert set(columnas_antes) <= set(ahora)
         assert sql(bd_vacia, "SELECT has_table_privilege('prueba_powerbi', 'v_dashboard_agro', 'SELECT')") == [(True,)]
-        # Cada año muestra su propia temperatura; antes 2023 repetía la de 2024.
+        # El clima de los tableros sale de fact_clima_municipio, que llena el siguiente cargue. Cada año muestra el suyo.
+        crudo(bd_vacia, """INSERT INTO fact_clima_municipio (id_municipio, id_tiempo, precipitacion_mm, precipitacion_normal_mm, spi_3, clase_spi,
+                percentil_lluvia_3m, temperatura_media_c, temperatura_max_c, temperatura_min_c, anomalia_temperatura_c, humedad_relativa_pct, brillo_solar_horas_dia)
+            SELECT '73268', id_tiempo, 100, 100, 0, 'Normal', 50, 27, 33, 22, 0, 70, 5 FROM dim_tiempo WHERE anio = 2024 LIMIT 1""")
         assert sql(bd_vacia, "SELECT anio, temperatura_media_c FROM v_dashboard_agro WHERE codigo_divipola = '73268' ORDER BY 1") \
             == [(2023, None), (2024, 27.0)]
     finally:
@@ -285,13 +288,25 @@ def test_las_fuentes_del_modelo_se_validan(bd):
         assert aceptada is valida, fuentes
 
 
+def test_la_referencia_va_completa_y_es_anterior_al_pronostico(bd):
+    crudo(bd, DATOS + "INSERT INTO model_version (nombre_modelo) VALUES ('m');")
+    insertar = """INSERT INTO pred_pronostico (id_version, id_municipio, id_cultivo, anio, tipo, escenario, rendimiento_predicho,
+        referencia_t_ha, referencia_anio) VALUES (1, '73268', 1, 2027, 'pronostico', :e, 5, :t, :a)"""
+    sql(bd, insertar, e="Neutral", t=5.5, a=2025)
+    sql(bd, insertar, e="El Niño", t=None, a=None)
+    for t, a in [(5.5, None), (None, 2025), (5.5, 2027)]:
+        with pytest.raises(IntegrityError):
+            sql(bd, insertar, e="La Niña", t=t, a=a)
+
+
 # ── Permisos ────────────────────────────────────────────────────────────
 PERMISOS = [
     ("alpa_web", "SELECT * FROM fact_produccion_agricola", True),
     ("alpa_web", "SELECT * FROM v_dashboard_agro", True),
     ("alpa_web", "SELECT * FROM fuente_dato", True),
     ("alpa_web", "INSERT INTO chat_rate VALUES ('global', CURRENT_DATE, 1)", True),
-    ("alpa_web", "INSERT INTO chat_session (id_session) VALUES (gen_random_uuid())", True),
+    ("alpa_web", "SELECT * FROM chat_session", False),
+    ("alpa_web", "INSERT INTO chat_message (role) VALUES ('user')", False),
     ("alpa_web", "UPDATE model_version SET activo = FALSE", False),
     ("alpa_web", "INSERT INTO dim_region_natural (nombre_region) VALUES ('x')", False),
     ("alpa_web", "DELETE FROM fact_produccion_agricola", False),
@@ -325,6 +340,9 @@ def puede(engine, rol, sentencia) -> bool:
 def test_permisos_de_los_roles(bd):
     for rol, sentencia, permitido in PERMISOS:
         assert puede(bd, rol, sentencia) is permitido, (rol, sentencia)
+    with bd.connect() as conn:
+        limite = conn.exec_driver_sql("SELECT rolconfig FROM pg_roles WHERE rolname = 'alpa_web'").scalar()
+    assert "statement_timeout=20s" in limite
 
 
 REPETIBLES = [n for n in NUEVAS if n.startswith("R__")]

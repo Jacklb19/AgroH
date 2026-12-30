@@ -2,6 +2,15 @@
    a lenguaje claro para el panel "Por qué este resultado". */
 
 const ETIQUETAS = {
+  // Grupos de variables de las versiones actuales. Los de abajo son de versiones anteriores que aún se pueden activar.
+  historia:        "Lo que ha rendido antes en el municipio",
+  pais:            "Cómo le va a este cultivo en el país",
+  departamento:    "Cómo le va en el departamento",
+  ubicacion:       "Ubicación y altitud",
+  area:            "Área cosechada",
+  clima:           "Lluvia y temperatura habituales",
+  suelo:           "Aptitud del suelo (UPRA)",
+
   y_lag1:          "Rendimiento del año anterior",
   y_lag2:          "Rendimiento de hace dos años",
   y_hist_mean:     "Promedio histórico en el municipio",

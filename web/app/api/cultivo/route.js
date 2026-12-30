@@ -1,6 +1,6 @@
 import { CACHE_5_MIN, anioDe, entero, parametros, redondear, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
-import { RENDIMIENTO_REAL, TECHO_CREIBLE, VERSION_ACTIVA, titulo } from "@/lib/modelo";
+import { CAMBIO_ESTABLE_PCT, RENDIMIENTO_REAL, TECHO_CREIBLE, VERSION_ACTIVA, titulo } from "@/lib/modelo";
 
 const PRINCIPALES = `
   SELECT c.id_cultivo AS id, c.nombre_cultivo AS nombre, COUNT(DISTINCT p.id_municipio)::int AS municipios
@@ -40,8 +40,8 @@ const DETALLE = `
          AND (SELECT COUNT(*) FROM real r WHERE r.id_municipio = a.id_municipio) >= 3
        ORDER BY a.yhat DESC LIMIT 8) x) AS top,
     (SELECT json_build_object(
-              'sube', COUNT(*) FILTER (WHERE a.yhat > u.valor * 1.05),
-              'baja', COUNT(*) FILTER (WHERE a.yhat < u.valor * 0.95),
+              'sube', COUNT(*) FILTER (WHERE a.yhat > u.valor * ${1 + CAMBIO_ESTABLE_PCT / 100}),
+              'baja', COUNT(*) FILTER (WHERE a.yhat < u.valor * ${1 - CAMBIO_ESTABLE_PCT / 100}),
               'total', COUNT(*))
      FROM actual a JOIN ultimo u ON u.id_municipio = a.id_municipio) AS cambios`;
 

@@ -1,361 +1,147 @@
-import pandas as pd
+"""
+Carga de las tablas de hechos. Cada función recibe los datos ya limpios, les pone las claves de las dimensiones y
+reemplaza la carga anterior en una sola transacción. Una clave que no existe es un error: no se descartan filas en
+silencio.
+"""
 import logging
-import unicodedata
+
+import pandas as pd
+from sqlalchemy import text
+
+from utils.texto import clave
+
+from .db import ErrorCarga, reemplazar
 
 logger = logging.getLogger(__name__)
 
 
-def _normalizar_region(region: str) -> str:
-    if not isinstance(region, str):
-        return ""
-    region = unicodedata.normalize("NFD", region.strip().lower())
-    region = "".join(c for c in region if unicodedata.category(c) != "Mn")
-    return region
+def _unir(df: pd.DataFrame, dimension: pd.DataFrame, por: list[str], id_: str) -> pd.DataFrame:
+    """Agrega la clave `id_` de la dimensión y comprueba que ninguna fila se quede sin ella."""
+    df = df.merge(dimension, on=por, how="left", validate="many_to_one")
+    sin_clave = df[id_].isna()
+    if sin_clave.any():
+        ejemplos = df.loc[sin_clave, por].drop_duplicates().head(5).to_dict("records")
+        raise ErrorCarga(f"{int(sin_clave.sum())} filas no tienen {id_}. Por ejemplo: {ejemplos}")
+    return df
 
 
-def _normalizar_nombre(valor: str) -> str:
-    if not isinstance(valor, str):
-        return ""
-    valor = unicodedata.normalize("NFD", valor.strip().upper())
-    valor = "".join(c for c in valor if unicodedata.category(c) != "Mn")
-    return " ".join(valor.split())
+def _con_mes(engine, df: pd.DataFrame) -> pd.DataFrame:
+    return _unir(df, pd.read_sql("SELECT id_tiempo, anio, mes FROM dim_tiempo", engine), ["anio", "mes"], "id_tiempo")
 
-def load_all_facts(engine, df_produccion: pd.DataFrame, df_boletines: pd.DataFrame):
+
+def _con_cultivo(engine, df: pd.DataFrame) -> pd.DataFrame:
+    df = df.assign(nombre_normalizado=df["cultivo"].map(clave))
+    return _unir(df, pd.read_sql("SELECT id_cultivo, nombre_normalizado FROM dim_cultivo", engine),
+                 ["nombre_normalizado"], "id_cultivo")
+
+
+def _en_todas_las_regiones(engine, df: pd.DataFrame) -> pd.DataFrame:
+    """El dato es nacional y la tabla lo guarda por región: se repite en las cinco."""
+    return df.merge(pd.read_sql("SELECT id_region FROM dim_region_natural", engine), how="cross")
+
+
+def load_fact_produccion(engine, produccion: pd.DataFrame):
+    """`produccion`: resultado de clean_produccion.agregar_produccion. Reemplaza los años que trae."""
+    anios = sorted(int(a) for a in produccion["anio"].unique())
+    df = _con_mes(engine, _con_cultivo(engine, produccion.assign(mes=12)))
+    df["fuente_origen"] = f"EVA {anios[0]}-{anios[-1]} (UPRA)"
+    # Las cargas anteriores guardaban el año en enero o en diciembre: se borra por año, no por mes.
+    reemplazar(engine, "fact_produccion_agricola", df[[
+        "id_municipio", "id_cultivo", "id_tiempo", "area_sembrada_ha", "area_cosechada_ha", "produccion_total_ton",
+        "rendimiento_t_ha", "fuente_origen"]],
+        "id_tiempo IN (SELECT id_tiempo FROM dim_tiempo WHERE anio = ANY(%s))", (anios,))
+
+
+def load_fact_alerta_enso(engine, oni: pd.DataFrame):
+    """`oni`: anio, mes, indice_oni y fase_enso."""
+    primero = pd.read_sql("SELECT MIN(anio) AS anio FROM dim_tiempo", engine)["anio"].iat[0]
+    df = _en_todas_las_regiones(engine, _con_mes(engine, oni[oni["anio"] >= primero]))
+    df = df.assign(fuente_origen="NOAA ONI", es_sintetico=False)
+    reemplazar(engine, "fact_alerta_enso", df[[
+        "id_tiempo", "id_region", "fase_enso", "indice_oni", "fuente_origen", "es_sintetico"]])
+
+
+def load_fact_precios_insumos(engine, insumos: pd.DataFrame):
+    """`insumos`: anio, mes, tipo_insumo, nombre_insumo e indice."""
+    df = _en_todas_las_regiones(engine, _con_mes(engine, insumos)).rename(columns={"indice": "precio_cop_unidad"})
+    df = df.assign(unidad_medida="Índice (enero de 2021 = 100)", fuente_origen="IPIA (UPRA)", es_sintetico=False)
+    # Puede traer menos filas que antes: las cargas viejas incluían valores simulados.
+    reemplazar(engine, "fact_precios_insumos", df[[
+        "id_tiempo", "tipo_insumo", "nombre_insumo", "precio_cop_unidad", "unidad_medida", "id_region",
+        "fuente_origen", "es_sintetico"]], minimo=0)
+
+
+def _con_mercado_y_producto(engine, df: pd.DataFrame) -> pd.DataFrame:
+    mercados = pd.read_sql("SELECT id_central, nombre_central AS mercado FROM dim_central_abastos", engine)
+    productos = pd.read_sql("SELECT id_producto, id_cultivo, nombre_producto AS producto FROM dim_producto_mayorista", engine)
+    return _unir(_unir(df, mercados, ["mercado"], "id_central"), productos, ["producto"], "id_producto")
+
+
+def load_fact_precios_mayoristas(engine, precios: pd.DataFrame):
+    """`precios`: resultado de clean_precios.unir_precios."""
+    df = _con_mercado_y_producto(engine, _con_mes(engine, precios)).rename(columns={
+        "precio_min": "precio_min_cop_kg", "precio_max": "precio_max_cop_kg", "precio_promedio": "precio_promedio_cop_kg"})
+    reemplazar(engine, "fact_precios_mayoristas", df[[
+        "id_central", "id_producto", "id_cultivo", "id_tiempo", "precio_min_cop_kg", "precio_max_cop_kg",
+        "precio_promedio_cop_kg"]])
+
+
+def load_fact_abastecimiento(engine, abastecimiento: pd.DataFrame):
+    df = _con_mercado_y_producto(engine, _con_mes(engine, abastecimiento))
+    reemplazar(engine, "fact_abastecimiento", df[["id_central", "id_producto", "id_tiempo", "toneladas"]])
+
+
+def retirar_productos_de_dim_cultivo(engine):
     """
-    Carga los hechos históricos en la base de datos.
+    Las cargas anteriores guardaban los productos del SIPSA como cultivos, sin grupo. Al reemplazar los precios nadie
+    los usa: se quitan junto con el producto provisional que creó la migración 010.
     """
-    from .db import upsert
-    logger.info("load_all_facts: Cargando fact_produccion_agricola...")
-    
-    # 1. Recuperar id_cultivo y id_tiempo de la base de datos
-    dim_cultivo_db = pd.read_sql("SELECT id_cultivo, nombre_normalizado FROM dim_cultivo", engine)
-    dim_tiempo_db = pd.read_sql("SELECT id_tiempo, anio FROM dim_tiempo WHERE mes = 12", engine)
-    
-    # 2. Unir df_produccion con dim_cultivo y dim_tiempo
-    df_produccion["nombre_normalizado"] = df_produccion["cultivo"].astype(str).apply(_normalizar_nombre)
-    df_produccion["anio"] = df_produccion["anio"].astype(int)
-    
-    df_merged = df_produccion.merge(dim_cultivo_db, on="nombre_normalizado", how="inner")
-    df_merged = df_merged.merge(dim_tiempo_db, on="anio", how="inner")
-    
-    # 3. Preparar el DataFrame para la tabla de hechos
-    fact_cols = {
-        "id_municipio": df_merged["id_municipio"],
-        "id_cultivo": df_merged["id_cultivo"],
-        "id_tiempo": df_merged["id_tiempo"],
-        "area_sembrada_ha": df_merged["area_sembrada_ha"],
-        "area_cosechada_ha": df_merged["area_cosechada_ha"],
-        "produccion_total_ton": df_merged["produccion_total_ton"],
-        "rendimiento_t_ha": df_merged["rendimiento_t_ha"],
-        "fuente_origen": "MinAgricultura EVA 2019-2024"
-    }
-    df_fact = pd.DataFrame(fact_cols)
-    
-    # Limpiar nulos y asegurar tipos correctos
-    df_fact = df_fact.dropna(subset=["id_municipio", "id_cultivo", "id_tiempo"])
-    for col in ["area_sembrada_ha", "area_cosechada_ha", "produccion_total_ton", "rendimiento_t_ha"]:
-        df_fact[col] = pd.to_numeric(df_fact[col], errors='coerce').fillna(0)
-        
-    # Agrupar por llaves primarias: la fuente trae varias filas por municipio×cultivo×año
-    # (semestres A/B y variedades). Áreas y producción se suman; el rendimiento NO se
-    # suma (daba valores inflados): se recalcula como producción ÷ área cosechada.
-    df_fact = (
-        df_fact.drop(columns="rendimiento_t_ha")
-        .groupby(["id_municipio", "id_cultivo", "id_tiempo", "fuente_origen"]).sum()
-        .reset_index()
-    )
-    calculable = (df_fact["area_cosechada_ha"] > 0) & (df_fact["produccion_total_ton"] > 0)
-    df_fact["rendimiento_t_ha"] = (
-        df_fact["produccion_total_ton"] / df_fact["area_cosechada_ha"]
-    ).where(calculable)
-
-    # 4. Upsert a fact_produccion_agricola
-    upsert(engine, "fact_produccion_agricola", df_fact, ["id_municipio", "id_cultivo", "id_tiempo"])
-    logger.info(f"fact_produccion_agricola: {len(df_fact)} registros cargados")
+    with engine.begin() as conn:
+        sobran = "SELECT id_cultivo FROM dim_cultivo WHERE familia_botanica IS NULL"
+        conn.execute(text(f"""
+            DELETE FROM dim_producto_mayorista p WHERE p.id_cultivo IN ({sobran})
+              AND NOT EXISTS (SELECT 1 FROM fact_precios_mayoristas f WHERE f.id_producto = p.id_producto)
+              AND NOT EXISTS (SELECT 1 FROM fact_abastecimiento f WHERE f.id_producto = p.id_producto)"""))
+        usos = conn.execute(text("""
+            SELECT conrelid::regclass::text, a.attname FROM pg_constraint c
+            JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+            WHERE c.contype = 'f' AND c.confrelid = 'dim_cultivo'::regclass""")).all()
+        libres = " AND ".join(f"NOT EXISTS (SELECT 1 FROM {t} x WHERE x.{col} = c.id_cultivo)" for t, col in usos)
+        n = conn.execute(text(f"DELETE FROM dim_cultivo c WHERE c.familia_botanica IS NULL AND {libres}")).rowcount
+    if n:
+        logger.info("dim_cultivo: se retiraron %s productos del SIPSA que no son cultivos de la EVA", n)
 
 
-def load_fact_clima_mensual(engine, df_clima_mensual: pd.DataFrame):
-    """
-    Carga fact_clima_mensual cruzando con dim_tiempo y dim_estacion_ideam.
-    df_clima_mensual debe tener: id_estacion, anio, mes, precipitacion_mm, etc.
-    """
-    from .db import upsert
-
-    if df_clima_mensual.empty:
-        logger.warning("Sin datos climáticos mensuales para cargar")
-        return
-
-    logger.info(f"load_fact_clima_mensual: procesando {len(df_clima_mensual)} registros...")
-
-    # 1. Recuperar id_tiempo (fecha = primer día del mes)
-    dim_tiempo_db = pd.read_sql("SELECT id_tiempo, anio, mes FROM dim_tiempo", engine)
-
-    # 2. Recuperar estaciones con su id_municipio
-    dim_est_db = pd.read_sql(
-        "SELECT id_estacion, id_municipio FROM dim_estacion_ideam WHERE id_municipio IS NOT NULL",
-        engine
-    )
-
-    # 3. Join con dim_tiempo
-    df_clima_mensual["anio"] = df_clima_mensual["anio"].astype(int)
-    df_clima_mensual["mes"] = df_clima_mensual["mes"].astype(int)
-    df = df_clima_mensual.merge(dim_tiempo_db, on=["anio", "mes"], how="inner")
-
-    # 4. Join con dim_estacion_ideam para obtener id_municipio
-    df["id_estacion"] = df["id_estacion"].astype(str)
-    dim_est_db["id_estacion"] = dim_est_db["id_estacion"].astype(str)
-    df = df.merge(dim_est_db, on="id_estacion", how="inner")
-
-    # 5. Seleccionar columnas del schema
-    cols_fact = [
-        "id_estacion", "id_municipio", "id_tiempo",
-        "precipitacion_mm",
-        "temperatura_media_c", "temperatura_max_c", "temperatura_min_c",
-        "humedad_relativa_pct", "brillo_solar_horas_dia",
-    ]
-    # Asegurar que existen todas las columnas (pueden faltar si no hubo datos de ese sensor)
-    for c in cols_fact:
-        if c not in df.columns:
-            df[c] = None
-
-    df_fact = df[cols_fact].copy()
-    df_fact = df_fact.dropna(subset=["id_estacion", "id_municipio", "id_tiempo"])
-
-    import numpy as np
-    df_fact = df_fact.replace({np.nan: None})
-
-    if df_fact.empty:
-        logger.warning("Tras filtrar, no quedan registros de clima para cargar")
-        return
-
-    logger.info(f"  Insertando {len(df_fact)} registros en fact_clima_mensual...")
-    upsert(engine, "fact_clima_mensual", df_fact, ["id_estacion", "id_tiempo"])
-    logger.info(f"fact_clima_mensual: {len(df_fact)} registros cargados")
+def load_fact_aptitud_suelo(engine, aptitud: pd.DataFrame):
+    """`aptitud`: resultado de extract_aptitud."""
+    df = _con_cultivo(engine, aptitud)
+    municipios = set(pd.read_sql("SELECT id_municipio FROM dim_municipio", engine)["id_municipio"])
+    fuera = sorted(set(df["id_municipio"]) - municipios)
+    if fuera:
+        logger.warning("Aptitud: códigos de municipio que no están en DIVIPOLA, se omiten: %s", fuera)
+        df = df[df["id_municipio"].isin(municipios)]
+    reemplazar(engine, "fact_aptitud_suelo", df[[
+        "id_municipio", "id_cultivo", "clase_aptitud", "alcance", "pct_alta", "pct_media", "pct_baja", "pct_no_apta",
+        "pct_exclusion_legal"]], minimo=0)
 
 
-def load_fact_alerta_enso(engine, df_boletines: pd.DataFrame):
-    """Carga alertas ENSO mensuales (NOAA API) asignándolas a todas las regiones."""
-    from .db import upsert
-
-    if df_boletines.empty:
-        logger.info("Sin boletines ENSO para cargar")
-        return
-
-    df = df_boletines.copy()
-    if "anio" not in df.columns or "mes" not in df.columns:
-        logger.warning("Los boletines ENSO no contienen anio/mes válidos")
-        return
-
-    df["anio"] = pd.to_numeric(df["anio"], errors="coerce").astype("Int64")
-    df["mes"] = pd.to_numeric(df["mes"], errors="coerce").astype("Int64")
-    df = df.dropna(subset=["anio", "mes"])
-
-    dim_region_db = pd.read_sql(
-        "SELECT id_region FROM dim_region_natural",
-        engine,
-    )
-    if dim_region_db.empty:
-        logger.warning("No hay regiones en dim_region_natural para cargar ENSO")
-        return
-
-    dim_tiempo_db = pd.read_sql("SELECT id_tiempo, anio, mes FROM dim_tiempo", engine)
-    df = df.merge(dim_tiempo_db, on=["anio", "mes"], how="inner")
-    if df.empty:
-        logger.warning("No hay periodos válidos en dim_tiempo para cargar ENSO")
-        return
-
-    # Expandir para todas las regiones (producto cartesiano)
-    df["key"] = 1
-    dim_region_db["key"] = 1
-    df_expanded = df.merge(dim_region_db, on="key").drop("key", axis=1)
-
-    cols = [
-        "id_tiempo",
-        "id_region",
-        "fase_enso",
-        "indice_oni",
-        "fuente_origen",
-        "es_sintetico",
-    ]
-    for col in cols:
-        if col not in df_expanded.columns:
-            df_expanded[col] = None
-
-    df_fact = df_expanded[cols].drop_duplicates(subset=["id_tiempo", "id_region"])
-    df_fact["fuente_origen"] = df_fact["fuente_origen"].fillna("NOAA ONI")
-    df_fact["es_sintetico"] = df_fact["es_sintetico"].fillna(False)
-    
-    upsert(engine, "fact_alerta_enso", df_fact, ["id_tiempo", "id_region"])
-    logger.info("fact_alerta_enso: %s registros cargados", len(df_fact))
+def load_fact_censo_agropecuario(engine, censo: pd.DataFrame):
+    df = _con_mes(engine, censo.assign(anio=censo["anio_censo"], mes=12)).drop(columns=["anio", "mes"])
+    reemplazar(engine, "fact_censo_agropecuario", df, "anio_censo = ANY(%s)", ([int(a) for a in df["anio_censo"].unique()],))
 
 
-def load_fact_precios_mayoristas(engine, df_precios: pd.DataFrame):
-    """Carga precios mayoristas mensuales cuando ya existe un DataFrame normalizado."""
-    from .db import upsert
-
-    if df_precios.empty:
-        logger.info("Sin precios mayoristas para cargar")
-        return
-
-    dim_tiempo_db = pd.read_sql("SELECT id_tiempo, anio, mes FROM dim_tiempo", engine)
-    dim_central_db = pd.read_sql(
-        "SELECT id_central, nombre_central, ciudad FROM dim_central_abastos",
-        engine,
-    )
-
-    df = df_precios.copy()
-    df["anio"] = pd.to_numeric(df["anio"], errors="coerce").astype("Int64")
-    df["mes"] = pd.to_numeric(df["mes"], errors="coerce").astype("Int64")
-    df["nombre_normalizado"] = df["producto"].astype(str).apply(_normalizar_nombre)
-    df["nombre_central"] = df["nombre_central"].astype(str).str.strip()
-    df["ciudad"] = df["ciudad"].astype(str).str.strip()
-
-    cultivos_sipsa = (
-        df[["producto", "nombre_normalizado"]]
-        .dropna(subset=["producto", "nombre_normalizado"])
-        .drop_duplicates()
-        .rename(columns={"producto": "nombre_cultivo"})
-    )
-    cultivos_sipsa["tipo_ciclo"] = None
-    cultivos_sipsa["familia_botanica"] = None
-    upsert(engine, "dim_cultivo", cultivos_sipsa, ["nombre_normalizado"])
-
-    dim_cultivo_db = pd.read_sql("SELECT id_cultivo, nombre_normalizado FROM dim_cultivo", engine)
-
-    df = df.merge(dim_tiempo_db, on=["anio", "mes"], how="inner")
-    df = df.merge(dim_cultivo_db, on="nombre_normalizado", how="inner")
-    df = df.merge(dim_central_db, on=["nombre_central", "ciudad"], how="inner")
-    if df.empty:
-        logger.warning("No fue posible mapear precios a tiempo/cultivo/central")
-        return
-
-    cols = [
-        "id_central",
-        "id_cultivo",
-        "id_tiempo",
-        "precio_min_cop_kg",
-        "precio_max_cop_kg",
-        "precio_promedio_cop_kg",
-        "volumen_abastecimiento_ton",
-    ]
-    df_fact = df[cols].copy()
-    upsert(engine, "fact_precios_mayoristas", df_fact, ["id_central", "id_cultivo", "id_tiempo"])
-    logger.info("fact_precios_mayoristas: %s registros cargados", len(df_fact))
+def load_fact_clima_mensual(engine, clima: pd.DataFrame):
+    """Lluvia medida en cada estación, con temperatura, humedad y brillo solar estimados para su ubicación."""
+    estaciones = pd.read_sql("SELECT id_estacion, id_municipio FROM dim_estacion_ideam", engine)
+    df = _unir(_con_mes(engine, clima), estaciones, ["id_estacion"], "id_municipio").assign(temperatura_estimada=True)
+    reemplazar(engine, "fact_clima_mensual", df[[
+        "id_estacion", "id_municipio", "id_tiempo", "precipitacion_mm", "temperatura_media_c", "temperatura_max_c",
+        "temperatura_min_c", "humedad_relativa_pct", "brillo_solar_horas_dia", "temperatura_estimada"]], minimo=0)
 
 
-def load_fact_aptitud_suelo(engine, df_suelo: pd.DataFrame):
-    from .db import upsert
-
-    if df_suelo.empty:
-        logger.info("Sin aptitud de suelo para cargar")
-        return
-
-    dim_cultivo_db = pd.read_sql("SELECT id_cultivo, nombre_normalizado FROM dim_cultivo", engine)
-    df = df_suelo.copy()
-    if "producto" in df.columns:
-        df["nombre_normalizado"] = df["producto"].astype(str).str.upper().str.strip()
-        df = df.merge(dim_cultivo_db, on="nombre_normalizado", how="left")
-    if "id_cultivo" not in df.columns:
-        df["id_cultivo"] = None
-
-    cols = [
-        "id_municipio",
-        "id_cultivo",
-        "clase_aptitud",
-    ]
-    for col in cols:
-        if col not in df.columns:
-            df[col] = None
-
-    # Mapear valores de aptitud al constraint de la BD
-    def map_aptitud(val):
-        if not isinstance(val, str): return None
-        v = val.lower()
-        if "alta" in v: return "alta"
-        if "media" in v or "moderada" in v: return "moderada"
-        if "baja" in v or "marginal" in v: return "marginal"
-        if "no apta" in v or "exclusion legal" in v or "exclusión" in v: return "no_apta"
-        return "no_apta"
-
-    df["clase_aptitud"] = df["clase_aptitud"].apply(map_aptitud)
-
-    df_fact = df[cols].dropna(subset=["id_municipio"]).drop_duplicates(
-        subset=["id_municipio", "id_cultivo"],
-        keep="first",
-    )
-    # Filtrar solo municipios que existen en dim_municipio para evitar FK violation
-    municipios_validos = pd.read_sql("SELECT id_municipio FROM dim_municipio", engine)["id_municipio"].tolist()
-    antes = len(df_fact)
-    df_fact = df_fact[df_fact["id_municipio"].isin(municipios_validos)]
-    descartados = antes - len(df_fact)
-    if descartados > 0:
-        logger.warning(f"fact_aptitud_suelo: {descartados} registros descartados por id_municipio no encontrado en dim_municipio")
-    upsert(engine, "fact_aptitud_suelo", df_fact, ["id_municipio", "id_cultivo"])
-    logger.info("fact_aptitud_suelo: %s registros cargados", len(df_fact))
-
-
-def load_fact_censo_agropecuario(engine, df_censo: pd.DataFrame):
-    from .db import upsert
-
-    if df_censo.empty:
-        logger.info("Sin censo agropecuario para cargar")
-        return
-
-    df = df_censo.copy()
-    df["anio_censo"] = pd.to_numeric(df.get("anio_censo", 2014), errors="coerce").fillna(2014).astype(int)
-    cols = [
-        "id_municipio",
-        "anio_censo",
-        "area_cultivos_permanentes_ha",
-        "area_cultivos_transitorios_ha",
-    ]
-    for col in cols:
-        if col not in df.columns:
-            df[col] = None
-
-    df_fact = df[cols].dropna(subset=["id_municipio"])
-    # Filtrar solo municipios que existen en dim_municipio para evitar FK violation
-    municipios_validos = pd.read_sql("SELECT id_municipio FROM dim_municipio", engine)["id_municipio"].tolist()
-    antes = len(df_fact)
-    df_fact = df_fact[df_fact["id_municipio"].isin(municipios_validos)]
-    descartados = antes - len(df_fact)
-    if descartados > 0:
-        logger.warning(f"fact_censo_agropecuario: {descartados} registros descartados por id_municipio fuera de dim_municipio")
-    upsert(engine, "fact_censo_agropecuario", df_fact, ["id_municipio", "anio_censo"])
-    logger.info("fact_censo_agropecuario: %s registros cargados", len(df_fact))
-
-def load_fact_precios_insumos(engine, df_insumos: pd.DataFrame):
-    """Carga precios de insumos agrícolas mensuales."""
-    from .db import upsert
-
-    if df_insumos.empty:
-        logger.info("Sin precios de insumos para cargar")
-        return
-
-    df = df_insumos.copy()
-    
-    # normalizar_insumos ya agrega id_tiempo, así que no es necesario cruzar con dim_tiempo_db
-    if "id_tiempo" not in df.columns:
-        logger.warning("No se encontro id_tiempo en precios de insumos")
-        return
-
-    cols = [
-        "id_tiempo",
-        "tipo_insumo",
-        "nombre_insumo",
-        "precio_cop_unidad",
-        "unidad_medida",
-        "id_region",
-        "fuente_origen",
-        "es_sintetico",
-    ]
-    for col in cols:
-        if col not in df.columns:
-            df[col] = None
-
-    df_fact = df[cols].copy()
-    # Eliminar duplicados en las llaves naturales del schema
-    df_fact = df_fact.drop_duplicates(subset=["id_tiempo", "tipo_insumo", "nombre_insumo", "id_region"])
-    
-    upsert(engine, "fact_precios_insumos", df_fact, ["id_tiempo", "tipo_insumo", "nombre_insumo", "id_region"])
-    logger.info("fact_precios_insumos: %s registros cargados", len(df_fact))
+def load_fact_clima_municipio(engine, clima: pd.DataFrame):
+    df = _con_mes(engine, clima).rename(columns={"id": "id_municipio"})
+    reemplazar(engine, "fact_clima_municipio", df[[
+        "id_municipio", "id_tiempo", "precipitacion_mm", "precipitacion_normal_mm", "spi_3", "clase_spi", "percentil_lluvia_3m",
+        "temperatura_media_c", "temperatura_max_c", "temperatura_min_c", "anomalia_temperatura_c",
+        "humedad_relativa_pct", "brillo_solar_horas_dia"]])

@@ -1,254 +1,51 @@
-# Marco Metodológico — AgroIA Colombia
+# Marco metodológico
 
-> Para profundizar en los detalles teóricos, metodológicos y de diseño de la solución, puedes consultar los siguientes accesos:
->
-> **[Informe Técnico de la Solución (PDF)](documentation/informe_tecnico.pdf)** — *Análisis profundo del desarrollo, métricas y resultados.* ([Descarga directa](documentation/informe_tecnico.pdf?raw=true&inline=false))
->
-> **[Manual de Usuario (PDF)](documentation/manual_usuario.pdf)** — *Guía paso a paso para configurar y operar la interfaz.* ([Descarga directa](documentation/manual_usuario.pdf?raw=true&inline=false))
->
-> **[Diagrama de Arquitectura (Imagen)](documentation/arquitectura_sistema.png)** — *Mapa conceptual de la infraestructura del sistema.*
+El trabajo sigue las etapas de CRISP-DM: entender el problema, entender y preparar los datos, modelar, evaluar y desplegar. Este documento explica **por qué** se decidió cada cosa. El cómo está en los documentos que enlaza.
 
----
+## 1. Datos
 
-## 1. Visión General Metodológica
+Detalle en [Datos](alpa/datos.md) y [Fuentes](fuentes_datos.md).
 
-AgroIA Colombia adopta una metodología **CRISP-DM** (Cross-Industry Standard Process for Data Mining) adaptada al contexto agro-climático, dividida en cinco fases principales:
+| Decisión | Por qué |
+|---|---|
+| Una fuente oficial por tema, sin mezclar cifras equivalentes | Mezclarlas impide decir de dónde sale un número |
+| Descargar todo de nuevo y reemplazar cada tabla en una transacción | Las entidades corrigen años anteriores; agregar solo lo nuevo deja errores viejos |
+| Rendimiento = producción ÷ área cosechada, después de sumar semestres | Promediar o sumar rendimientos de dos cosechas da cifras imposibles |
+| El dato que falta queda vacío, con su razón | Un cero o un promedio se confunde con una medición |
+| Clima municipal estimado con satélite, normales del IDEAM y altitud | Pocos municipios tienen una estación con serie abierta y completa |
+| Error del clima medido en estaciones que no participan en el cálculo | Es la única forma de saber cuánto se equivoca donde no hay estación |
 
-```
-Fuentes de Datos → ETL Pipeline → Base de Datos Estrella → Modelos IA → Aplicación Web
-```
+## 2. Pronóstico
 
-Cada fase está implementada en módulos Python independientes y orquestada por `run_pipeline.py`.
+Detalle en [Modelo de pronóstico](modelo_pronostico.md).
 
----
+| Decisión | Por qué |
+|---|---|
+| Un modelo por horizonte, a uno y dos años | Encadenar pronósticos acumula el error y lo esconde |
+| Predecir el cambio frente al último rendimiento | Obliga al modelo a justificar cualquier diferencia con la referencia |
+| Solo variables conocidas al emitir el pronóstico | Usar la lluvia del año que se pronostica daría un error que en la práctica no se logra |
+| Comparar siempre con repetir la última cifra, en los mismos casos | Es lo que haría cualquiera sin modelo; un R² alto no demuestra nada si esa regla también lo tiene |
+| Calibrar el rango solo con las cifras que cambiaron | El 56 % se repite; incluirlas da un rango demasiado estrecho donde más importa |
+| El Niño como escenario y no en el valor central | Con siete años de producción su efecto no se distingue del de cada año |
+| Publicar versiones completas y poder volver a la anterior | Una cifra mostrada debe poder rastrearse a su entrenamiento |
 
-## 2. Fase 1: Extracción de Datos (Extract)
+**Validación.** Para cada año de prueba, el modelo se entrena solo con lo anterior. Los parámetros se eligieron con 2022 a 2024 y las métricas publicadas son de 2025. Una salvedad: los resultados de 2025 estaban a la vista mientras se comparaban diseños, así que pueden ser algo optimistas. La prueba limpia será la EVA de 2026.
 
-### 2.1 Fuentes y Métodos de Extracción
+## 3. Prioridad de revisión
 
-El módulo `extract/` contiene scripts especializados para cada fuente:
+`Revisar` si el extremo alto del rango queda por debajo del último rendimiento conocido; `Monitorear` si no; `Sin evidencia` si falta un dato para decidir. Es deliberadamente exigente: señala pocos casos y con alta confianza. **Es una propuesta**: el equipo debe validarla con personal técnico del piloto antes de llamarla definitiva.
 
-| Script | Fuente | Método | Volumen estimado |
-|--------|--------|--------|-----------------|
-| `extract_divipola.py` | DANE — datos.gov.co (Socrata) | REST API JSON | 1.122 registros |
-| `extract_produccion.py` | DANE EVA — datos.gov.co (Socrata) | REST API JSON | ~200.000 registros |
-| `extract_ideam_estaciones.py` | IDEAM — datos.gov.co (Socrata) | REST API JSON | 991 estaciones |
-| `extract_ideam_clima.py` | IDEAM — datos.gov.co (Socrata) | REST API paginada | ~5M registros |
-| `extract_noaa_enso.py` | NOAA Climate Prediction Center | Web scraping + parsing | ~3.000 registros mensuales |
-| `extract_sipsa.py` | DANE SIPSA — Microdatos | Descarga CSV/Excel | ~800.000 registros |
-| `extract_sipra.py` | UPRA — GeoServer WFS | GeoJSON | ~50.000 polígonos |
-| `extract_nasa_power.py` | NASA POWER MERRA-2 | REST API por punto geográfico | Diario por municipio |
-| `extract_insumos.py` | DANE SIPSA Insumos | Descarga CSV/Excel | ~500.000 registros |
-| `extract_openmeteo.py` | Open-Meteo | REST API JSON | Histórico meteorológico |
+## 4. El Niño y la lluvia
 
-### 2.2 Protocolo de Extracción
+`validate/lluvia_enso.py` compara la lluvia de cada región con la normal en los meses de El Niño, La Niña y neutros. La significancia sale de correr la serie de fases en el tiempo, no de un ANOVA: los meses de un mismo episodio y los municipios vecinos no son datos independientes, y tratarlos así vuelve significativa casi cualquier diferencia. Resultados en la [guía de validación](validation_guide.md#4-el-niño-cambia-la-lluvia).
 
-1. **Autenticación**: Se utiliza un token Socrata (`SOCRATA_TOKEN`) para acceso prioritario a las APIs de datos.gov.co, aumentando los límites de rate y el tamaño de página de 1.000 a 50.000 registros.
-2. **Paginación**: Todas las APIs Socrata se consumen con paginación usando `$offset` y `$limit`.
-3. **Manejo de errores**: Cada script implementa reintentos exponenciales (máx. 3) y logging de errores en `logs/etl_run.log`.
-4. **Caché local**: Los archivos descargados se guardan en `data/raw/` para evitar descargas repetidas.
+## 5. Asistente
 
----
+El modelo de lenguaje no conoce los datos ni escribe consultas. Elige entre consultas preparadas, y su respuesta debe salir de lo que devuelven. Si no hay dato, lo dice. No guarda las conversaciones.
 
-## 3. Fase 2: Transformación y Limpieza (Clean)
+## 6. Calidad
 
-### 3.1 Limpieza de Datos Climáticos (`clean_clima.py`)
-
-- **Unificación de series**: Combina precipitación de estaciones IDEAM con datos de temperatura/humedad de la fuente combinada, usando `id_estacion` como llave.
-- **Agregación mensual**: Convierte registros crudos (cada 10 minutos o diarios) a promedios/sumas mensuales.
-- **Detección de outliers**: Elimina registros donde la precipitación mensual excede 3 desviaciones estándar de la media histórica de la estación.
-- **Join espacial**: Asigna cada estación al municipio más cercano dentro de un radio de 50 km usando distancia Haversine.
-
-### 3.2 Limpieza de Producción (`clean_municipios.py`)
-
-- **Normalización DIVIPOLA**: Todos los códigos de municipio se convierten a strings de exactamente 5 dígitos con `str.zfill(5)`.
-- **Resolución de nombres**: Se aplica fuzzy matching para corregir variaciones ortográficas en nombres de municipios (ej. "Bogota", "Bogotá D.C.", "BOGOTÁ").
-- **Imputación de valores faltantes**: Las áreas y producciones nulas se imputan con 0 (ausencia de cultivo), no con la media, para preservar la semántica de los datos.
-
-### 3.3 Limpieza de Precios (`clean_precios.py`, `clean_insumos.py`)
-
-- **Deflactación**: Los precios nominales se ajustan por el IPC para obtener precios reales comparables entre años.
-- **Normalización de categorías**: Las categorías de insumos (fertilizante, agroquimico, semilla, combustible) se normalizan a vocabulario controlado.
-- **Eliminación de duplicados**: Se aplican ventanas temporales para detectar y eliminar registros duplicados en el mismo mes.
-
-### 3.4 Limpieza de Suelos (`clean_suelo.py`)
-
-- **Unión espacial SIPRA**: Los polígonos GeoJSON de aptitud de suelo se intersectan con los polígonos municipales de DIVIPOLA para obtener la clase de aptitud dominante por municipio × cultivo.
-- **Mapeo de categorías**: `alta → 3`, `moderada → 2`, `marginal → 1`, `no_apta → 0` para uso como feature numérica en el modelo.
-
----
-
-## 4. Fase 3: Carga a Base de Datos (Load)
-
-### 4.1 Diseño: Star Schema
-
-La base de datos sigue un **esquema estrella** optimizado para consultas analíticas OLAP:
-
-```
-Dimensiones:
-  dim_municipio       → dim_region_natural
-  dim_cultivo
-  dim_tiempo          (con banderas ENSO)
-  dim_estacion_ideam  → dim_municipio
-  dim_central_abastos → dim_municipio
-
-Tablas de Hechos:
-  fact_produccion_agricola   → municipio + cultivo + tiempo
-  fact_clima_mensual         → estacion + municipio + tiempo
-  fact_precios_mayoristas    → central + cultivo + tiempo
-  fact_precios_insumos       → tiempo + region
-  fact_alerta_enso           → tiempo + region
-  fact_aptitud_suelo         → municipio + cultivo
-
-Predicciones:
-  pred_rendimiento           → municipio + cultivo + tiempo
-  pred_alerta_climatica      → municipio + tiempo
-
-Vistas Power BI:
-  v_dashboard_agro
-  v_monitor_climatico
-  v_predicciones_modelo
-  v_alertas_climaticas
-```
-
-### 4.2 Motor: PostgreSQL (Supabase)
-
-- **Motor**: PostgreSQL 15 alojado en Supabase (tier gratuito con 500 MB de almacenamiento).
-- **Conexión**: SQLAlchemy con pool de conexiones y manejo de transacciones.
-- **Upsert**: Se usa la estrategia `INSERT ... ON CONFLICT DO UPDATE` para garantizar idempotencia del pipeline: ejecutar el ETL dos veces no duplica registros.
-
----
-
-## 5. Fase 4: Modelado de Machine Learning
-
-### 5.1 Feature Engineering (`build_features.py`)
-
-El **Feature Store** construye una tabla analítica con la granularidad:
-
-> **Una fila = una observación de cosecha** (municipio × cultivo × año)
-
-Variables generadas:
-
-- **Clima anual**: Suma/promedio de precipitación, temperatura, humedad y brillo solar por año y municipio.
-- **Desagregación semestral**: Lluvia y temperatura para semestre A (Ene–Jun) y semestre B (Jul–Dic).
-- **Lags temporales**: Variables de clima, ENSO y precios del año anterior (lag 1) y de 3 años atrás (lag 3), capturando efectos de largo plazo en cultivos permanentes.
-- **Historia del municipio**: Rendimiento y producción histórica promedio del par municipio×cultivo (excluyendo el año actual para evitar data leakage).
-- **Codificación de categorías**: Municipio, departamento y región con label encoding; aptitud de suelo como score ordinal.
-- **Variables ENSO**: SPI, anomalía de lluvia, probabilidades de déficit/exceso e indicador binario de año El Niño.
-
-### 5.2 Entrenamiento del Modelo (`train_rendimiento.py`)
-
-**Algoritmo**: XGBoost Regressor
-
-**Protocolo de validación temporal**:
-- Se usa `TimeSeriesSplit` con 5 folds para la búsqueda de hiperparámetros, respetando el orden cronológico de los datos (sin data leakage futuro).
-- Para la evaluación final, se aplica un **hold-out temporal**: los últimos 20% de años forman el conjunto de prueba (los datos más recientes, nunca vistos durante el entrenamiento).
-
-**Optimización de hiperparámetros con Optuna (200 trials)**:
-```
-n_estimators:     400 – 1.500
-max_depth:        4 – 10
-learning_rate:    0.01 – 0.15 (log-uniforme)
-subsample:        0.6 – 1.0
-colsample_bytree: 0.6 – 1.0
-min_child_weight: 1 – 10
-reg_alpha:        0.001 – 5.0 (L1, log-uniforme)
-reg_lambda:       0.001 – 5.0 (L2, log-uniforme)
-```
-
-**Métricas de evaluación**:
-- MAE (Mean Absolute Error) — minimizado durante Optuna
-- RMSE (Root Mean Square Error)
-- R² (Coeficiente de Determinación)
-
-**Versionado**: Cada entrenamiento registra una nueva versión en `model_version` con las métricas completas en formato JSONB.
-
-### 5.3 Explicabilidad con SHAP
-
-Para cada predicción, el sistema calcula:
-- **Top-10 features globales** (importancia media del valor absoluto de SHAP en muestra de 1.000 observaciones).
-- **Top-3 features por predicción** (con valor SHAP y dirección del impacto: positivo/negativo), almacenados como `JSONB` en `pred_rendimiento.shap_top`.
-
-Esto permite al usuario ver, por ejemplo:  
-*"El rendimiento del maíz en Montería 2025 fue predicho en 3.8 t/ha. Los factores más influyentes fueron: lluvia_acumulada_anual (+0.4 t/ha), clase_aptitud_score (+0.2 t/ha) y precio_insumo_promedio (−0.1 t/ha)."*
-
-### 5.4 Modelo de Alertas Climáticas (`train_alerta_climatica.py`)
-
-Un modelo complementario de clasificación que predice el nivel de riesgo climático (`BAJO`, `MEDIO`, `ALTO`) por municipio y mes, usando como entrada las señales ENSO y las series temporales de precipitación. El resultado se almacena en `pred_alerta_climatica` y se visualiza en el mapa de la pantalla de Inicio.
-
----
-
-## 6. Fase 5: Análisis Estadístico ANOVA (`validate/anova_tests.py`)
-
-### 6.1 Protocolo Estadístico Completo
-
-Cada prueba ANOVA sigue los siguientes pasos:
-
-1. **Test de Levene**: Verifica la homogeneidad de varianzas entre grupos (supuesto del ANOVA paramétrico). Si se viola, se documenta.
-2. **ANOVA de una vía** (`scipy.stats.f_oneway`): Calcula el estadístico F y el p-valor.
-3. **Post-hoc Tukey HSD** (`statsmodels.stats.multicomp.pairwise_tukeyhsd`): Identifica qué pares de grupos son significativamente diferentes entre sí.
-4. **Visualización**: Boxplots con medianas anotadas, escala legible y paleta de colores semántica (rojo para El Niño, azul para La Niña, verde para Neutro).
-
-### 6.2 Las 4 Pruebas ANOVA Implementadas
-
-| # | Variable (Y) | Factor (X) | Grupos | Pregunta |
-|---|--------------|------------|--------|----------|
-| 1 | Precipitación mensual (mm) | Fase ENSO | El Niño, La Niña, Neutro | ¿El fenómeno ENSO modifica significativamente la lluvia? |
-| 2 | Precio de insumos (COP) | Tipo de insumo | fertilizante, agroquimico, semilla, combustible | ¿Existen diferencias de precio entre categorías de insumos? |
-| 3 | Precipitación mensual (mm) | Trimestre del año | Q1 (Ene–Mar), Q2 (Abr–Jun), Q3 (Jul–Sep), Q4 (Oct–Dic) | ¿Hay bimodalidad estacional de lluvias en Colombia? |
-| 4 | Precipitación satelital (mm, NASA) | Municipio | Ibagué, Pasto, Villavicencio | ¿Las diferencias geográficas de lluvia son estadísticamente significativas? |
-
-### 6.3 Nivel de Significancia
-
-- `p < 0.05`: Significativo (★)
-- `p < 0.01`: Muy significativo (★★)
-- `p < 0.001`: Altamente significativo (★★★)
-
-Todos los resultados del proyecto obtuvieron **★★★ (p < 0.001)**.
-
----
-
-## 7. Fase 6: Aplicación Web (Frontend)
-
-### 7.1 Stack y Arquitectura Frontend
-
-| Capa | Tecnología | Función |
-|------|-----------|---------|
-| Framework | Next.js 14 (App Router) | Routing, SSR, API Routes |
-| UI | React 18 | Componentes declarativos |
-| Gráficas | SVG nativo en React | Visualizaciones sin dependencias de gráficas |
-| Datos | Supabase JS Client | Consultas a PostgreSQL en tiempo real |
-| Despliegue | Vercel | CI/CD automático desde GitHub |
-| BI | Power BI Embedded | Dashboards corporativos |
-
-### 7.2 Secciones de la Aplicación
-
-1. **Inicio**: KPIs clave (municipios en alerta, cultivos analizados), mapa SVG de riesgo territorial y resumen de alertas ENSO activas.
-2. **Dashboards**: Gráficos interactivos de producción, clima y precios con filtros por municipio, cultivo y año.
-3. **Predicción**: Formulario inteligente que llama al modelo y retorna el rendimiento predicho con intervalos de confianza y explicación SHAP.
-4. **Asistente IA**: Chat con memoria de sesión que responde preguntas en lenguaje natural sobre clima, cultivos y precios.
-5. **Metodología**: Documentación del pipeline, métricas del modelo, boxplots ANOVA y análisis estadístico interactivo.
-6. **Impacto**: Alcance territorial: municipios cubiertos, cultivos analizados y productores potenciales beneficiados.
-
----
-
-## 8. Calidad de Datos (`validate/`)
-
-### 8.1 Checks Automáticos (`quality_report.py`)
-
-| Check | Umbral | Indicador |
-|-------|--------|-----------|
-| % municipios con estación climática | ≥ 80% | Cobertura espacial |
-| % registros de producción sin municipio | ≤ 0% | Integridad de FK |
-| % registros con rendimiento 0 o NULL | ≤ 5% | Completitud |
-| Modelos activos duplicados | = 0 | Unicidad de versión activa |
-| % estaciones sin municipio asignado | ≤ 5% | Integridad espacial |
-| Duplicados en `fact_clima_mensual` | = 0 | Integridad temporal |
-
-### 8.2 Auditoría (`audit_clean.py`, `audit_sources.py`)
-
-Scripts que generan reportes HTML con distribuciones de variables, detección de outliers multivariados y comparación de estadísticos descriptivos entre fuentes.
-
----
-
-*Versión del documento: 1.0 — Julio 2026*
+- Una prueba automática por cada regla que podría romperse sin que se note: corte temporal, códigos con cero inicial, permisos, vacíos.
+- Las migraciones se prueban desde cero y sobre una réplica del esquema desplegado, en PostgreSQL 15, 16 y 17.
+- `validate.auditar_nulos` falla si aparece un vacío sin explicación.
+- Las pruebas corren en cada cambio.

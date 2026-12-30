@@ -2,16 +2,12 @@ import { leerJson, ruta } from "@/lib/api";
 import { motivoDeLimite } from "@/lib/asistente/limite";
 import { ErrorModelo, hayModelo, responder } from "@/lib/asistente/modelos";
 import { MENSAJE_FUERA_DE_TEMA, fueraDeTema } from "@/lib/asistente/prompt";
-import { consultar } from "@/lib/db";
 import { ErrorEntrada } from "@/lib/errores";
-import { log } from "@/lib/log";
 
 export const maxDuration = 60;
 
 const MAX_CARACTERES = 2000;
 const MAX_MENSAJES = 8;          // suficiente contexto con pocos tokens
-const DIAS_DE_MEMORIA = 30;
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /* Últimos mensajes de la conversación, empezando y terminando en uno del usuario como exige el modelo. */
 function conversacionDe(messages) {
@@ -27,51 +23,27 @@ function conversacionDe(messages) {
   return recientes.slice(recientes.findIndex((m) => m.role === "user"));
 }
 
-/* Guarda la pregunta y la respuesta si el navegador envió un identificador de sesión. La memoria se borra a los
-   treinta días sin uso. Si falla, la persona recibe igual su respuesta. */
-async function recordar(sesion, pregunta, respuesta) {
-  if (!sesion) return;
-  try {
-    await consultar(`
-      WITH vencidas AS (
-        DELETE FROM chat_session WHERE ultima_at < NOW() - INTERVAL '${DIAS_DE_MEMORIA} days'
-      ), sesion AS (
-        INSERT INTO chat_session (id_session) VALUES ($1)
-        ON CONFLICT (id_session) DO UPDATE SET ultima_at = NOW()
-        RETURNING id_session
-      )
-      INSERT INTO chat_message (id_session, role, content)
-      SELECT id_session, m.role, m.content FROM sesion, (VALUES (1, 'user', $2), (2, 'assistant', $3)) AS m(orden, role, content)
-      ORDER BY m.orden`, [sesion, pregunta, respuesta], { reintentar: false });
-  } catch (err) {
-    log("aviso", "asistente_memoria", { codigo: err.code, detalle: err.message });
-  }
-}
-
 const fallo = (estado, error, extra) => Response.json({ error, ...extra }, { status: estado });
 
-/* Asistente en lenguaje natural sobre los datos de la plataforma. Cuerpo: { messages, sessionId? }. */
+/* Asistente en lenguaje natural sobre los datos de la plataforma. Cuerpo: { messages }. No guarda la conversación: el
+   navegador envía los mensajes anteriores en cada pregunta. */
 export const POST = ruta("chat", async (request) => {
-  const { messages, sessionId } = await leerJson(request);
+  const { messages } = await leerJson(request);
   const conversacion = conversacionDe(messages);
   const pregunta = conversacion.at(-1).content;
-  const sesion = typeof sessionId === "string" && UUID.test(sessionId) ? sessionId : null;
 
-  if (fueraDeTema(pregunta)) return { reply: MENSAJE_FUERA_DE_TEMA, sessionId: sesion, fuera_de_tema: true };
+  if (fueraDeTema(pregunta)) return { reply: MENSAJE_FUERA_DE_TEMA, fuera_de_tema: true };
   if (!hayModelo()) return fallo(503, "El asistente no está configurado en este servidor.");
 
   const limite = await motivoDeLimite(request);
   if (limite) return fallo(429, limite, { reply: limite });
 
-  let reply;
   try {
-    reply = await responder(conversacion);
+    return { reply: await responder(conversacion) };
   } catch (err) {
     if (!(err instanceof ErrorModelo)) throw err;
     return err.estado === 429
       ? fallo(429, "El asistente está recibiendo muchas consultas en este momento.", { ocupado: true })
       : fallo(502, "El asistente no está disponible en este momento.");
   }
-  await recordar(sesion, pregunta, reply);
-  return { reply, sessionId: sesion };
 });

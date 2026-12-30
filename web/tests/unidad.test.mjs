@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { anioDe, decimal, divipola, entero, leerJson, redondear, ruta } from "../lib/api.js";
+import { anioDe, divipola, entero, leerJson, redondear, ruta } from "../lib/api.js";
+import { motivoDeLimite } from "../lib/asistente/limite.js";
 import { fueraDeTema } from "../lib/asistente/prompt.js";
 import { opcionesTls } from "../lib/db.js";
 import { ErrorBD, ErrorEntrada } from "../lib/errores.js";
-import { evidenciaDe, prioridadDe, referenciaDe } from "../lib/evidencia.js";
+import { evidenciaDe, prioridadDe } from "../lib/evidencia.js";
 import { titulo, variabilidad } from "../lib/modelo.js";
 
 const rechaza = (fn) => assert.throws(fn, ErrorEntrada);
@@ -22,12 +23,6 @@ test("entero y anioDe acotan los valores que llegarían a PostgreSQL", () => {
   for (const malo of [1999, 2101, 40000]) rechaza(() => anioDe(malo));
 });
 
-test("decimal: ausente vale 0 y fuera de rango se rechaza", () => {
-  assert.equal(decimal(undefined, "x", -50, 50), 0);
-  assert.equal(decimal("-20", "x", -50, 50), -20);
-  for (const malo of ["abc", 51, NaN, true, Infinity]) rechaza(() => decimal(malo, "x", -50, 50));
-});
-
 test("redondear no convierte un dato ausente en cero", () => {
   assert.equal(redondear(null), null);
   assert.equal(redondear("n/d"), null);
@@ -38,6 +33,26 @@ test("leerJson exige un objeto JSON de tamaño razonable", async () => {
   assert.deepEqual(await leerJson(peticion('{"a":1}')), { a: 1 });
   for (const malo of ["", "{", "[]", "null", "3"]) await assert.rejects(leerJson(peticion(malo)), { estado: 400 });
   await assert.rejects(leerJson(peticion(`{"a":"${"x".repeat(50)}"}`), { maximo: 20 }), { estado: 413 });
+});
+
+test("leerJson deja de leer un cuerpo que supera el máximo", async () => {
+  let leidos = 0;
+  const cuerpo = new ReadableStream({
+    pull(flujo) {
+      if (leidos === 1000) return flujo.close();
+      leidos += 1;
+      flujo.enqueue(new Uint8Array(1000));
+    },
+  });
+  const envio = new Request("http://x/", { method: "POST", body: cuerpo, duplex: "half" });
+  await assert.rejects(leerJson(envio, { maximo: 5000 }), { estado: 413 });
+  assert.ok(leidos < 10, `leyó ${leidos} partes`);
+});
+
+test("un límite de cero cierra el asistente", async (t) => {
+  t.after(() => delete process.env.CHAT_LIMIT_IP_DIA);
+  process.env.CHAT_LIMIT_IP_DIA = "0";
+  assert.match(await motivoDeLimite(peticion("{}")), /cerrado/);
 });
 
 test("ruta traduce cada fallo sin revelar detalles internos", async (t) => {
@@ -74,7 +89,7 @@ test("opcionesTls: sin cifrar solo en local; verify-ca y verify-full exigen la C
 
 const VERSION = { id: 7, fecha_corte: "2026-08-28", fuentes: [{ nombre: "EVA", fecha_disponible: "2026-08-28", referencia: "https://x" }] };
 const prioridad = (cambios = {}, version = VERSION) =>
-  prioridadDe({ evidencia: evidenciaDe(version), high: 4, referencia: { anio: 2025, real: 5 }, ...cambios });
+  prioridadDe({ evidencia: evidenciaDe(version), high: 4, referencia: { anio: 2025, valor: 5 }, ...cambios });
 
 test("prioridad: revisar solo si el límite superior queda por debajo de la referencia", () => {
   assert.equal(prioridad().nivel, "revisar");
@@ -85,7 +100,8 @@ test("prioridad: revisar solo si el límite superior queda por debajo de la refe
 
 test("prioridad: si falta un insumo dice cuál y no da referencia", () => {
   const casos = [
-    [prioridad({ referencia: null }), /rendimiento observado/],
+    [prioridad({ referencia: { valor: null, anio: null } }), /rendimiento observado/],
+    [prioridad({ referencia: { valor: 5, anio: null } }), /rendimiento observado/],
     [prioridad({ high: null }), /rango/],
     [prioridad({}, { ...VERSION, fecha_corte: null }), /fecha de corte/],
     [prioridad({}, { ...VERSION, fecha_corte: "2026-02-31" }), /fecha de corte/],
@@ -100,21 +116,14 @@ test("prioridad: si falta un insumo dice cuál y no da referencia", () => {
   }
 });
 
-test("la referencia no usa años posteriores al corte ni al pronóstico", () => {
-  const historia = [{ anio: 2023, real: 3 }, { anio: 2024, real: 4 }, { anio: 2025, real: 5 }, { anio: 2026, real: null }];
-  assert.equal(referenciaDe(historia, 2027, 2025).anio, 2025);
-  assert.equal(referenciaDe(historia, 2027, 2024).anio, 2024);
-  assert.equal(referenciaDe(historia, 2024, 2025).anio, 2023);
-  assert.equal(referenciaDe([], 2027, 2025), null);
-});
-
 test("titulo y variabilidad", () => {
   assert.equal(titulo("SAN JOSÉ DE CÚCUTA"), "San José de Cúcuta");
+  assert.equal(titulo("BOGOTÁ, D.C."), "Bogotá, D.C.");
   assert.equal(variabilidad([5, 5]), null);
   assert.equal(variabilidad([5, 5.1, 4.9, null]).nivel, "BAJO");
 });
 
 test("fueraDeTema bloquea lo evidente sin tocar preguntas del agro", () => {
   for (const si of ["escribe un script en python", "cuéntame un chiste", "haz mi tarea de inglés"]) assert.equal(fueraDeTema(si), true, si);
-  for (const no of ["¿cuál es el código DIVIPOLA de Ibagué?", "¿Hay El Niño?", "hola", "resumen del cultivo de papa"]) assert.equal(fueraDeTema(no), false, no);
+  for (const no of ["¿cuál es el código DIVIPOLA de Ibagué?", "¿Hay El Niño?", "¿Qué algoritmo usa el modelo?", "hola", "resumen del cultivo de papa"]) assert.equal(fueraDeTema(no), false, no);
 });

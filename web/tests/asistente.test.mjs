@@ -17,15 +17,33 @@ before(async () => {
 after(() => globalThis._alpaPool?.end());
 
 test("buscar_prediccion entiende artículos, tildes y departamentos", async () => {
-  const { pronosticos: [espinal] } = await herramienta("buscar_prediccion", { municipio: "El Espinal", cultivo: "MAIZ" });
+  const { nota, ...espinal } = await herramienta("buscar_prediccion", { municipio: "El Espinal", cultivo: "MAIZ" });
   assert.deepEqual(espinal, {
-    municipio: "ESPINAL", departamento: "TOLIMA", cultivo: "Maíz", anio: ANIO,
-    rendimiento_esperado_t_ha: 5.2, rango_bajo: 4.2, rango_alto: 6.2,
+    municipio: "ESPINAL", departamento: "TOLIMA",
+    pronosticos: [{ cultivo: "Maíz", anio: ANIO, rendimiento_esperado_t_ha: 5.2, rango_bajo: 4.2, rango_alto: 6.2 }],
   });
-  const armenias = await herramienta("buscar_prediccion", { municipio: "Armenia", cultivo: "maíz" });
-  assert.equal(armenias.pronosticos.length, 2);
-  const quindio = await herramienta("buscar_prediccion", { municipio: "Armenia, Quindio", cultivo: "maíz" });
-  assert.deepEqual(quindio.pronosticos.map((p) => p.departamento), ["QUINDÍO"]);
+  assert.doesNotMatch(nota, /más con pronóstico/);
+  for (const pedido of ["Armenia, Quindio", "Armenia Quindío", "Armenia (Quindío)"]) {
+    assert.equal((await herramienta("buscar_prediccion", { municipio: pedido, cultivo: "maíz" })).departamento, "QUINDÍO", pedido);
+  }
+  assert.equal((await herramienta("buscar_prediccion", { cultivo: "maíz" })).sin_datos, true);
+});
+
+test("un nombre repetido se pregunta en lugar de elegir un municipio", async () => {
+  for (const nombre of ["buscar_prediccion", "buscar_clima", "proyectar_escenario", "recomendar_cultivo"]) {
+    const r = await herramienta(nombre, { municipio: "Armenia", cultivo: "maíz" });
+    assert.deepEqual(r.varios_municipios, ["Armenia, Antioquia", "Armenia, Quindío"], nombre);
+    assert.match(r.mensaje, /Pregunta/);
+  }
+  const { sin_comparar } = await herramienta("comparar_municipios", { municipios: ["Espinal", "Armenia"] });
+  assert.deepEqual(sin_comparar.map((d) => d.nombre), ["Armenia"]);
+});
+
+test("Cali y Buga son sus municipios, no Calima ni Bugalagrande", async () => {
+  for (const [pedido, oficial] of [["Cali", "SANTIAGO DE CALI"], ["Buga", "GUADALAJARA DE BUGA"], ["Calima", "CALIMA"], ["bugala", "BUGALAGRANDE"],
+    ["Cali, Colombia", "SANTIAGO DE CALI"], ["Cali Colombia", "SANTIAGO DE CALI"], ["Cali Valle del Cauca", "SANTIAGO DE CALI"]]) {
+    assert.equal((await herramienta("buscar_clima", { municipio: pedido })).municipio, oficial);
+  }
 });
 
 test("papa no se confunde con papaya", async () => {
@@ -44,10 +62,49 @@ test("proyectar_escenario devuelve los tres escenarios e ignora un año pasado",
   assert.deepEqual(escenarios.map((e) => [e.escenario, e.anio]).sort(), [["El Niño", ANIO], ["La Niña", ANIO], ["Neutral", ANIO]]);
 });
 
+test("proyectar_escenario avisa si no hay pronóstico para el año pedido", async () => {
+  for (const anio of [2050, 99999]) {
+    const { nota, escenarios } = await herramienta("proyectar_escenario", { municipio: "Espinal", cultivo: "maíz", anio });
+    assert.equal(escenarios[0].anio, 2028);
+    assert.match(nota, /No hay pronóstico para el año pedido; el más cercano es 2028/);
+  }
+});
+
 test("comparar_municipios solo compara cultivos en común", async () => {
   const { comparacion } = await herramienta("comparar_municipios", { municipios: ["Espinal", "Saldaña"] });
   assert.deepEqual([...new Set(comparacion.map((c) => c.cultivo))], ["Arroz", "Maíz"]);
   assert.equal((await herramienta("comparar_municipios", { municipios: ["Espinal"] })).sin_datos, true);
+});
+
+test("comparar_municipios limita los cultivos y dice cuántos faltan", async () => {
+  /* Treinta cultivos más en dos municipios que ninguna otra prueba compara. */
+  await consultar(`
+    WITH c AS (INSERT INTO dim_cultivo (nombre_cultivo, nombre_normalizado)
+               SELECT 'Prueba ' || n, 'prueba ' || n FROM generate_series(1, 30) n RETURNING id_cultivo)
+    INSERT INTO pred_pronostico (id_version, id_municipio, id_cultivo, anio, tipo, escenario, rendimiento_predicho)
+    SELECT v.id_version, m.id, c.id_cultivo, $1, 'pronostico', 'Neutral', 5
+    FROM c, model_version v, (VALUES ('73275'), ('76001')) AS m(id)`, [ANIO], { reintentar: false });
+  try {
+    const r = await herramienta("comparar_municipios", { municipios: ["Flandes", "Cali"] });
+    assert.equal(r.comparacion.length, 20);
+    assert.equal(r.cultivos_sin_mostrar, 20);
+  } finally {
+    await consultar("DELETE FROM pred_pronostico p USING dim_cultivo c WHERE c.id_cultivo = p.id_cultivo AND c.nombre_cultivo LIKE 'Prueba %'", [], { reintentar: false });
+    await consultar("DELETE FROM dim_cultivo WHERE nombre_cultivo LIKE 'Prueba %'", [], { reintentar: false });
+  }
+});
+
+test("buscar_clima compara la lluvia con la normal y nombra la sequía", async () => {
+  const { clima_mensual: meses } = await herramienta("buscar_clima", { municipio: "Espinal" });
+  assert.deepEqual(meses.map((m) => m.mes), [11, 10, 9, 8, 7, 6]);
+  assert.deepEqual([meses[0].lluvia_mm, meses[0].lluvia_normal_mm, meses[0].estado_ultimos_3_meses], [100, 100, "Normal"]);
+  assert.deepEqual([meses[3].lluvia_mm, meses[3].estado_ultimos_3_meses], [30, "Sequía extrema"]);
+});
+
+test("buscar_precios da el último mes de cada producto del cultivo", async () => {
+  const { precios } = await herramienta("buscar_precios", { cultivo: "papa" });
+  assert.deepEqual(precios.map((p) => [p.producto, p.mes, p.mercados, p.hace_un_anio_cop_kg]), [["Papa parda", "2026-11", 1, null]]);
+  assert.equal((await herramienta("buscar_precios", { cultivo: "café" })).sin_datos, true);
 });
 
 test("recomendar_cultivo distingue la aptitud ausente", async () => {
@@ -56,6 +113,7 @@ test("recomendar_cultivo distingue la aptitud ausente", async () => {
   assert.equal(aptitud["Maíz"], "alta");
   assert.equal(aptitud["Arroz"], "sin dato");
   assert.equal(filas[0].periodo, "2019-2025");
+  assert.equal(filas[0].hectareas_cosechadas_por_anio, 1000);
 });
 
 test("fase_enso y resumen_general salen de la base", async () => {
@@ -73,7 +131,7 @@ test("un texto hostil o un tipo inesperado no rompe la consulta", async () => {
     assert.equal(r.error, undefined, JSON.stringify(municipio));
   }
   assert.match((await herramienta("no_existe", {})).error, /no existe/);
-  assert.equal((await consultar("SELECT COUNT(*)::int AS n FROM dim_municipio"))[0].n, 6);
+  assert.equal((await consultar("SELECT COUNT(*)::int AS n FROM dim_municipio"))[0].n, 10);
 });
 
 /* ── Proveedores ─────────────────────────────────────────────────────── */
@@ -113,10 +171,45 @@ test("Claude: ejecuta las herramientas y devuelve los bloques sin alterarlos", a
   assert.match(segunda.messages[2].content[0].content, /"rendimiento_esperado_t_ha":5\.2/);
 });
 
-test("Claude: si pide herramientas sin parar, se detiene", async () => {
-  await claude(deClaude("tool_use", [{ type: "tool_use", id: "tu_1", name: "fase_enso", input: {} }]));
-  assert.match(await responder(PREGUNTA), /No pude procesar/);
-  assert.equal(proveedor.recibidas.length, 5);
+test("Claude: la última vuelta pide la respuesta sin más herramientas", async () => {
+  const pide = deClaude("tool_use", [{ type: "tool_use", id: "tu_1", name: "fase_enso", input: {} }]);
+  await claude(pide, pide, pide, pide, deClaude("end_turn", [{ type: "text", text: "Con lo consultado, El Niño." }]));
+  assert.equal(await responder(PREGUNTA), "Con lo consultado, El Niño.");
+  assert.deepEqual(proveedor.recibidas.map((r) => r.cuerpo.tool_choice?.type), [undefined, undefined, undefined, undefined, "none"]);
+});
+
+test("Groq: la última vuelta lleva lo consultado como texto y ninguna herramienta", async () => {
+  const otra = pide('{"municipio":"Espinal","cultivo":"maíz"}');
+  await groq(otra, otra, otra, otra, deGroq({ content: "Se esperan 5,2 t/ha." }));
+  assert.equal(await responder(PREGUNTA), "Se esperan 5,2 t/ha.");
+  const { tools, tool_choice, messages } = proveedor.recibidas.at(-1).cuerpo;
+  assert.deepEqual([proveedor.recibidas.length, tools, tool_choice], [5, undefined, undefined]);
+  assert.ok(messages.every((m) => m.role !== "tool" && !m.tool_calls));
+  assert.match(messages.at(-1).content, /"rendimiento_esperado_t_ha":5\.2/);
+});
+
+test("un proveedor que no contesta no pasa del plazo de la pregunta", async (t) => {
+  const registro = t.mock.method(console, "error", () => {});
+  process.env.CHAT_PLAZO_MS = "400";
+  t.after(() => delete process.env.CHAT_PLAZO_MS);
+  for (const preparar of [claude, groq]) {
+    for (const variable of ["ANTHROPIC_API_KEY", "GROQ_API_KEY"]) delete process.env[variable];
+    await preparar({ silencio: true });
+    const inicio = Date.now();
+    await assert.rejects(responder(PREGUNTA), (e) => e instanceof ErrorModelo && e.estado === 502);
+    assert.ok(Date.now() - inicio < 2000);
+    await proveedor.cerrar();
+  }
+  assert.equal(registro.mock.callCount(), 2);      // un fallo, un registro
+});
+
+test("una respuesta cortada por longitud lo dice", async () => {
+  await claude(deClaude("max_tokens", [{ type: "text", text: "Se esperan 5,2" }]));
+  assert.match(await responder(PREGUNTA), /^Se esperan 5,2\n\n\(La respuesta quedó incompleta/);
+  await proveedor.cerrar();
+  delete process.env.ANTHROPIC_API_KEY;
+  await groq({ choices: [{ finish_reason: "length", message: { role: "assistant", content: "Se esperan" } }] });
+  assert.match(await responder(PREGUNTA), /^Se esperan\n\n\(La respuesta quedó incompleta/);
 });
 
 test("Claude: un rechazo sin texto no deja la respuesta vacía", async () => {
@@ -143,6 +236,12 @@ test("Groq: ejecuta herramientas y tolera argumentos mal formados", async () => 
   const ultima = proveedor.recibidas.at(-1).cuerpo.messages.filter((m) => m.role === "tool");
   assert.match(ultima[0].content, /5\.2/);
   assert.match(ultima[1].content, /no son JSON/);
+});
+
+test("Groq: una respuesta que no es JSON es 502", async (t) => {
+  t.mock.method(console, "error", () => {});
+  await groq({ estado: 200, texto: "<html>mantenimiento</html>" });
+  await assert.rejects(responder(PREGUNTA), (e) => e instanceof ErrorModelo && e.estado === 502);
 });
 
 test("Groq: espera ante un 429 corto, cambia de modelo ante un 404 y no espera de más", async (t) => {

@@ -1,6 +1,6 @@
 import { CACHE_5_MIN, anioDe, parametros, redondear, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
-import { RENDIMIENTO_REAL, VERSION_ACTIVA, titulo } from "@/lib/modelo";
+import { CAMBIO_ESTABLE_PCT, RENDIMIENTO_REAL, VERSION_ACTIVA, titulo } from "@/lib/modelo";
 
 /* Cambio mediano esperado por municipio en ?anio= (por defecto, el año en curso) frente al último rendimiento real
    anterior a ese año, sobre todos los cultivos del municipio. */
@@ -34,7 +34,7 @@ export const GET = ruta("mapa", async (request) => {
       lon: r.lon,
       cambio,
       cultivos: r.cultivos,
-      tendencia: cambio > 3 ? "sube" : cambio < -3 ? "baja" : "estable",
+      tendencia: cambio > CAMBIO_ESTABLE_PCT ? "sube" : cambio < -CAMBIO_ESTABLE_PCT ? "baja" : "estable",
     };
   });
   const cuenta = (t) => puntos.filter((p) => p.tendencia === t).length;

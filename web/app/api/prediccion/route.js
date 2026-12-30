@@ -1,8 +1,9 @@
 import { anioDe, divipola, entero, leerJson, redondear, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
-import { evidenciaDe, prioridadDe, referenciaDe } from "@/lib/evidencia";
+import { evidenciaDe, prioridadDe } from "@/lib/evidencia";
 import { RENDIMIENTO_REAL, VERSION_ACTIVA, VERSION_JSON, titulo, variabilidad } from "@/lib/modelo";
 
+/* La referencia se lee con to_jsonb() para que una base sin la migración 009 dé null en lugar de fallar. */
 const SQL = `
   SELECT
     (SELECT json_build_object('nombre', m.nombre_municipio, 'departamento', m.nombre_departamento)
@@ -12,7 +13,9 @@ const SQL = `
     ${VERSION_JSON} AS version,
     (SELECT json_agg(
               json_build_object('escenario', p.escenario, 'yhat', p.rendimiento_predicho, 'low', p.limite_inferior,
-                                'high', p.limite_superior, 'shap', p.shap_top)
+                                'high', p.limite_superior, 'shap', p.shap_top,
+                                'referencia_t_ha', (to_jsonb(p)->>'referencia_t_ha')::float8,
+                                'referencia_anio', (to_jsonb(p)->>'referencia_anio')::int)
               ORDER BY array_position(ARRAY['Neutral', 'El Niño', 'La Niña'], p.escenario::text))
      FROM pred_pronostico p
      WHERE p.id_version = ${VERSION_ACTIVA} AND p.tipo = 'pronostico'
@@ -60,6 +63,7 @@ export const POST = ruta("prediccion", async (request) => {
     escenario, yhat: redondear(yhat), low: redondear(low), high: redondear(high),
   }));
   const central = escenarios.find((e) => e.escenario === "Neutral") || escenarios[0];
+  const guardado = r.pronostico.find((p) => p.escenario === central.escenario);
   const historia = (r.historia || []).map((h) => ({ anio: h.anio, real: redondear(h.real), backtest: redondear(h.backtest) }));
   const ultimo = historia.findLast((h) => h.real != null);
   const evidencia = evidenciaDe(r.version);
@@ -70,7 +74,7 @@ export const POST = ruta("prediccion", async (request) => {
     low: central.low,
     high: central.high,
     escenarios,
-    shap: r.pronostico.find((p) => p.escenario === central.escenario).shap || [],
+    shap: guardado.shap || [],
     historia,
     ultimo_real: ultimo ? { anio: ultimo.anio, valor: ultimo.real } : null,
     variabilidad: variabilidad(historia.map((h) => h.real)),
@@ -81,7 +85,7 @@ export const POST = ruta("prediccion", async (request) => {
     prioridad_revision: prioridadDe({
       evidencia,
       high: central.high,
-      referencia: referenciaDe(historia, anio, r.version?.metricas?.anios_datos?.[1]),
+      referencia: { valor: redondear(guardado.referencia_t_ha), anio: guardado.referencia_anio },
     }),
   };
 });

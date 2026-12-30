@@ -23,7 +23,7 @@ El ETL crea el esquema en una base vacía, pero **nunca migra una que ya tiene d
 
 ## Actualizar la base desplegada
 
-La base de la demo tiene aplicadas 000, 001 y 002 y le faltan 003 a 008. Con un usuario administrador:
+La base de la demo tiene aplicadas 000, 001 y 002 y le faltan 003 a 012. Con un usuario administrador:
 
 1. Hacer una copia de seguridad.
 2. `python -m load.migrate --ensayo` y revisar que termine sin errores.
@@ -32,7 +32,7 @@ La base de la demo tiene aplicadas 000, 001 y 002 y le faltan 003 a 008. Con un 
 
 Si el paso 3 termina con `deadlock detected`, la web estaba consultando en ese momento: no quedó nada a medias, se vuelve a ejecutar.
 
-**Primero la base y después la web.** La web anterior (`5f9f466`) funciona igual sobre la base migrada: se comprobaron sus rutas, salvo el asistente, contra una copia local. La web nueva también responde sobre una base sin migrar, pero sin evidencia ni prioridad, y su asistente da 503 hasta que exista `chat_rate`.
+**Primero la base y después la web.** La web anterior (`5f9f466`) funciona igual sobre la base migrada: se comprobaron sus rutas, salvo el asistente, contra una copia local. La web nueva necesita la base migrada: sin las tablas de las migraciones 007 a 012, el asistente, los precios, las recomendaciones y el catálogo no responden.
 
 Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos comportamientos:
 
@@ -48,7 +48,7 @@ Las migraciones no borran ni renombran nada que esa base tenga. Cambian estos co
 |---|---|---|
 | Administrador | Migrar | — |
 | `alpa_carga` | Leer y escribir `dim_*`, `fact_*`, `pred_*`, `model_version` y `fuente_dato` | Crear o borrar tablas, leer conversaciones |
-| `alpa_web` | Leer todo; escribir solo en `chat_*` | Modificar datos, ver el control de migraciones |
+| `alpa_web` | Leer los datos; escribir solo en `chat_rate`. Una consulta se cancela a los 20 s | Modificar datos, leer conversaciones antiguas, ver el control de migraciones |
 
 Los roles son del servidor y no viajan en una copia de la base: después de restaurarla en otro servidor, `python -m load.migrate` los crea y les devuelve los permisos. También cubre las tablas con seguridad por filas (RLS), que a un rol sin política le devuelven cero filas sin avisar. En ese caso la copia incluye políticas que nombran a los roles, así que hay que crearlos antes de restaurar:
 
@@ -72,7 +72,7 @@ python -m load.migrate --clave-rol alpa_carga   # lee ALPA_CARGA_PASSWORD
 
 ## Datos de prueba
 
-`python -m load.semilla_prueba` carga cuatro municipios del Tolima y dos homónimos con cifras **sintéticas**, para desarrollar sin descargar las fuentes. Solo funciona en un servidor local y en una base sin datos. Los casos que cubre están en [Contrato de la API](contrato-api.md#ejemplos).
+`python -m load.semilla_prueba` carga cuatro municipios del Tolima y seis con nombres que se confunden, con cifras **sintéticas**, para desarrollar sin descargar las fuentes. Solo funciona en un servidor local y en una base sin datos. Los casos que cubre están en [Contrato de la API](contrato-api.md#ejemplos).
 
 ## Pruebas
 

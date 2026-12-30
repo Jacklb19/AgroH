@@ -34,10 +34,11 @@ const ENSO_TXT = {
 const SQL = `
   SELECT
     (SELECT json_build_object('nombre', nombre_cultivo, 'ciclo', tipo_ciclo) FROM dim_cultivo WHERE id_cultivo = $2) AS cultivo,
-    (SELECT clase_aptitud FROM fact_aptitud_suelo WHERE id_municipio = $1 AND id_cultivo = $2 LIMIT 1) AS aptitud,
+    (SELECT json_build_object('clase', clase_aptitud, 'alcance', alcance)
+     FROM fact_aptitud_suelo WHERE id_municipio = $1 AND id_cultivo = $2 LIMIT 1) AS suelo,
     (SELECT json_build_object('fase', e.fase_enso, 'anio', t.anio, 'mes', LOWER(t.nombre_mes))
      FROM fact_alerta_enso e JOIN dim_tiempo t ON t.id_tiempo = e.id_tiempo
-     ORDER BY t.fecha DESC LIMIT 1) AS enso`;
+     WHERE NOT e.es_sintetico ORDER BY t.fecha DESC LIMIT 1) AS enso`;
 
 function calendario(cultivo, semestre) {
   const nombre = cultivo.nombre.toLowerCase();
@@ -47,7 +48,8 @@ function calendario(cultivo, semestre) {
       detalle: `${cultivo.nombre} es un cultivo permanente: no se siembra cada semestre. Las decisiones clave son renovación, fertilización y cosecha.`,
     };
   }
-  const meses = CALENDARIO[Object.keys(CALENDARIO).find((c) => cultivo.nombre.startsWith(c))]?.[semestre];
+  /* "Papa criolla" usa el calendario de la papa; "Papaya" no. */
+  const meses = CALENDARIO[cultivo.nombre.split(/[^\p{L}]/u)[0]]?.[semestre];
   return {
     titulo: "Ventana típica de siembra",
     detalle: meses
@@ -56,6 +58,9 @@ function calendario(cultivo, semestre) {
   };
 }
 
+/* La UPRA a veces evalúa solo una variedad o un sistema: "Aguacate Hass", "Arroz secano mecanizado". */
+const parcial = (alcance, nombre) => Boolean(alcance) && alcance.toLowerCase() !== nombre.toLowerCase();
+
 export const POST = ruta("recomendacion", async (request) => {
   const cuerpo = await leerJson(request);
   const muni = divipola(cuerpo.id_municipio);
@@ -63,8 +68,9 @@ export const POST = ruta("recomendacion", async (request) => {
   const semestre = cuerpo.semestre ?? "A";
   if (semestre !== "A" && semestre !== "B") throw new ErrorEntrada('semestre debe ser "A" o "B".');
 
-  const [{ cultivo, aptitud, enso }] = await consultar(SQL, [muni, idCultivo]);
+  const [{ cultivo, suelo, enso }] = await consultar(SQL, [muni, idCultivo]);
   if (!cultivo) return { fromDB: true, sin_datos: true, recomendaciones: [] };
+  const aptitud = suelo?.clase ?? null;
 
   return {
     fromDB: true,
@@ -77,7 +83,9 @@ export const POST = ruta("recomendacion", async (request) => {
         tipo: "suelo",
         alerta: aptitud === "no_apta" || aptitud === "marginal",
         titulo: "Aptitud del suelo",
-        detalle: APTITUD_TXT[aptitud] || "No tenemos la clasificación de aptitud de la UPRA para este cultivo en este municipio.",
+        detalle: APTITUD_TXT[aptitud]
+          ? `${APTITUD_TXT[aptitud]}${parcial(suelo.alcance, cultivo.nombre) ? ` El mapa evalúa: ${suelo.alcance}.` : ""}`
+          : "No tenemos la clasificación de aptitud de la UPRA para este cultivo en este municipio.",
         fuente: "UPRA · SIPRA",
       },
       {

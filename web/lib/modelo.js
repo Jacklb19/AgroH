@@ -1,8 +1,8 @@
 /* Fragmentos de SQL y utilidades que comparten las rutas que leen el pronóstico
    (models/train_pronostico.py → tablas model_version y pred_pronostico).
 
-   Cada ruta hace una sola consulta que devuelve objetos JSON: ocupa una conexión, evita viajes de ida y vuelta y
-   no mezcla dos versiones del modelo si una nueva se activa en ese instante. */
+   Cada una hace una sola consulta: ocupa una conexión, evita viajes de ida y vuelta y no mezcla dos versiones del
+   modelo si una nueva se activa en ese instante. */
 
 export const MODELO = "xgboost_pronostico";
 
@@ -16,8 +16,7 @@ export const VERSION_ACTIVA = `(SELECT mv.id_version ${ACTIVA})`;
 export const VERSION_JSON = `(
   SELECT json_build_object(
     'id', mv.id_version, 'fecha', mv.fecha_entrenamiento, 'metricas', mv.metricas_json,
-    'fecha_corte', to_jsonb(mv)->>'fecha_corte', 'fuentes', to_jsonb(mv)->'fuentes',
-    'commit', to_jsonb(mv)->>'commit_codigo', 'ejecucion', to_jsonb(mv)->>'ejecucion')
+    'fecha_corte', to_jsonb(mv)->>'fecha_corte', 'fuentes', to_jsonb(mv)->'fuentes')
   ${ACTIVA}
 )`;
 
@@ -32,15 +31,19 @@ export const TECHO_CREIBLE = (valor) => `2 * PERCENTILE_CONT(0.9) WITHIN GROUP (
 
 const MINUSCULAS = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "en"]);
 
-/* "SAN JOSÉ DE CÚCUTA" → "San José de Cúcuta" */
+/* "SAN JOSÉ DE CÚCUTA" → "San José de Cúcuta"; "BOGOTÁ, D.C." → "Bogotá, D.C." */
 export function titulo(s) {
   return String(s || "")
     .trim()
     .toLowerCase()
     .split(/(\s+|-)/)
     .map((w, i) => (i > 0 && MINUSCULAS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
-    .join("");
+    .join("")
+    .replace(/\bD\.c\./, "D.C.");
 }
+
+/* Un cambio de hasta este porcentaje frente al último rendimiento se cuenta como estable. */
+export const CAMBIO_ESTABLE_PCT = 3;
 
 /* Variabilidad histórica del rendimiento (coeficiente de variación) → nivel legible. */
 export function variabilidad(valores) {

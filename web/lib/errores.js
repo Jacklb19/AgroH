@@ -7,7 +7,7 @@ export class ErrorEntrada extends Error {
   }
 }
 
-/* PostgreSQL no respondió o rechazó la consulta. Las rutas responden 503 sin contar el motivo. */
+/* PostgreSQL no está disponible. Las rutas responden 503 sin contar el motivo. */
 export class ErrorBD extends Error {
   constructor(causa) {
     super(causa?.message || "Fallo de la base de datos", { cause: causa });

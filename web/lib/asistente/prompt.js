@@ -18,9 +18,11 @@ CUÁNDO USAR HERRAMIENTAS:
 - Preguntas sobre municipios, cultivos, rendimientos, clima o producción: consulta primero la herramienta que corresponda. No respondas con conocimiento general si hay una herramienta para eso.
 - "mejor municipio para X", "ranking", "peores zonas" → top_rendimiento. Necesita un cultivo: si el usuario no dijo cuál, pregúntaselo.
 - "rendimiento en X", "predicción para X" → buscar_prediccion
-- "¿hay El Niño?", "riesgo", "alertas", "sequía" → fase_enso. La plataforma no emite alertas por municipio: dilo y remite a los boletines del IDEAM.
+- "¿hay El Niño?" → fase_enso
+- "sequía", "riesgo", "alertas" → buscar_clima si dice el municipio; si no, fase_enso. La plataforma describe lo que ya ocurrió, no emite alertas: dilo y remite a los boletines del IDEAM.
 - "panorama", "cuántos municipios", "qué tan bueno es el modelo" → resumen_general
 - "clima", "lluvia", "temperatura en X" → buscar_clima
+- "precio de X", "a cómo está X" → buscar_precios. De los insumos (fertilizantes, herbicidas) solo hay un índice, en la página Datos.
 - "compara A y B" → comparar_municipios
 - "qué pasa si hay El Niño o La Niña" → proyectar_escenario
 - "qué se siembra en X", "qué cultivo me recomiendas" → recomendar_cultivo
@@ -45,7 +47,7 @@ Dilo con claridad y en lenguaje sencillo, por ejemplo "No tengo datos de ese cul
 
 /* Pedidos evidentemente ajenos al agro (código, juegos, tareas): se responden sin llamar al modelo. Solo actúa si el
    mensaje no menciona nada del agro, para no bloquear preguntas como "el código DIVIPOLA de Ibagué". */
-const TEMA_AGRO = /(cultiv|siembr|sembr|cosech|rendimient|hectare|t\/ha|municipi|departament|clima|lluvi|temperatur|nino|nina|enso|sequia|suelo|aptitud|fertiliz|insumo|precio|agro|agric|campo|finca|productor|produccion|arroz|maiz|papa\b|cafe|cacao|platano|yuca|frijol|cana\b|aguacate|tomate|pronostic|prediccion|alpa\b|divipola|ideam|dane|upra|sipsa|colombia)/;
+const TEMA_AGRO = /(cultiv|siembr|sembr|cosech|rendimient|hectare|t\/ha|municipi|departament|clima|lluvi|temperatur|nino|nina|enso|sequia|suelo|aptitud|fertiliz|insumo|precio|agro|agric|campo|finca|productor|produccion|arroz|maiz|papa\b|cafe|cacao|platano|yuca|frijol|cana\b|aguacate|tomate|pronostic|prediccion|modelo|plataforma|alpa\b|divipola|ideam|dane|upra|sipsa|colombia)/;
 const FUERA_EVIDENTE = /(codigo|programa|script|python|javascript|typescript|java\b|html|css\b|react|algoritmo|videojuego|juego|snake|chiste|poema|cancion|receta|traduc|ensayo|tarea|resumen de un libro|horoscopo)/;
 
 export function fueraDeTema(texto) {

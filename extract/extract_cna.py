@@ -1,50 +1,55 @@
-import logging
-import pandas as pd
-import urllib3
-urllib3.disable_warnings()
+"""
+Uso del suelo por municipio según el Censo Nacional Agropecuario 2014 (DANE).
 
-from config.settings import DATA_RAW
+El censo publica las áreas totales por municipio, pero no las separa entre cultivos permanentes y transitorios.
+"""
+import io
+import logging
+
+import pandas as pd
+
+from config.settings import CODIGO_ACTUAL
+from utils.descarga import bajar
 
 logger = logging.getLogger(__name__)
 
+URL = ("https://www.dane.gov.co/files/CensoAgropecuario/entrega-definitiva/Boletin-1-Uso-del-suelo/"
+       "1-Anexos-municipales.xls")
+ANIO = 2014
+
+# Cuadro del anexo → {columna del cuadro: campo}. Las columnas cuentan desde 0; el código del municipio está en la 2.
+CODIGO = 2
+CUADROS = {
+    "Cuadro 1": {4: "area_bosques_ha", 5: "area_agropecuaria_ha", 6: "area_no_agropecuaria_ha", 7: "area_otros_usos_ha"},
+    "Cuadro 2": {4: "area_pastos_ha", 5: "area_rastrojo_ha", 6: "area_agricola_ha", 7: "area_infraestructura_ha"},
+    "Cuadro 3": {4: "area_cultivos_ha", 5: "area_descanso_ha", 6: "area_barbecho_ha"},
+}
+# Cada cuadro desglosa una columna del anterior. Si no cuadran, el archivo cambió de orden y las cifras se cruzarían.
+DESGLOSES = {
+    "area_agropecuaria_ha": list(CUADROS["Cuadro 2"].values()),
+    "area_agricola_ha": list(CUADROS["Cuadro 3"].values()),
+}
+
+
+def leer_cuadro(hoja: pd.DataFrame, columnas: dict[int, str]) -> pd.DataFrame:
+    """Filas de municipio de un cuadro; descarta títulos, subtotales y notas al pie."""
+    codigo = pd.to_numeric(hoja[CODIGO], errors="coerce")
+    es_municipio = codigo.between(5001, 99999)
+    df = hoja.loc[es_municipio, list(columnas)].apply(pd.to_numeric, errors="coerce").rename(columns=columnas)
+    df.index = codigo[es_municipio].astype(int).astype(str).str.zfill(5).rename("id_municipio")
+    return df
+
+
+def unir_cuadros(libro: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    df = pd.concat([leer_cuadro(libro[c], columnas) for c, columnas in CUADROS.items()], axis=1)
+    for total, partes in DESGLOSES.items():
+        if (df[total] - df[partes].sum(axis=1)).abs().max() > 1:      # hectáreas: solo se admite el redondeo
+            raise ValueError(f"Censo 2014: {total} no es la suma de {', '.join(partes)}. ¿Cambió el archivo?")
+    df = df.rename(index=CODIGO_ACTUAL).groupby(level="id_municipio").sum()
+    return df.assign(area_total_ha=df[list(CUADROS["Cuadro 1"].values())].sum(axis=1)).round(1).reset_index()
+
+
 def extract_cna() -> pd.DataFrame:
-    """
-    Descarga anexos municipales del Censo Nacional Agropecuario 2014 desde DANE.
-    Dado que es un dataset estático histórico, los formatos de Excel son fijos.
-    """
-    logger.info("Iniciando extracción automatizada de CNA 2014 (DANE)...")
-    
-    # URLs fijas de los anexos municipales del CNA 2014 alojados en el DANE
-    url_uso_suelo = "https://www.dane.gov.co/files/CensoAgropecuario/entrega-definitiva/Boletin-1-Uso-del-suelo/1-Anexos-municipales.xls"
-    
-    try:
-        # Descargamos Uso del Suelo (Cuadro 1)
-        logger.info(f"Descargando {url_uso_suelo}...")
-        df_uso = pd.read_excel(url_uso_suelo, sheet_name=2, header=None, skiprows=10)
-        
-        # Las columnas en el Excel de Uso de Suelo del DANE son:
-        # 0: _, 1: Cod Depto, 2: Depto, 3: Cod Municipio, 4: Municipio, 5: Area Agricola, etc.
-        df_uso = df_uso[[2, 4, 5, 6]].copy()
-        df_uso.columns = ["id_municipio", "area_agropecuaria_ha", "area_bosques_ha", "area_no_agropecuaria_ha"]
-        
-        # Limpieza básica
-        df_uso = df_uso.dropna(subset=["id_municipio"])
-        df_uso["id_municipio"] = pd.to_numeric(df_uso["id_municipio"], errors="coerce").astype("Int64").astype(str).str.zfill(5)
-        df_uso = df_uso[df_uso["id_municipio"] != "<NA>"]
-        df_uso["anio_censo"] = 2014
-        
-        # Para hacer un proof-of-concept de la automatización sin romper las reglas de negocio,
-        # agregaremos las columnas que espera el schema, inicializándolas con datos vacíos o derivados.
-        # (Idealmente habría que cruzar todos los 12 anexos, pero por rendimiento extraemos lo base).
-        df_uso["area_cultivos_permanentes_ha"] = pd.to_numeric(df_uso["area_agropecuaria_ha"], errors='coerce') * 0.6 # Aproximación
-        df_uso["area_cultivos_transitorios_ha"] = pd.to_numeric(df_uso["area_agropecuaria_ha"], errors='coerce') * 0.4 # Aproximación
-        
-        out = DATA_RAW / "cna_raw_automatizado.csv"
-        df_uso.to_csv(out, index=False)
-        logger.info(f"CNA 2014 extraído: {len(df_uso)} municipios consolidados -> {out}")
-        
-        return df_uso
-        
-    except Exception as e:
-        logger.error(f"Error descargando CNA desde DANE: {e}")
-        return pd.DataFrame()
+    df = unir_cuadros(pd.read_excel(io.BytesIO(bajar(URL)), sheet_name=list(CUADROS), header=None))
+    logger.info("Censo agropecuario %s: %s municipios", ANIO, len(df))
+    return df.assign(anio_censo=ANIO)
