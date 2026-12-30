@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import SerieChart from "./charts/SerieChart";
 import HBars from "./charts/HBars";
 import PreciosInsumos from "./PreciosInsumos";
@@ -218,6 +218,9 @@ function Resumen() {
 function PowerBI({ tab }) {
   const [abierto, setAbierto] = useState(false);
   const [cargado, setCargado] = useState(false);
+  const enlace = useRef(null);
+  /* El botón que tenía el foco desaparece al abrir: pasa al enlace que ocupa su lugar. */
+  useEffect(() => { if (abierto) enlace.current.focus(); }, [abierto]);
   return (
     <div className="fade-in">
       <div className="card pbi-aviso">
@@ -230,7 +233,7 @@ function PowerBI({ tab }) {
           <li>El indicador «ENSO (Índice SPI)» suma valores del índice ONI. No mide la sequía.</li>
         </ul>
         {abierto
-          ? <a href={pbiUrl(tab)} target="_blank" rel="noopener noreferrer" className="btn-outline"><Icon.maximize /> Abrir en pantalla completa</a>
+          ? <a ref={enlace} href={pbiUrl(tab)} target="_blank" rel="noopener noreferrer" className="btn-outline"><Icon.maximize /> Abrir en pantalla completa</a>
           : <button type="button" className="btn-outline" onClick={() => setAbierto(true)}>Abrir el tablero anterior</button>}
       </div>
       {abierto && (

@@ -304,6 +304,7 @@ test("un tablero anterior no se carga hasta leer el aviso y pedirlo", { skip: om
   assert.equal(await marcos(), 0);
   await pulsar(p, `${panel} button`, "Abrir el tablero anterior");
   assert.equal(await marcos(), 1);
+  assert.equal(await p.evaluar(() => document.activeElement.innerText.trim()), "Abrir en pantalla completa", "el foco no debe perderse con el botón");
   await p.cerrar();
 });
 
@@ -417,6 +418,21 @@ test("la guía retiene el foco, se cierra con Escape y lo devuelve", { skip: omi
   await p.reposo();
   assert.deepEqual([await texto(p, "dialog"), (await foco())[0]], [null, "Ver guía paso a paso"]);
   await p.cerrar();
+});
+
+test("el último paso de la guía muestra la cifra principal", { skip: omitir }, async () => {
+  for (const medidas of [{ ancho: 1280, alto: 720 }, { ancho: 375, alto: 812 }]) {
+    const p = await abrir("datos", "/prediccion?municipio=73268&cultivo=1&anio=2026", { ...medidas, movimientoReducido: true });
+    await pulsar(p, ".btn-tour-start");
+    for (let i = 0; i < 4; i++) await pulsar(p, ".tour-next");
+    const r = await p.evaluar(() => {
+      const [cifra, globo, menu] = [".result-num", ".tour-tooltip", "header"].map((s) => document.querySelector(s).getBoundingClientRect());
+      const tapada = cifra.left < globo.right && cifra.right > globo.left && cifra.top < globo.bottom && cifra.bottom > globo.top;
+      return { titulo: document.getElementById("tour-titulo").innerText, tapada, visible: cifra.top >= menu.bottom && cifra.bottom <= innerHeight };
+    });
+    assert.deepEqual(r, { titulo: "Tu resultado", tapada: false, visible: true }, `a ${medidas.ancho} px`);
+    await p.cerrar();
+  }
 });
 
 test("el asistente responde y, si falla, dice el motivo y no reenvía la pregunta perdida", { skip: omitir }, async () => {

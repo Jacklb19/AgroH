@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const PAD = 10, GAP = 22, ANCHO = 292, ALTO = 230;      // ALTO: lo que ocupa el globo, para que no se salga de la pantalla
+const MENU = 80;                                         // lo que tapa el menú fijo: scroll-padding-top de styles.css
 const entre = (min, v, max) => Math.max(min, Math.min(v, max));
 
 /* Dónde va el globo respecto al elemento resaltado, siempre dentro de la pantalla. */
@@ -36,7 +37,8 @@ export default function TourOverlay({ steps, refs, onClose }) {
 
   useEffect(() => {
     const el = refs[current.refKey].current;
-    el.scrollIntoView({ block: "center" });
+    /* Si no cabe en la pantalla se alinea por arriba, donde está lo principal: centrado mostraría la mitad. */
+    el.scrollIntoView({ block: el.offsetHeight > window.innerHeight - MENU ? "start" : "center" });
     const update = () => setRect(el.getBoundingClientRect());
     update();
     window.addEventListener("resize", update);
