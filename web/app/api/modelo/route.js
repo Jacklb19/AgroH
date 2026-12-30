@@ -2,8 +2,6 @@ import { redondear, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
 import { MODELO, VERSION_ACTIVA, VERSION_JSON } from "@/lib/modelo";
 
-export const dynamic = "force-dynamic";
-
 const SQL = `
   SELECT
     ${VERSION_JSON} AS version,

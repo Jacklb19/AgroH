@@ -1,8 +1,6 @@
 import { CACHE_5_MIN, redondear, ruta } from "@/lib/api";
 import { fuentesCargadas } from "@/lib/fuentes";
 
-export const dynamic = "force-dynamic";
-
 /* Calidad de la última extracción de cada fuente, tal como la guardó el ETL. */
 export const GET = ruta("calidad", async () => {
   const fuentes = (await fuentesCargadas()).filter((f) => f.calidad);

@@ -6,7 +6,6 @@ import { consultar } from "@/lib/db";
 import { ErrorEntrada } from "@/lib/errores";
 import { log } from "@/lib/log";
 
-export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_CARACTERES = 2000;

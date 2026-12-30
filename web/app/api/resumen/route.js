@@ -2,8 +2,6 @@ import { CACHE_5_MIN, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
 import { VERSION_ACTIVA } from "@/lib/modelo";
 
-export const dynamic = "force-dynamic";
-
 /* Cifras de cobertura para el Inicio, calculadas sobre la base. */
 export const GET = ruta("resumen", async () => {
   const [cifras] = await consultar(`

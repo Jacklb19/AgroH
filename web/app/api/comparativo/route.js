@@ -2,8 +2,6 @@ import { CACHE_5_MIN, anioDe, divipola, entero, parametros, redondear, ruta } fr
 import { consultar } from "@/lib/db";
 import { RENDIMIENTO_REAL, VERSION_ACTIVA, titulo } from "@/lib/modelo";
 
-export const dynamic = "force-dynamic";
-
 const MAX_FILAS = 6;
 
 /* Pronóstico (escenario neutral) del mismo cultivo en los municipios del departamento. Devuelve los seis mejores e

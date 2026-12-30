@@ -2,8 +2,6 @@ import { ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
 import { VERSION_ACTIVA, titulo } from "@/lib/modelo";
 
-export const dynamic = "force-dynamic";
-
 /* Municipios con al menos un pronóstico en la versión activa del modelo. */
 export const GET = ruta("municipios", async () => {
   const filas = await consultar(`

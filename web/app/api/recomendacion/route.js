@@ -2,8 +2,6 @@ import { consultar } from "@/lib/db";
 import { divipola, entero, leerJson, ruta } from "@/lib/api";
 import { ErrorEntrada } from "@/lib/errores";
 
-export const dynamic = "force-dynamic";
-
 /* Orientaciones para el municipio y el cultivo: aptitud del suelo (UPRA), fase de El Niño / La Niña (NOAA) y un
    calendario de siembra de referencia para los transitorios más comunes. */
 

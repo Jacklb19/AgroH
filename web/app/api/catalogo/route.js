@@ -2,8 +2,6 @@ import { CACHE_5_MIN, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
 import { fuentesCargadas } from "@/lib/fuentes";
 
-export const dynamic = "force-dynamic";
-
 /* Fuentes que usa la plataforma y la tabla donde queda cada una. */
 const FUENTES = [
   { id: "uejq-wxrr", titulo: "Evaluaciones Agropecuarias Municipales (EVA)", entidad: "MinAgricultura · UPRA", uri: "https://www.datos.gov.co/d/uejq-wxrr", tabla: "fact_produccion_agricola", estrategico: true },

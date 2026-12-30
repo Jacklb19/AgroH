@@ -69,7 +69,7 @@ async function climaActual({ lat, lon }) {
     daily: "temperature_2m_max,temperature_2m_min,precipitation_sum",
   });
   try {
-    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${consulta}`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${consulta}`, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const { current = {}, daily = {} } = await res.json();
     return {

@@ -3,12 +3,10 @@ import { consultar } from "@/lib/db";
 import { ErrorEntrada } from "@/lib/errores";
 import { titulo } from "@/lib/modelo";
 
-export const dynamic = "force-dynamic";
-
 const OPENMETEO_URL = "https://api.open-meteo.com/v1/forecast";
 
-/* Clima de hoy y pronóstico a tres días en el centro del municipio (?id=<DIVIPOLA>). Open-Meteo se consulta como
-   mucho cada 15 minutos por municipio. */
+/* Clima de hoy y pronóstico a tres días en el centro del municipio (?id=<DIVIPOLA>). La red de distribución puede
+   reutilizar cada respuesta 15 minutos. */
 export const GET = ruta("clima", async (request) => {
   const id = divipola(parametros(request).get("id"), "id");
   const [m] = await consultar(`
@@ -25,7 +23,7 @@ export const GET = ruta("clima", async (request) => {
   });
   let clima;
   try {
-    const res = await fetch(`${OPENMETEO_URL}?${consulta}`, { next: { revalidate: 900 }, signal: AbortSignal.timeout(8000) });
+    const res = await fetch(`${OPENMETEO_URL}?${consulta}`, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     clima = await res.json();
   } catch {
@@ -54,4 +52,4 @@ export const GET = ruta("clima", async (request) => {
     })),
     fuente: "Open-Meteo Forecast API",
   };
-});
+}, { cache: "public, s-maxage=900, stale-while-revalidate=900" });

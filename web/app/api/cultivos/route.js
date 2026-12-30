@@ -2,8 +2,6 @@ import { divipola, parametros, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
 import { VERSION_ACTIVA } from "@/lib/modelo";
 
-export const dynamic = "force-dynamic";
-
 /* Cultivos con pronóstico. Con ?muni=<código DIVIPOLA> devuelve solo los de ese municipio, para no ofrecer
    combinaciones sin datos. */
 export const GET = ruta("cultivos", async (request) => {

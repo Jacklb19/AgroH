@@ -2,8 +2,6 @@ import { SIN_CACHE, ruta } from "@/lib/api";
 import { consultar } from "@/lib/db";
 import { ErrorBD } from "@/lib/errores";
 
-export const dynamic = "force-dynamic";
-
 /* Commit de la versión en ejecución: lo fija la imagen (APP_VERSION) o Vercel. */
 const version = (process.env.APP_VERSION || process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 12);
 

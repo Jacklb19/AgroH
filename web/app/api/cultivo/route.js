@@ -2,8 +2,6 @@ import { CACHE_5_MIN, anioDe, entero, parametros, redondear, ruta } from "@/lib/
 import { consultar } from "@/lib/db";
 import { RENDIMIENTO_REAL, TECHO_CREIBLE, VERSION_ACTIVA, titulo } from "@/lib/modelo";
 
-export const dynamic = "force-dynamic";
-
 const PRINCIPALES = `
   SELECT c.id_cultivo AS id, c.nombre_cultivo AS nombre, COUNT(DISTINCT p.id_municipio)::int AS municipios
   FROM pred_pronostico p JOIN dim_cultivo c ON c.id_cultivo = p.id_cultivo

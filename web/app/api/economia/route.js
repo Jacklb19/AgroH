@@ -2,8 +2,6 @@ import { consultar } from "@/lib/db";
 import { CACHE_5_MIN, redondear, ruta } from "@/lib/api";
 import { titulo } from "@/lib/modelo";
 
-export const dynamic = "force-dynamic";
-
 /* Precios e insumos:
    - Índice de precios de insumos agrícolas (IPIA, UPRA). Los valores son un índice, no pesos.
    - Precios mayoristas SIPSA (COP/kg) del último mes disponible.
