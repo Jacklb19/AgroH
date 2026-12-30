@@ -93,7 +93,7 @@ copiar_datos() {
 comprobar "copia los datos y los conteos coinciden" copiar_datos
 sed -n 's/^Conteos/    &/p' "$dir/salida.txt"
 comprobar "no viajan conversaciones ni tablas ajenas" test "$(sql "SELECT (SELECT count(*) FROM chat_rate) || ' ' || coalesce(to_regclass('personas')::text, 'sin personas')")" = "0 sin personas"
-comprobar "no copia sobre una base con datos" rechaza "ya tiene [0-9]+ tablas" copiar_datos
+comprobar "no copia sobre una base con datos" rechaza "no está vacía" copiar_datos
 comprobar "migra con root, que no es superusuario" python_en "$puerto_bd" alpa root "$clave_root" load.migrate
 export ALPA_WEB_PASSWORD=$clave
 comprobar "contraseña de alpa_web" python_en "$puerto_bd" alpa root "$clave_root" load.migrate --clave-rol alpa_web

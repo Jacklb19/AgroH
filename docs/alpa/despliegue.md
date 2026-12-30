@@ -128,7 +128,7 @@ export ORIGEN='host=<servidor> port=5432 dbname=postgres user=<usuario> sslmode=
 docker compose -f datos.yaml run --rm datos
 ```
 
-[`copiar-datos.sh`](../../infra/ecs/copiar-datos.sh) usa `pg_dump` y `pg_restore` con `--no-owner --no-privileges`. Copia solo `dim_*`, `fact_*`, `pred_*`, `model_version`, `fuente_dato` y el control de migraciones. De las conversaciones (`chat_*`) pasa la estructura y ninguna fila. Solo escribe en una base vacía y al final compara los conteos de cada tabla. Si algo falla o no coincide, termina con error y deja el destino vacío, listo para repetir. No cambia nada en el origen.
+[`copiar-datos.sh`](../../infra/ecs/copiar-datos.sh) usa `pg_dump` y `pg_restore` con `--no-owner --no-privileges`. Copia solo `dim_*`, `fact_*`, `pred_*`, `model_version`, `fuente_dato` y el control de migraciones. De las conversaciones (`chat_*`) pasa la estructura y ninguna fila. Solo escribe en una base vacía y al final compara los conteos de cada tabla. Si algo falla o no coincide, termina con error y deja el destino vacío, listo para repetir. No cambia nada en el origen. Si se corta la conexión con el destino y no lo puede vaciar, el siguiente intento dirá que no está vacío: conéctate a esa base con `psql` y ejecuta `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`.
 
 **Migrar.** Desde tu equipo, con un túnel por el servidor:
 
