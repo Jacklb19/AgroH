@@ -1,14 +1,19 @@
 "use client";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useEffect, useRef, useState } from "react";
 import ConfidenceBar from "./charts/ConfidenceBar";
 import ForecastReview from "./ForecastReview";
 import SerieChart from "./charts/SerieChart";
-import GemeloDigital from "./GemeloDigital";
 import TourOverlay from "./TourOverlay";
 import { Icon } from "./icons";
-import { SectionHead, RiskBadge } from "./ui";
+import { numero, plural } from "./lecturas";
+import { Panel, Tabs } from "./Tabs";
+import { Estado, Fallo, SectionHead, RiskBadge } from "./ui";
+import useConsulta from "./useConsulta";
 import { fmtNum, signed, temporadasDisponibles } from "@/lib/format";
 import { labelFeature } from "@/lib/labels";
+
+/* Caso piloto con el que abre la página si está en los datos: maíz en El Espinal, Tolima. */
+const PILOTO = { municipio: "73268", cultivo: /^ma[ií]z\b/i };
 
 const TOUR_STEPS = [
   { refKey: "muni",      placement: "right", title: "Dónde vas a sembrar",
@@ -19,7 +24,7 @@ const TOUR_STEPS = [
     desc: "Solo se ofrecen temporadas cuya ventana de siembra sigue abierta. El pronóstico es del rendimiento de ese año; el semestre ajusta las recomendaciones." },
   { refKey: "submit",    placement: "top",   title: "Consultar", desc: "El resultado aparece en segundos." },
   { refKey: "result",    placement: "left",  title: "Tu resultado",
-    desc: "Rendimiento esperado, rango probable, cómo ha variado en el pasado y qué tan preciso ha sido el modelo con este cultivo." },
+    desc: "Rendimiento esperado, rango estimado, cómo ha variado en el pasado y qué tan preciso ha sido el modelo con este cultivo." },
 ];
 
 const VARIAB = {
@@ -30,10 +35,10 @@ const VARIAB = {
 const VARIAB_RIESGO = { BAJO: "bajo", MEDIO: "medio", ALTO: "alto" };
 
 /* ── Resultado ───────────────────────────────────────────────────────── */
-function ResultPanel({ r, temporada }) {
+function ResultPanel({ r, temporada, aniosDatos }) {
   const v = r.variabilidad ? VARIAB[r.variabilidad.nivel] : null;
   const u = r.ultimo_real;
-  const cambio = u ? ((r.yhat - u.valor) / u.valor) * 100 : null;
+  const cambio = u?.valor > 0 ? ((r.yhat - u.valor) / u.valor) * 100 : null;
   const serie = [
     ...r.historia.map((h) => ({ anio: h.anio, real: h.real, backtest: h.backtest })),
     { anio: r.anio, pronostico: r.yhat, low: r.low, high: r.high },
@@ -43,7 +48,7 @@ function ResultPanel({ r, temporada }) {
     <div className="result-filled fade-in">
       <div className="result-head">
         <div>
-          <h4>{r.cultivo.nombre}</h4>
+          <h2>{r.cultivo.nombre}</h2>
           <div className="sub">{r.municipio.nombre}, {r.municipio.departamento} · cosecha {r.anio}</div>
         </div>
         {v && <RiskBadge nivel={VARIAB_RIESGO[r.variabilidad.nivel]} label={v.label} />}
@@ -62,7 +67,7 @@ function ResultPanel({ r, temporada }) {
 
       <p className="result-summary">
         Para {r.anio} se esperan unas <strong>{fmtNum(r.yhat)} toneladas por hectárea</strong> cosechada.
-        {u && (
+        {cambio != null && (
           <> En {u.anio} se registraron {fmtNum(u.valor)} t/ha
             {Math.abs(cambio) < 3 ? ", así que se espera un rendimiento similar." :
               <>, así que se espera un cambio de <strong className={cambio >= 0 ? "pos" : "neg"}>{signed(cambio, 0)} %</strong>.</>}
@@ -76,70 +81,70 @@ function ResultPanel({ r, temporada }) {
       <div className="metrics-3">
         <div className={`metric-mini risk-${v ? VARIAB_RIESGO[r.variabilidad.nivel] : ""}`}>
           <div className="v">{r.variabilidad ? `±${r.variabilidad.cv} %` : "—"}</div>
-          <div className="l">{v ? `${v.texto} (${r.historia[0]?.anio}–${u?.anio})` : "Pocos años de datos"}</div>
+          <div className="l">{v ? `${v.texto} (${plural(r.variabilidad.anios, "año", "años")} con datos)` : "Faltan años de datos para saber cuánto varía"}</div>
         </div>
         <div className="metric-mini">
           <div className="v">{r.precision_cultivo ? `${r.precision_cultivo.error_relativo} %` : "—"}</div>
-          <div className="l">Error típico del modelo en {r.cultivo.nombre.toLowerCase()}</div>
+          <div className="l">{r.precision_cultivo ? "Error típico del modelo" : "El modelo no se ha probado"} en {r.cultivo.nombre.toLowerCase()}</div>
         </div>
         <div className="metric-mini">
           <div className="v">{u ? fmtNum(u.valor) : "—"}</div>
-          <div className="l">Último dato real{u ? ` (${u.anio}), t/ha` : ""}</div>
+          <div className="l">{u ? `Último dato real (${u.anio}), t/ha` : "No hay un dato real de este cultivo aquí"}</div>
         </div>
       </div>
 
       <div className="result-chart">
-        <div className="mini-title">Historia y pronóstico en {r.municipio.nombre}</div>
-        <SerieChart rows={serie} height={210} />
+        <h3 className="mini-title">Historia y pronóstico en {r.municipio.nombre}</h3>
+        <SerieChart titulo={`${r.cultivo.nombre} en ${r.municipio.nombre}`} rows={serie} height={210} />
       </div>
 
-      <Escenarios escenarios={r.escenarios} anio={r.anio} />
-      <ShapPanel shap={r.shap} ultimo={u} />
-      {temporada && (
-        <p className="panel-foot">
-          Pronóstico del rendimiento anual de {r.anio}. Siembra en el {temporada.semestre === "A" ? "primer" : "segundo"} semestre:
-          revisa la pestaña “Qué hacer” para la ventana de siembra.
-        </p>
-      )}
-    </div>
-  );
-}
-
-function Escenarios({ escenarios, anio }) {
-  if (!escenarios || escenarios.length < 2) return null;
-  const orden = ["La Niña", "Neutral", "El Niño"];
-  const lista = orden.map((e) => escenarios.find((x) => x.escenario === e)).filter(Boolean);
-  const neutral = escenarios.find((e) => e.escenario === "Neutral")?.yhat;
-  const maxDif = Math.max(...lista.map((e) => Math.abs(e.yhat / neutral - 1)));
-  return (
-    <div className="scen-panel">
-      <div className="mini-title">¿Y si hay El Niño o La Niña en {anio}?</div>
-      <div className="scen-row">
-        {lista.map((e) => (
-          <div key={e.escenario} className={`scen ${e.escenario === "Neutral" ? "base" : ""}`}>
-            <span>{e.escenario === "Neutral" ? "Año normal" : e.escenario}</span>
-            <strong>{fmtNum(e.yhat)} <small>t/ha</small></strong>
-          </div>
-        ))}
-      </div>
-      <p className="scen-note">
-        {maxDif < 0.03
-          ? "Con los datos de 2019 a 2024, el modelo no encuentra una diferencia importante entre escenarios para este cultivo en este municipio."
-          : "Diferencias estimadas por el modelo a partir de lo ocurrido en los años con El Niño y La Niña entre 2019 y 2024."}
+      <Escenarios escenarios={r.escenarios} anio={r.anio} aniosDatos={aniosDatos} />
+      <ShapPanel shap={r.shap} />
+      <p className="panel-foot">
+        Pronóstico del rendimiento anual de {r.anio}. Siembra en el {temporada.semestre === "A" ? "primer" : "segundo"} semestre:
+        revisa la pestaña “Qué hacer” para la ventana de siembra.
       </p>
     </div>
   );
 }
 
-function ShapPanel({ shap, ultimo }) {
+/* Los tres pronósticos que calculó el modelo para ese año: normal, con El Niño y con La Niña. Que se parezcan no prueba
+   que El Niño no afecte el cultivo, y la nota lo dice. */
+function Escenarios({ escenarios, anio, aniosDatos: [desde, hasta] }) {
+  const lista = ["La Niña", "Neutral", "El Niño"].map((e) => escenarios.find((x) => x.escenario === e)).filter(Boolean);
+  if (lista.length < 2) return null;
+  const valores = lista.map((e) => e.yhat);
+  const parecidos = Math.max(...valores) - Math.min(...valores) < 0.03 * Math.max(...valores);
+  return (
+    <div className="scen-panel">
+      <h3 className="mini-title">¿Y si hay El Niño o La Niña en {anio}?</h3>
+      <ul className="scen-row">
+        {lista.map((e) => (
+          <li key={e.escenario} className={`scen ${e.escenario === "Neutral" ? "base" : ""}`}>
+            <span>{e.escenario === "Neutral" ? "Año normal" : e.escenario}</span>
+            <strong>{fmtNum(e.yhat)} <small>t/ha</small></strong>
+            <span>entre {fmtNum(e.low)} y {fmtNum(e.high)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="scen-note">
+        {parecidos
+          ? `Los escenarios casi no se diferencian. No significa que El Niño no afecte este cultivo: con ${desde ? `solo ${plural(hasta - desde + 1, "año", "años")} de cosechas` : "tan pocos años de cosechas"}, los datos no permiten medir un efecto mayor.`
+          : "Son pronósticos del modelo para cada escenario, a partir de las cosechas registradas en años con El Niño y con La Niña."}
+      </p>
+    </div>
+  );
+}
+
+function ShapPanel({ shap }) {
   if (!Array.isArray(shap) || shap.length === 0) return null;
   const maxAbs = Math.max(...shap.map((s) => Math.abs(s.shap || 0)), 0.001);
   return (
     <div className="shap-panel">
-      <div className="shap-title">Por qué este resultado</div>
+      <h3 className="shap-title">Por qué este resultado</h3>
       <p className="shap-sub">
-        El modelo parte de los rendimientos recientes del municipio{ultimo ? ` (el último real: ${fmtNum(ultimo.valor)} t/ha en ${ultimo.anio})` : ""} y
-        los ajusta. Estos factores fueron los que más movieron el resultado:
+        El modelo parte de lo que ya rindió el cultivo en el municipio y lo ajusta. Estos factores fueron los que más
+        movieron el resultado:
       </p>
       {shap.map((s, i) => {
         const val = Number(s.shap || 0);
@@ -149,7 +154,9 @@ function ShapPanel({ shap, ultimo }) {
           <div key={i} className="shap-row">
             <div className="shap-meta">
               <span>{labelFeature(s.feature)}</span>
-              <span className={up ? "pos" : "neg"}>{up ? "Sube" : "Baja"} {fmtNum(Math.abs(val), 2)} t/ha</span>
+              {Math.abs(val) < 0.005
+                ? <span>Casi no lo cambia</span>
+                : <span className={up ? "pos" : "neg"}>{up ? "Sube" : "Baja"} {fmtNum(Math.abs(val), 2)} t/ha</span>}
             </div>
             <div className="diverge-track">
               <span className={up ? "pos" : "neg"} style={up ? { left: "50%", width: `${pct / 2}%` } : { left: `${50 - pct / 2}%`, width: `${pct / 2}%` }} />
@@ -166,27 +173,17 @@ function ShapPanel({ shap, ultimo }) {
 const REC_ICON = { calendario: Icon.calendar, suelo: Icon.layers, clima: Icon.cloudRain };
 
 function Recomendacion({ muni, cultivo, semestre }) {
-  const [data, setData] = useState(null);
-  useEffect(() => {
-    setData(null);
-    fetch("/api/recomendacion", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id_municipio: muni, id_cultivo: cultivo, semestre }),
-    }).then((r) => r.json()).then(setData).catch(() => setData({ error: true }));
-  }, [muni, cultivo, semestre]);
-
-  if (!data) return <div className="panel-empty">Preparando recomendaciones…</div>;
-  if (!data.recomendaciones) return <div className="panel-empty">No fue posible generar recomendaciones en este momento.</div>;
+  const consulta = useConsulta("/api/recomendacion", { id_municipio: muni, id_cultivo: cultivo, semestre });
+  if (!consulta.datos) return <Estado consulta={consulta} cargando="Preparando recomendaciones…" fallo="No pudimos preparar las recomendaciones." />;
   return (
     <>
-      <div className="rec-grid three">
-        {data.recomendaciones.map((r) => {
+      <div className="rec-grid">
+        {consulta.datos.recomendaciones.map((r) => {
           const I = r.alerta ? Icon.alert : REC_ICON[r.tipo] || Icon.checkCircle;
           return (
             <div key={r.tipo} className={`rec-card ${r.alerta ? "warn" : ""}`}>
               <span className="icon-chip"><I size={18} /></span>
-              <h4>{r.titulo}</h4>
+              <h3>{r.titulo}</h3>
               <p>{r.detalle}</p>
               <p className="rec-src">{r.fuente}</p>
             </div>
@@ -200,31 +197,28 @@ function Recomendacion({ muni, cultivo, semestre }) {
 
 /* ── Comparar con la región ──────────────────────────────────────────── */
 function Comparativo({ r }) {
-  const [data, setData] = useState(null);
-  useEffect(() => {
-    setData(null);
-    fetch(`/api/comparativo?muni=${r.municipio.id}&cultivo=${r.cultivo.id}&anio=${r.anio}`)
-      .then((x) => x.json()).then(setData).catch(() => setData({ error: true }));
-  }, [r.municipio.id, r.cultivo.id, r.anio]);
-
-  if (!data) return <div className="panel-empty">Buscando municipios para comparar…</div>;
-  if (data.error) return <div className="panel-empty">La comparación no está disponible en este momento.</div>;
-  if (!data.filas || data.filas.length < 2) {
-    return <div className="panel-empty">No hay otros municipios de {data.departamento || "este departamento"} con pronóstico de {r.cultivo.nombre.toLowerCase()}.</div>;
+  const consulta = useConsulta(`/api/comparativo?muni=${r.municipio.id}&cultivo=${r.cultivo.id}&anio=${r.anio}`);
+  const data = consulta.datos;
+  const cultivo = r.cultivo.nombre.toLowerCase();
+  if (!data) return <Estado consulta={consulta} cargando="Buscando municipios para comparar…" fallo="No pudimos hacer la comparación." />;
+  if (data.filas.length < 2) {
+    return <p className="panel-empty">No hay otros municipios de {data.departamento ?? "este departamento"} con pronóstico de {cultivo} para {r.anio}.</p>;
   }
   return (
     <>
       <p className="panel-lead">
-        En {data.departamento}, <strong>{r.municipio.nombre}</strong> ocupa el puesto <strong>{data.posicion} de {data.total}</strong> municipios
-        por rendimiento esperado de {r.cultivo.nombre.toLowerCase()} en {r.anio}.
+        {data.posicion
+          ? <>En {data.departamento}, <strong>{r.municipio.nombre}</strong> ocupa el puesto <strong>{data.posicion} de {data.total}</strong> municipios
+            por rendimiento esperado de {cultivo} en {r.anio}.</>
+          : <>Rendimiento esperado de {cultivo} en {r.anio} en municipios de {data.departamento}.</>}
       </p>
-      <div className="table-scroll">
+      <div className="table-scroll" tabIndex={0} role="group" aria-label="Tabla comparativa">
         <table className="data-table">
-          <thead><tr><th>Municipio</th><th>Rendimiento esperado {r.anio}</th><th>Frente a su último año</th></tr></thead>
+          <thead><tr><th scope="col">Municipio</th><th scope="col">Rendimiento esperado {r.anio}</th><th scope="col">Frente a su último año</th></tr></thead>
           <tbody>
             {data.filas.map((f) => (
               <tr key={f.id} className={f.actual ? "current" : ""}>
-                <td><strong>{f.municipio}</strong>{f.actual && <span className="tag-current">Tu consulta</span>}</td>
+                <th scope="row">{f.municipio}{f.actual && <span className="tag-current">Tu consulta</span>}</th>
                 <td className="num">{fmtNum(f.rendimiento)} <span className="muted">t/ha</span></td>
                 <td className={`num ${f.cambio_pct == null ? "" : f.cambio_pct >= 0 ? "pos" : "neg"}`}>
                   {f.cambio_pct == null ? "—" : `${signed(f.cambio_pct)} %`}
@@ -234,22 +228,16 @@ function Comparativo({ r }) {
           </tbody>
         </table>
       </div>
-      <p className="panel-foot">Las diferencias entre municipios reflejan lo que cada uno ha reportado a la Encuesta Agropecuaria (EVA).</p>
+      <p className="panel-foot">Las diferencias entre municipios reflejan lo que cada uno ha reportado en las Evaluaciones Agropecuarias Municipales (EVA).</p>
     </>
   );
 }
 
 /* ── Clima en vivo (Open-Meteo) ──────────────────────────────────────── */
 function ClimaActual({ id }) {
-  const [data, setData] = useState(null);
-  useEffect(() => {
-    if (!id) return;
-    setData(null);
-    fetch(`/api/clima/actual?id=${id}`)
-      .then((r) => r.json()).then(setData).catch(() => setData(null));
-  }, [id]);
-  if (!data || data.error || !data.actual) return null;
-  const a = data.actual;
+  const { datos, error } = useConsulta(id && `/api/clima/actual?id=${id}`);
+  const a = datos?.actual;
+  if (!a) return <p className="field-hint">{error || datos ? "El clima de hoy no está disponible en este momento." : "Consultando el clima de hoy…"}</p>;
   const Sky = a.es_de_dia ? Icon.sun : Icon.moon;
   return (
     <div className="weather-now">
@@ -259,10 +247,10 @@ function ClimaActual({ id }) {
         <span>Open-Meteo · en vivo</span>
       </div>
       <div className="weather-vals">
-        <span><Icon.thermo size={13} /> {a.temperatura_c}°C</span>
-        <span><Icon.drop size={13} /> {a.humedad_pct}%</span>
-        <span><Icon.cloudRain size={13} /> {a.precipitacion_mm} mm</span>
-        <span><Icon.wind size={13} /> {a.viento_kmh} km/h</span>
+        <span><Icon.thermo size={13} /> <span className="solo-lector">Temperatura:</span> {numero(a.temperatura_c)} °C</span>
+        <span><Icon.drop size={13} /> <span className="solo-lector">Humedad:</span> {numero(a.humedad_pct)} %</span>
+        <span><Icon.cloudRain size={13} /> <span className="solo-lector">Lluvia:</span> {numero(a.precipitacion_mm)} mm</span>
+        <span><Icon.wind size={13} /> <span className="solo-lector">Viento:</span> {numero(a.viento_kmh)} km/h</span>
       </div>
     </div>
   );
@@ -272,7 +260,6 @@ function ClimaActual({ id }) {
 const FOLLOW_TABS = [
   { id: "hacer",    label: "Qué hacer",              icon: Icon.checkCircle },
   { id: "comparar", label: "Comparar con la región", icon: Icon.barChart },
-  { id: "simular",  label: "¿Y si cambia el clima?", icon: Icon.sliders },
 ];
 
 function FollowUp({ r, temporada }) {
@@ -280,20 +267,12 @@ function FollowUp({ r, temporada }) {
   return (
     <div className="card followup fade-in">
       <div className="followup-head">
-        <h3>Siguientes pasos</h3>
-        <div className="tabs" role="tablist">
-          {FOLLOW_TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id}
-              className={`tab ${tab === t.id ? "active" : ""}`} onClick={() => setTab(t.id)}>
-              <t.icon size={15} /> {t.label}
-            </button>
-          ))}
-        </div>
+        <h2>Siguientes pasos</h2>
+        <Tabs grupo="pasos" etiqueta="Siguientes pasos" opciones={FOLLOW_TABS} activa={tab} onCambio={setTab} />
       </div>
       <div className="card-body">
-        <div hidden={tab !== "hacer"}><Recomendacion muni={r.municipio.id} cultivo={r.cultivo.id} semestre={temporada?.semestre || "A"} /></div>
-        <div hidden={tab !== "comparar"}><Comparativo r={r} /></div>
-        <div hidden={tab !== "simular"}><GemeloDigital muni={r.municipio.nombre} cultivo={r.cultivo.nombre} baseline={r.yhat} /></div>
+        <Panel grupo="pasos" id="hacer" activa={tab}><Recomendacion muni={r.municipio.id} cultivo={r.cultivo.id} semestre={temporada.semestre} /></Panel>
+        <Panel grupo="pasos" id="comparar" activa={tab}><Comparativo r={r} /></Panel>
       </div>
     </div>
   );
@@ -301,228 +280,131 @@ function FollowUp({ r, temporada }) {
 
 /* ── Página ──────────────────────────────────────────────────────────── */
 export default function PagePrediccion() {
-  const [municipios, setMunicipios] = useState([]);
-  const [depto, setDepto]           = useState("");
-  const [muni, setMuni]             = useState("");
-  const [catalog, setCatalog]       = useState(null);
-  const [cultivo, setCultivo]       = useState("");
-  const [temporadas, setTemporadas] = useState([]);
-  const [tempId, setTempId]         = useState("");
-  const [result, setResult]         = useState(null);
-  const [loading, setLoading]       = useState(false);
-  const [errorCarga, setErrorCarga] = useState(false);
+  const lista = useConsulta("/api/municipios");
+  const modelo = useConsulta("/api/modelo");
+  const [eleccion, setEleccion] = useState({});       // lo que la persona cambió: { municipio, cultivo, temporada }
+  const [enviada, setEnviada] = useState(null);       // cuerpo de la última consulta; null si el formulario cambió después
   const [tourActive, setTourActive] = useState(false);
-  const catalogRequest = useRef(null);
-  const forecastRequest = useRef(null);
+
+  /* Lo elegido o, si no hay elección o no está disponible, el caso piloto y luego la primera opción. */
+  const municipios = lista.datos ?? [];
+  const muni = municipios.find((m) => m.id === eleccion.municipio) ?? municipios.find((m) => m.id === PILOTO.municipio) ?? municipios[0];
+  const deptos = [...new Set(municipios.map((m) => m.departamento))].sort((a, b) => a.localeCompare(b, "es"));
+  const catalogo = useConsulta(muni && `/api/cultivos?muni=${encodeURIComponent(muni.id)}`);
+  const cultivos = catalogo.datos ?? [];
+  const cultivo = cultivos.find((c) => String(c.id) === eleccion.cultivo) ?? cultivos.find((c) => PILOTO.cultivo.test(c.nombre)) ?? cultivos[0];
+  const temporadas = temporadasDisponibles((modelo.datos?.anios ?? []).filter((a) => a.escenarios.length > 1).map((a) => a.anio));
+  const temporada = temporadas.find((t) => t.id === eleccion.temporada) ?? temporadas[0];
+
+  const pronostico = useConsulta(enviada && "/api/prediccion", enviada);
+  const r = pronostico.datos?.sin_datos ? null : pronostico.datos;
+  const caidas = [lista, modelo].filter((c) => c.error);
+  const sinPronosticos = lista.datos && modelo.datos && (!municipios.length || !temporadas.length);
 
   const tourRefs = {
     muni: useRef(null), cultivo: useRef(null), temporada: useRef(null),
     submit: useRef(null), result: useRef(null),
   };
 
-  useEffect(() => {
-    const request = new AbortController();
-    const options = { signal: request.signal };
-
-    Promise.all([
-      fetch("/api/municipios", options).then((r) => r.json()),
-      fetch("/api/modelo", options).then((r) => r.json()),
-    ])
-      .then(([lista, modelo]) => {
-        if (request.signal.aborted) return;
-        if (!Array.isArray(lista) || lista.length === 0 || !Array.isArray(modelo?.anios)) {
-          throw new Error("No forecast data");
-        }
-
-        const initialMunicipality = lista.find((m) => m.id === "73001") ?? lista[0];
-        const availableSeasons = temporadasDisponibles(modelo.anios.filter((a) => a.escenarios.length > 1).map((a) => a.anio));
-        setMunicipios(lista);
-        setDepto(initialMunicipality.departamento);
-        setMuni(initialMunicipality.id);
-        setTemporadas(availableSeasons);
-        setTempId(availableSeasons[0]?.id ?? "");
-      })
-      .catch(() => {
-        if (!request.signal.aborted) setErrorCarga(true);
-      });
-
-    return () => request.abort();
-  }, []);
-
-  const deptos = useMemo(() => [...new Set(municipios.map((m) => m.departamento))].sort((a, b) => a.localeCompare(b, "es")), [municipios]);
-  const munisDepto = useMemo(() => municipios.filter((m) => m.departamento === depto), [municipios, depto]);
-  const muniSel = municipios.find((m) => m.id === muni);
-  const temporada = temporadas.find((t) => t.id === tempId);
-  const currentCatalog = catalog?.municipalityId === muni ? catalog : null;
-  const cropOptions = currentCatalog?.crops ?? [];
-  const readyForForecast = Boolean(temporada && !loading && cropOptions.some((crop) => String(crop.id) === cultivo));
-
-  useEffect(() => {
-    if (!muni) return;
-
-    const request = new AbortController();
-    catalogRequest.current = request;
-
-    fetch(`/api/cultivos?muni=${encodeURIComponent(muni)}`, { signal: request.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Unable to load the crop catalog");
-        const crops = await response.json();
-        if (!Array.isArray(crops)) throw new Error("Invalid crop catalog");
-        if (request.signal.aborted) return;
-
-        setCatalog({ municipalityId: muni, crops });
-        setCultivo((current) => {
-          if (crops.some((crop) => String(crop.id) === current)) return current;
-          const defaultCrop = crops.find((crop) => crop.nombre === "Arroz") ?? crops[0];
-          return String(defaultCrop?.id ?? "");
-        });
-      })
-      .catch(() => {
-        if (!request.signal.aborted) setCatalog({ municipalityId: muni, error: true });
-      });
-
-    return () => request.abort();
-  }, [muni]);
-
-  useEffect(() => () => forecastRequest.current?.abort(), []);
-
-  const clearForecast = () => {
-    forecastRequest.current?.abort();
-    setLoading(false);
-    setResult(null);
+  /* Cambiar el formulario descarta el pronóstico anterior y cancela el que esté en camino. */
+  const elegir = (cambio) => {
+    setEnviada(null);
+    setEleccion((actual) => ({ ...actual, ...cambio }));
   };
 
-  const changeMunicipality = (municipalityId) => {
-    if (municipalityId === muni) return;
-
-    catalogRequest.current?.abort();
-    clearForecast();
-    setCatalog(null);
-    setMuni(municipalityId);
-  };
-
-  const onDepto = (d) => {
-    setDepto(d);
-    const primero = municipios.find((m) => m.departamento === d);
-    if (primero) changeMunicipality(primero.id);
-  };
-
-  const changeCrop = (event) => {
-    clearForecast();
-    setCultivo(event.target.value);
-  };
-
-  const changeSeason = (event) => {
-    clearForecast();
-    setTempId(event.target.value);
-  };
-
-  const onSubmit = async (e) => {
+  const onSubmit = (e) => {
     e.preventDefault();
-    if (!readyForForecast) return;
-
-    forecastRequest.current?.abort();
-    const request = new AbortController();
-    forecastRequest.current = request;
-    setLoading(true);
-    setResult(null);
-
-    try {
-      const res = await fetch("/api/prediccion", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id_municipio: muni, id_cultivo: cultivo, anio: temporada.anio }),
-        signal: request.signal,
-      });
-      const data = await res.json();
-      if (request.signal.aborted) return;
-
-      setResult(res.ok ? data : { error: true });
-      if (window.innerWidth < 900) {
-        setTimeout(() => {
-          if (!request.signal.aborted) tourRefs.result.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }, 50);
-      }
-    } catch {
-      if (!request.signal.aborted) setResult({ error: true });
-    } finally {
-      if (!request.signal.aborted) setLoading(false);
-    }
+    if (!cultivo || !temporada) return;
+    setEnviada({ id_municipio: muni.id, id_cultivo: String(cultivo.id), anio: temporada.anio });
+    pronostico.reintentar();     // aunque la consulta sea la misma, se pide de nuevo
   };
+
+  /* En pantallas angostas el resultado queda debajo del formulario. */
+  useEffect(() => {
+    if ((pronostico.datos || pronostico.error) && window.innerWidth < 900) tourRefs.result.current.scrollIntoView();
+  }, [pronostico.datos, pronostico.error]);
 
   return (
     <>
       {tourActive && <TourOverlay steps={TOUR_STEPS} refs={tourRefs} onClose={() => setTourActive(false)} />}
       <section className="section page-top">
         <div className="container">
-          <SectionHead eyebrow="Predicción" title="¿Cuánto rendirá tu cultivo?">
+          <SectionHead principal eyebrow="Predicción" title="¿Cuánto rendirá tu cultivo?">
             Elige dónde, qué y cuándo vas a sembrar. Consulta el rendimiento estimado, su rango y la evidencia disponible
             en la ficha de revisión.
           </SectionHead>
 
-          {errorCarga && (
-            <div className="notice-bar"><Icon.alert size={15} /> El servicio de predicción no está disponible en este momento. Intenta de nuevo en unos minutos.</div>
+          {caidas.length > 0 && (
+            <Fallo reintentar={() => caidas.forEach((c) => c.reintentar())}>El servicio de predicción no está disponible. {caidas[0].error}</Fallo>
+          )}
+          {sinPronosticos && (
+            <p className="notice-bar info"><Icon.info size={16} /> Todavía no hay pronósticos cargados para las próximas temporadas, así que no se puede hacer una consulta.</p>
           )}
 
           <div className="predict-grid">
             <form className="form-card" onSubmit={onSubmit}>
-              <h3><span className="icon-chip sm"><Icon.filter size={15} /></span> Tu consulta</h3>
+              <h2><span className="icon-chip sm"><Icon.filter size={15} /></span> Tu consulta</h2>
 
               <div className="form-row" ref={tourRefs.muni}>
                 <div className="form-row cols2" style={{ marginBottom: 0 }}>
                   <div className="field">
                     <label htmlFor="f-depto">Departamento</label>
-                    <select id="f-depto" value={depto} onChange={(e) => onDepto(e.target.value)} disabled={!deptos.length}>
-                      {!deptos.length && <option>Cargando…</option>}
+                    <select id="f-depto" value={muni?.departamento ?? ""} disabled={!muni}
+                      onChange={(e) => elegir({ municipio: municipios.find((m) => m.departamento === e.target.value).id })}>
+                      {!muni && <option value="">{lista.error ? "No disponible" : lista.datos ? "Sin municipios" : "Cargando…"}</option>}
                       {deptos.map((d) => <option key={d}>{d}</option>)}
                     </select>
                   </div>
                   <div className="field">
                     <label htmlFor="f-muni">Municipio</label>
-                    <select id="f-muni" value={muni} onChange={(e) => changeMunicipality(e.target.value)} disabled={!munisDepto.length}>
-                      {munisDepto.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                    <select id="f-muni" value={muni?.id ?? ""} disabled={!muni} onChange={(e) => elegir({ municipio: e.target.value })}>
+                      {!muni && <option value="">—</option>}
+                      {municipios.filter((m) => m.departamento === muni.departamento).map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                     </select>
                   </div>
                 </div>
-                <ClimaActual key={muni} id={muni} />
+                {muni && <ClimaActual id={muni.id} />}
               </div>
 
               <div className="form-row" ref={tourRefs.cultivo}>
                 <div className="field">
                   <label htmlFor="f-cultivo">Cultivo</label>
-                  <select id="f-cultivo" value={cropOptions.length ? cultivo : ""} onChange={changeCrop} disabled={!cropOptions.length}>
-                    {!currentCatalog && <option value="">Cargando cultivos…</option>}
-                    {currentCatalog?.error && <option value="">No se pudieron cargar los cultivos</option>}
-                    {currentCatalog && !currentCatalog.error && !cropOptions.length && <option value="">Sin cultivos con datos</option>}
-                    {cropOptions.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                  <select id="f-cultivo" value={cultivo ? String(cultivo.id) : ""} disabled={!cultivo} onChange={(e) => elegir({ cultivo: e.target.value })}>
+                    {!cultivo && <option value="">{!muni || catalogo.error ? "—" : catalogo.datos ? "Sin cultivos con datos" : "Cargando cultivos…"}</option>}
+                    {cultivos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                   </select>
-                  {cropOptions.length > 0 && <p className="field-hint">{cropOptions.length} cultivos con historia de producción en {muniSel?.nombre}.</p>}
+                  {cultivo && <p className="field-hint">{plural(cultivos.length, "cultivo", "cultivos")} con pronóstico en {muni.nombre}.</p>}
+                  {catalogo.error && <Fallo reintentar={catalogo.reintentar}>No pudimos cargar los cultivos. {catalogo.error}</Fallo>}
                 </div>
               </div>
 
               <div className="form-row" ref={tourRefs.temporada}>
                 <div className="field">
                   <label htmlFor="f-temp">¿Cuándo vas a sembrar?</label>
-                  <select id="f-temp" value={tempId} onChange={changeSeason} disabled={!temporadas.length}>
+                  <select id="f-temp" value={temporada?.id ?? ""} disabled={!temporada} onChange={(e) => elegir({ temporada: e.target.value })}>
+                    {!temporada && <option value="">—</option>}
                     {temporadas.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                   </select>
                   <p className="field-hint">Solo aparecen temporadas cuya ventana de siembra sigue abierta.</p>
                 </div>
               </div>
 
-              <button ref={tourRefs.submit} type="submit" className="btn-block" disabled={!readyForForecast}>
-                {loading ? "Consultando…" : <>Ver pronóstico <Icon.arrow className="arrow" /></>}
+              <button ref={tourRefs.submit} type="submit" className="btn-block" disabled={!cultivo || !temporada}>
+                Ver pronóstico <Icon.arrow className="arrow" />
               </button>
             </form>
 
-            <div className="result-card" ref={tourRefs.result} aria-live="polite">
-              {!result && !loading && (
+            <div className="result-card" ref={tourRefs.result}>
+              <p className="solo-lector" role="status">
+                {r && `Pronóstico listo: ${r.cultivo.nombre} en ${r.municipio.nombre}, ${fmtNum(r.yhat)} toneladas por hectárea en ${r.anio}.`}
+              </p>
+              {!enviada && (
                 <div className="result-empty">
                   <div className="lupa"><Icon.search size={30} strokeWidth={1.6} /></div>
-                  <div className="head">Tu resultado aparecerá aquí</div>
+                  <h2 className="head">Tu resultado aparecerá aquí</h2>
                   <ul className="empty-list">
                     <li><Icon.check size={14} /> Toneladas por hectárea que se esperan cosechar</li>
-                    <li><Icon.check size={14} /> Rango probable y qué tan estable ha sido el cultivo</li>
+                    <li><Icon.check size={14} /> Rango estimado y qué tan estable ha sido el cultivo</li>
                     <li><Icon.check size={14} /> Los factores que más influyen y qué hacer</li>
                   </ul>
                   <button type="button" className="btn-tour-start" onClick={() => setTourActive(true)}>
@@ -530,31 +412,21 @@ export default function PagePrediccion() {
                   </button>
                 </div>
               )}
-              {loading && (
-                <div className="result-empty">
-                  <div className="lupa spin"><Icon.refresh size={28} /></div>
-                  <div className="head">Consultando el pronóstico…</div>
-                </div>
+              {enviada && !pronostico.datos && (
+                <Estado consulta={pronostico} cargando="Consultando el pronóstico…" fallo="No pudimos obtener el pronóstico." />
               )}
-              {result?.error && !loading && (
-                <div className="result-empty">
-                  <div className="lupa"><Icon.alert size={28} /></div>
-                  <div className="head">No pudimos obtener el pronóstico</div>
-                  <div className="sub">El servicio no respondió. Inténtalo de nuevo en unos segundos.</div>
-                </div>
-              )}
-              {result?.sin_datos && !loading && (
-                <div className="result-empty">
+              {pronostico.datos?.sin_datos && (
+                <div className="result-empty" role="status">
                   <div className="lupa"><Icon.info size={28} /></div>
-                  <div className="head">Sin pronóstico para esta combinación</div>
-                  <div className="sub">{result.motivo} Prueba con otro cultivo o temporada.</div>
+                  <h2 className="head">Sin pronóstico para esta combinación</h2>
+                  <p className="sub">{pronostico.datos.motivo} Prueba con otro cultivo o temporada.</p>
                 </div>
               )}
-              {result && !result.error && !result.sin_datos && !loading && <ResultPanel r={result} temporada={temporada} />}
+              {r && <ResultPanel r={r} temporada={temporada} aniosDatos={modelo.datos?.metricas?.anios_datos ?? []} />}
             </div>
           </div>
 
-          {result && !result.error && !result.sin_datos && !loading && <FollowUp r={result} temporada={temporada} />}
+          {r && <FollowUp r={r} temporada={temporada} />}
         </div>
       </section>
     </>

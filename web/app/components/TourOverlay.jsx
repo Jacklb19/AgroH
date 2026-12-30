@@ -1,16 +1,42 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-/* Guía paso a paso: resalta cada elemento (refs) con un recuadro y un globo de texto. */
+const PAD = 10, GAP = 22, ANCHO = 292, ALTO = 230;      // ALTO: lo que ocupa el globo, para que no se salga de la pantalla
+const entre = (min, v, max) => Math.max(min, Math.min(v, max));
+
+/* Dónde va el globo respecto al elemento resaltado, siempre dentro de la pantalla. */
+function posicion(rect, placement) {
+  const { innerWidth: w, innerHeight: h } = window;
+  const lado = w < 900 ? (rect.top > h / 2 ? "top" : "bottom") : placement;
+  if (lado === "right" || lado === "left") {
+    const top = entre(16, rect.top + rect.height / 2 - ALTO / 2, h - ALTO - 16);
+    return lado === "right" ? { top, left: rect.right + PAD + GAP } : { top, right: w - rect.left + PAD + GAP };
+  }
+  const left = entre(16, rect.left, w - ANCHO - 20);
+  return lado === "top"
+    ? { bottom: entre(16, h - rect.top + PAD + GAP, h - ALTO - 16), left }
+    : { top: entre(16, rect.bottom + PAD + GAP, h - ALTO - 16), left };
+}
+
+/* Guía paso a paso: resalta cada elemento (refs) y lo explica en un globo. Es un <dialog> modal: el navegador retiene el
+   foco dentro, lo cierra con Escape y al cerrar devuelve el foco a donde estaba. */
 export default function TourOverlay({ steps, refs, onClose }) {
   const [step, setStep] = useState(0);
   const [rect, setRect] = useState(null);
+  const dialogo = useRef(null);
+  const siguiente = useRef(null);
   const current = steps[step];
+  const isLast = step === steps.length - 1;
+  const cerrar = () => dialogo.current.close();
 
   useEffect(() => {
-    const el = refs[current.refKey]?.current;
-    if (!el) return;
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    dialogo.current.showModal();
+    siguiente.current.focus();     // si no, el foco inicial cae en «Saltar»
+  }, []);
+
+  useEffect(() => {
+    const el = refs[current.refKey].current;
+    el.scrollIntoView({ block: "center" });
     const update = () => setRect(el.getBoundingClientRect());
     update();
     window.addEventListener("resize", update);
@@ -19,70 +45,31 @@ export default function TourOverlay({ steps, refs, onClose }) {
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
     };
-  }, [step, current.refKey, refs]);
-
-  useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  const PAD = 10, GAP = 22;
-  const narrow = typeof window !== "undefined" && window.innerWidth < 900;
-
-  const spotlightStyle = rect && {
-    top: rect.top - PAD, left: rect.left - PAD,
-    width: rect.width + PAD * 2, height: rect.height + PAD * 2,
-  };
-
-  let tStyle = {};
-  if (rect) {
-    const placement = narrow ? (rect.top > window.innerHeight / 2 ? "top" : "bottom") : current.placement;
-    if (placement === "right") {
-      tStyle = { top: rect.top + rect.height / 2, left: rect.right + PAD + GAP, transform: "translateY(-50%)" };
-    } else if (placement === "left") {
-      tStyle = { top: rect.top + rect.height / 2, right: window.innerWidth - rect.left + PAD + GAP, transform: "translateY(-50%)" };
-    } else if (placement === "top") {
-      tStyle = { bottom: window.innerHeight - rect.top + PAD + GAP, left: Math.max(16, Math.min(rect.left, window.innerWidth - 312)) };
-    } else {
-      tStyle = { top: rect.bottom + PAD + GAP, left: Math.max(16, Math.min(rect.left, window.innerWidth - 312)) };
-    }
-  }
-
-  const isLast = step === steps.length - 1;
+  }, [step]);
 
   return (
-    <>
-      <div className="tour-backdrop" onClick={onClose} />
-      {spotlightStyle && <div className="tour-spotlight" style={spotlightStyle} />}
+    <dialog ref={dialogo} className="tour" aria-modal="true" aria-labelledby="tour-titulo" onClose={onClose}
+      onClick={(e) => e.target === dialogo.current && cerrar()}>
       {rect && (
-        <div className="tour-tooltip" style={tStyle} role="dialog" aria-label={current.title}>
-          <div className="tour-dots">
-            {steps.map((_, i) => (
-              <button
-                key={i}
-                aria-label={`Paso ${i + 1}`}
-                className={`tour-dot ${i === step ? "active" : i < step ? "done" : ""}`}
-                onClick={(e) => { e.stopPropagation(); setStep(i); }}
-              />
-            ))}
-          </div>
-          <div className="tour-tt-title">{current.title}</div>
-          <div className="tour-tt-desc">{current.desc}</div>
-          <div className="tour-tt-actions">
-            <button className="tour-skip" onClick={onClose}>Saltar</button>
-            <div style={{ display: "flex", gap: 8 }}>
-              {step > 0 && (
-                <button className="tour-prev" onClick={(e) => { e.stopPropagation(); setStep((s) => s - 1); }}>Atrás</button>
-              )}
-              <button className="tour-next" onClick={(e) => { e.stopPropagation(); isLast ? onClose() : setStep((s) => s + 1); }}>
-                {isLast ? "Entendido" : "Siguiente"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <div className="tour-spotlight" style={{ top: rect.top - PAD, left: rect.left - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2 }} />
       )}
-    </>
+      <div className="tour-tooltip" style={rect ? posicion(rect, current.placement) : undefined}>
+        <div className="tour-dots" aria-hidden="true">
+          {steps.map((s, i) => <i key={s.refKey} className={i === step ? "active" : i < step ? "done" : ""} />)}
+        </div>
+        <div aria-live="polite">
+          <p className="tour-paso">Paso {step + 1} de {steps.length}</p>
+          <h2 id="tour-titulo" className="tour-tt-title">{current.title}</h2>
+          <p className="tour-tt-desc">{current.desc}</p>
+        </div>
+        <div className="tour-tt-actions">
+          <button type="button" className="tour-skip" onClick={cerrar}>Saltar</button>
+          {step > 0 && <button type="button" className="tour-prev" onClick={() => setStep(step - 1)}>Atrás</button>}
+          <button type="button" className="tour-next" ref={siguiente} onClick={() => (isLast ? cerrar() : setStep(step + 1))}>
+            {isLast ? "Entendido" : "Siguiente"}
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }
-
