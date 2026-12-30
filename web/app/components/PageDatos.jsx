@@ -5,7 +5,7 @@ import SerieChart from "./charts/SerieChart";
 import HBars from "./charts/HBars";
 import PreciosInsumos from "./PreciosInsumos";
 import { Icon } from "./icons";
-import { anioPronostico, aniosDePrueba, balance, comparacion, enLista, lecturaEnso, numero, plural, sobreRepetidas } from "./lecturas";
+import { aniosDePrueba, balance, comparacion, enLista, lecturaEnso, numero, plural, porQueAnio, sobreRepetidas } from "./lecturas";
 import { Panel, Tabs } from "./Tabs";
 import { Estado, SectionHead, Source } from "./ui";
 import useConsulta from "./useConsulta";
@@ -115,7 +115,7 @@ function Enso({ enso }) {
 }
 
 /* ── Explorar un cultivo ─────────────────────────────────────────────── */
-function ExplorarCultivo({ anio }) {
+function ExplorarCultivo({ anio, nota }) {
   const lista = useConsulta("/api/cultivo");
   const [elegido, setElegido] = useState(null);
   const cultivos = lista.datos ?? [];
@@ -163,9 +163,9 @@ function ExplorarCultivo({ anio }) {
                     <span><i className="estable" /> Estable <strong>{fmtNum(cambios.estable, 0)}</strong></span>
                     <span><i className="baja" /> Baja <strong>{fmtNum(cambios.baja, 0)}</strong></span>
                   </div>
-                  <p className="panel-foot">Municipios según el cambio esperado frente a su último año registrado. Estable: hasta ±{CAMBIO_ESTABLE_PCT} %.</p>
+                  <p className="panel-foot">Municipios según el cambio esperado frente al último rendimiento que aceptó el modelo. Estable: hasta ±{CAMBIO_ESTABLE_PCT} %. {nota}</p>
                 </>
-              ) : <p className="panel-foot">Ningún municipio tiene a la vez pronóstico y un año anterior con el cual compararlo.</p>}
+              ) : <p className="panel-foot">Ningún municipio tiene a la vez pronóstico y una cifra de referencia para compararlo.</p>}
               <h3 className="mini-title spaced">Mayor rendimiento esperado en {anio} (t/ha)</h3>
               {top.length > 0 ? (
                 <>
@@ -185,16 +185,15 @@ function ExplorarCultivo({ anio }) {
 function Resumen() {
   const modelo = useConsulta("/api/modelo");
   if (!modelo.datos) return <Estado consulta={modelo} cargando="Cargando el resumen…" fallo="El resumen no está disponible." />;
-  const { sin_modelo, metricas, anios, enso } = modelo.datos;
+  const { sin_modelo, metricas, anio_proximo: anio, enso } = modelo.datos;
   if (sin_modelo) return <p className="panel-empty">Todavía no hay un modelo entrenado en la base de datos, así que no hay pronósticos que mostrar.</p>;
-  const anio = anioPronostico(anios);
   return (
     <div className="fade-in">
       <div className="panel-grid-2">
         <CalidadModelo metricas={metricas} />
         <Enso enso={enso} />
       </div>
-      {anio && <ExplorarCultivo anio={anio} />}
+      {anio && <ExplorarCultivo anio={anio} nota={porQueAnio(modelo.datos)} />}
     </div>
   );
 }

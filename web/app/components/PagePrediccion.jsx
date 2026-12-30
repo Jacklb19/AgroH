@@ -1,27 +1,29 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ConfidenceBar from "./charts/ConfidenceBar";
 import ForecastReview from "./ForecastReview";
 import SerieChart from "./charts/SerieChart";
 import TourOverlay from "./TourOverlay";
 import { Icon } from "./icons";
-import { numero, plural } from "./lecturas";
+import { cifraDescartada, numero, plural, porQueAnio, sinPronostico, supuestosEscenarios } from "./lecturas";
 import { Panel, Tabs } from "./Tabs";
 import { Estado, Fallo, SectionHead, RiskBadge } from "./ui";
 import useConsulta from "./useConsulta";
-import { fmtNum, signed, temporadasDisponibles } from "@/lib/format";
+import { fmtNum, signed } from "@/lib/format";
 import { labelFeature } from "@/lib/labels";
+import { CAMBIO_ESTABLE_PCT } from "@/lib/modelo";
 
 /* Caso piloto con el que abre la página si está en los datos: maíz en El Espinal, Tolima. */
 const PILOTO = { municipio: "73268", cultivo: /^ma[ií]z\b/i };
 
 const TOUR_STEPS = [
-  { refKey: "muni",      placement: "right", title: "Dónde vas a sembrar",
-    desc: "Elige el departamento y luego el municipio. Verás también el clima de hoy en ese lugar." },
-  { refKey: "cultivo",   placement: "right", title: "Qué vas a sembrar",
+  { refKey: "muni",      placement: "right", title: "Elige el municipio",
+    desc: "Primero el departamento y luego el municipio. Verás también el clima de hoy en ese lugar." },
+  { refKey: "cultivo",   placement: "right", title: "Elige el cultivo",
     desc: "Consulta los cultivos disponibles para el municipio seleccionado." },
-  { refKey: "temporada", placement: "right", title: "Cuándo vas a sembrar",
-    desc: "Solo se ofrecen temporadas cuya ventana de siembra sigue abierta. El pronóstico es del rendimiento de ese año; el semestre ajusta las recomendaciones." },
+  { refKey: "anio",      placement: "right", title: "Elige el año",
+    desc: "Son los años que todavía no tienen cifras oficiales. El pronóstico es del rendimiento de todo ese año." },
   { refKey: "submit",    placement: "top",   title: "Consultar", desc: "El resultado aparece en segundos." },
   { refKey: "result",    placement: "left",  title: "Tu resultado",
     desc: "Rendimiento esperado, rango estimado, cómo ha variado en el pasado y qué tan preciso ha sido el modelo con este cultivo." },
@@ -35,12 +37,15 @@ const VARIAB = {
 const VARIAB_RIESGO = { BAJO: "bajo", MEDIO: "medio", ALTO: "alto" };
 
 /* ── Resultado ───────────────────────────────────────────────────────── */
-function ResultPanel({ r, temporada, aniosDatos }) {
+function ResultPanel({ r, modelo }) {
   const v = r.variabilidad ? VARIAB[r.variabilidad.nivel] : null;
-  const u = r.ultimo_real;
-  const cambio = u?.valor > 0 ? ((r.yhat - u.valor) / u.valor) * 100 : null;
+  const cultivo = r.cultivo.nombre.toLowerCase();
+  const { referencia_t_ha: referencia, referencia_anio: anioReferencia } = r.prioridad_revision ?? {};
+  const cambio = referencia > 0 ? (r.yhat / referencia - 1) * 100 : null;
+  const descartada = cifraDescartada(r.ultimo_real, anioReferencia);
   const serie = [
-    ...r.historia.map((h) => ({ anio: h.anio, real: h.real, backtest: h.backtest })),
+    ...r.historia.map(({ anio, real, backtest }) =>
+      (descartada && anio > anioReferencia ? { anio, descartado: real, backtest } : { anio, real, backtest })),
     { anio: r.anio, pronostico: r.yhat, low: r.low, high: r.high },
   ];
 
@@ -57,7 +62,7 @@ function ResultPanel({ r, temporada, aniosDatos }) {
       <div className="result-main">
         <div>
           <div className="result-num">{fmtNum(r.yhat)}<small>t/ha</small></div>
-          <div className="result-lbl">Rendimiento esperado en {r.anio}</div>
+          <div className="result-lbl">Rendimiento esperado en {r.anio}, sin El Niño ni La Niña</div>
         </div>
         <div className="ci-block">
           <div className="ci-title">Rango estimado</div>
@@ -68,12 +73,13 @@ function ResultPanel({ r, temporada, aniosDatos }) {
       <p className="result-summary">
         Para {r.anio} se esperan unas <strong>{fmtNum(r.yhat)} toneladas por hectárea</strong> cosechada.
         {cambio != null && (
-          <> En {u.anio} se registraron {fmtNum(u.valor)} t/ha
-            {Math.abs(cambio) < 3 ? ", así que se espera un rendimiento similar." :
+          <> En {anioReferencia} se registraron {fmtNum(referencia)} t/ha
+            {Math.abs(cambio) <= CAMBIO_ESTABLE_PCT ? ", así que se espera un rendimiento similar." :
               <>, así que se espera un cambio de <strong className={cambio >= 0 ? "pos" : "neg"}>{signed(cambio, 0)} %</strong>.</>}
           </>
         )}
         {" "}El rango estimado va de <strong>{fmtNum(r.low)}</strong> a <strong>{fmtNum(r.high)}</strong> t/ha.
+        {descartada && ` ${descartada}`}
       </p>
 
       <ForecastReview evidence={r.evidencia} priority={r.prioridad_revision} />
@@ -84,12 +90,16 @@ function ResultPanel({ r, temporada, aniosDatos }) {
           <div className="l">{v ? `${v.texto} (${plural(r.variabilidad.anios, "año", "años")} con datos)` : "Faltan años de datos para saber cuánto varía"}</div>
         </div>
         <div className="metric-mini">
-          <div className="v">{r.precision_cultivo ? `${r.precision_cultivo.error_relativo} %` : "—"}</div>
-          <div className="l">{r.precision_cultivo ? "Error típico del modelo" : "El modelo no se ha probado"} en {r.cultivo.nombre.toLowerCase()}</div>
+          <div className="v">{r.precision_cultivo ? `${fmtNum(r.precision_cultivo.error_relativo)} %` : "—"}</div>
+          <div className="l">
+            {r.precision_cultivo
+              ? `Error típico en ${cultivo} cuando la cifra cambió (${plural(r.precision_cultivo.n, "caso", "casos")} de prueba)`
+              : `Hay menos de 20 casos de prueba de ${cultivo} en que la cifra cambió: no alcanzan para medir el error`}
+          </div>
         </div>
         <div className="metric-mini">
-          <div className="v">{u ? fmtNum(u.valor) : "—"}</div>
-          <div className="l">{u ? `Último dato real (${u.anio}), t/ha` : "No hay un dato real de este cultivo aquí"}</div>
+          <div className="v">{referencia != null ? fmtNum(referencia) : "—"}</div>
+          <div className="l">{referencia != null ? `Última cifra que aceptó el modelo (${anioReferencia}), t/ha` : "No hay una cifra de referencia para comparar"}</div>
         </div>
       </div>
 
@@ -98,21 +108,19 @@ function ResultPanel({ r, temporada, aniosDatos }) {
         <SerieChart titulo={`${r.cultivo.nombre} en ${r.municipio.nombre}`} rows={serie} height={210} />
       </div>
 
-      <Escenarios escenarios={r.escenarios} anio={r.anio} aniosDatos={aniosDatos} />
+      <Escenarios escenarios={r.escenarios} anio={r.anio} modelo={modelo} />
       <ShapPanel shap={r.shap} />
-      <p className="panel-foot">
-        Pronóstico del rendimiento anual de {r.anio}. Siembra en el {temporada.semestre === "A" ? "primer" : "segundo"} semestre:
-        revisa la pestaña “Qué hacer” para la ventana de siembra.
-      </p>
+      <p className="panel-foot">Es el rendimiento de todo el año {r.anio}: no separa las cosechas de cada semestre.</p>
     </div>
   );
 }
 
 /* Los tres pronósticos que calculó el modelo para ese año: normal, con El Niño y con La Niña. Que se parezcan no prueba
    que El Niño no afecte el cultivo, y la nota lo dice. */
-function Escenarios({ escenarios, anio, aniosDatos: [desde, hasta] }) {
+function Escenarios({ escenarios, anio, modelo }) {
   const lista = ["La Niña", "Neutral", "El Niño"].map((e) => escenarios.find((x) => x.escenario === e)).filter(Boolean);
   if (lista.length < 2) return null;
+  const [desde, hasta] = modelo?.metricas?.anios_datos ?? [];
   const valores = lista.map((e) => e.yhat);
   const parecidos = Math.max(...valores) - Math.min(...valores) < 0.03 * Math.max(...valores);
   return (
@@ -127,6 +135,7 @@ function Escenarios({ escenarios, anio, aniosDatos: [desde, hasta] }) {
           </li>
         ))}
       </ul>
+      <p className="scen-note">El pronóstico principal es el de un año normal. {supuestosEscenarios(modelo?.metricas, modelo?.enso)}</p>
       <p className="scen-note">
         {parecidos
           ? `Los escenarios casi no se diferencian. No significa que El Niño no afecte este cultivo: con ${desde ? `solo ${plural(hasta - desde + 1, "año", "años")} de cosechas` : "tan pocos años de cosechas"}, los datos no permiten medir un efecto mayor.`
@@ -170,10 +179,10 @@ function ShapPanel({ shap }) {
 }
 
 /* ── Qué hacer ───────────────────────────────────────────────────────── */
-const REC_ICON = { calendario: Icon.calendar, suelo: Icon.layers, clima: Icon.cloudRain };
+const REC_ICON = { suelo: Icon.layers, clima: Icon.cloudRain };
 
-function Recomendacion({ muni, cultivo, semestre }) {
-  const consulta = useConsulta("/api/recomendacion", { id_municipio: muni, id_cultivo: cultivo, semestre });
+function Recomendacion({ muni, cultivo }) {
+  const consulta = useConsulta("/api/recomendacion", { id_municipio: muni, id_cultivo: cultivo });
   if (!consulta.datos) return <Estado consulta={consulta} cargando="Preparando recomendaciones…" fallo="No pudimos preparar las recomendaciones." />;
   return (
     <>
@@ -214,7 +223,7 @@ function Comparativo({ r }) {
       </p>
       <div className="table-scroll" tabIndex={0} role="group" aria-label="Tabla comparativa">
         <table className="data-table">
-          <thead><tr><th scope="col">Municipio</th><th scope="col">Rendimiento esperado {r.anio}</th><th scope="col">Frente a su último año</th></tr></thead>
+          <thead><tr><th scope="col">Municipio</th><th scope="col">Rendimiento esperado {r.anio}</th><th scope="col">Frente a su referencia</th></tr></thead>
           <tbody>
             {data.filas.map((f) => (
               <tr key={f.id} className={f.actual ? "current" : ""}>
@@ -222,13 +231,18 @@ function Comparativo({ r }) {
                 <td className="num">{fmtNum(f.rendimiento)} <span className="muted">t/ha</span></td>
                 <td className={`num ${f.cambio_pct == null ? "" : f.cambio_pct >= 0 ? "pos" : "neg"}`}>
                   {f.cambio_pct == null ? "—" : `${signed(f.cambio_pct)} %`}
+                  {f.referencia_anio != null && <small>{fmtNum(f.referencia_t_ha)} t/ha en {f.referencia_anio}{cifraDescartada(f.ultimo_real, f.referencia_anio) && "*"}</small>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="panel-foot">Las diferencias entre municipios reflejan lo que cada uno ha reportado en las Evaluaciones Agropecuarias Municipales (EVA).</p>
+      <p className="panel-foot">
+        La referencia es el último rendimiento que aceptó el modelo en cada municipio.
+        {data.filas.some((f) => cifraDescartada(f.ultimo_real, f.referencia_anio)) && " * La EVA trae una cifra más reciente que el modelo descartó por parecer un error de reporte."}
+        {" "}Las diferencias reflejan lo que cada municipio ha reportado en las Evaluaciones Agropecuarias Municipales (EVA).
+      </p>
     </>
   );
 }
@@ -262,7 +276,7 @@ const FOLLOW_TABS = [
   { id: "comparar", label: "Comparar con la región", icon: Icon.barChart },
 ];
 
-function FollowUp({ r, temporada }) {
+function FollowUp({ r }) {
   const [tab, setTab] = useState("hacer");
   return (
     <div className="card followup fade-in">
@@ -271,19 +285,24 @@ function FollowUp({ r, temporada }) {
         <Tabs grupo="pasos" etiqueta="Siguientes pasos" opciones={FOLLOW_TABS} activa={tab} onCambio={setTab} />
       </div>
       <div className="card-body">
-        <Panel grupo="pasos" id="hacer" activa={tab}><Recomendacion muni={r.municipio.id} cultivo={r.cultivo.id} semestre={temporada.semestre} /></Panel>
-        <Panel grupo="pasos" id="comparar" activa={tab}><Comparativo r={r} /></Panel>
+        <Panel grupo="pasos" id="hacer" activa={tab}>{tab === "hacer" && <Recomendacion muni={r.municipio.id} cultivo={r.cultivo.id} />}</Panel>
+        <Panel grupo="pasos" id="comparar" activa={tab}>{tab === "comparar" && <Comparativo r={r} />}</Panel>
       </div>
     </div>
   );
 }
 
 /* ── Página ──────────────────────────────────────────────────────────── */
+/* La consulta vive en la dirección (?municipio=&cultivo=&anio=): recargarla o compartirla muestra el mismo pronóstico. */
 export default function PagePrediccion() {
+  const direccion = useSearchParams();
+  const [municipioPedido, cultivoPedido, anioPedido] = ["municipio", "cultivo", "anio"].map((k) => direccion.get(k));
+  const enviada = municipioPedido && cultivoPedido && anioPedido
+    ? { id_municipio: municipioPedido, id_cultivo: cultivoPedido, anio: anioPedido } : null;
   const lista = useConsulta("/api/municipios");
   const modelo = useConsulta("/api/modelo");
-  const [eleccion, setEleccion] = useState({});       // lo que la persona cambió: { municipio, cultivo, temporada }
-  const [enviada, setEnviada] = useState(null);       // cuerpo de la última consulta; null si el formulario cambió después
+  const cobertura = useConsulta("/api/resumen");
+  const [eleccion, setEleccion] = useState({ municipio: municipioPedido, cultivo: cultivoPedido, anio: anioPedido });
   const [tourActive, setTourActive] = useState(false);
 
   /* Lo elegido o, si no hay elección o no está disponible, el caso piloto y luego la primera opción. */
@@ -293,29 +312,30 @@ export default function PagePrediccion() {
   const catalogo = useConsulta(muni && `/api/cultivos?muni=${encodeURIComponent(muni.id)}`);
   const cultivos = catalogo.datos ?? [];
   const cultivo = cultivos.find((c) => String(c.id) === eleccion.cultivo) ?? cultivos.find((c) => PILOTO.cultivo.test(c.nombre)) ?? cultivos[0];
-  const temporadas = temporadasDisponibles((modelo.datos?.anios ?? []).filter((a) => a.escenarios.length > 1).map((a) => a.anio));
-  const temporada = temporadas.find((t) => t.id === eleccion.temporada) ?? temporadas[0];
+  const anios = (modelo.datos?.anios ?? []).map((a) => a.anio);
+  const anio = anios.find((a) => String(a) === eleccion.anio) ?? anios.find((a) => a === modelo.datos.anio_proximo) ?? anios[0];
 
   const pronostico = useConsulta(enviada && "/api/prediccion", enviada);
   const r = pronostico.datos?.sin_datos ? null : pronostico.datos;
   const caidas = [lista, modelo].filter((c) => c.error);
-  const sinPronosticos = lista.datos && modelo.datos && (!municipios.length || !temporadas.length);
+  const sinPronosticos = lista.datos && modelo.datos && (!municipios.length || !anios.length);
 
   const tourRefs = {
-    muni: useRef(null), cultivo: useRef(null), temporada: useRef(null),
+    muni: useRef(null), cultivo: useRef(null), anio: useRef(null),
     submit: useRef(null), result: useRef(null),
   };
 
   /* Cambiar el formulario descarta el pronóstico anterior y cancela el que esté en camino. */
+  const consultar = (consulta) => window.history.replaceState(null, "", consulta ? `?${new URLSearchParams(consulta)}` : window.location.pathname);
   const elegir = (cambio) => {
-    setEnviada(null);
+    if (enviada) consultar(null);
     setEleccion((actual) => ({ ...actual, ...cambio }));
   };
 
   const onSubmit = (e) => {
     e.preventDefault();
-    if (!cultivo || !temporada) return;
-    setEnviada({ id_municipio: muni.id, id_cultivo: String(cultivo.id), anio: temporada.anio });
+    if (!cultivo || !anio) return;
+    consultar({ municipio: muni.id, cultivo: cultivo.id, anio });
     pronostico.reintentar();     // aunque la consulta sea la misma, se pide de nuevo
   };
 
@@ -330,7 +350,7 @@ export default function PagePrediccion() {
       <section className="section page-top">
         <div className="container">
           <SectionHead principal eyebrow="Predicción" title="¿Cuánto rendirá tu cultivo?">
-            Elige dónde, qué y cuándo vas a sembrar. Consulta el rendimiento estimado, su rango y la evidencia disponible
+            Elige el municipio, el cultivo y el año. Consulta el rendimiento estimado, su rango y la evidencia disponible
             en la ficha de revisión.
           </SectionHead>
 
@@ -338,7 +358,7 @@ export default function PagePrediccion() {
             <Fallo reintentar={() => caidas.forEach((c) => c.reintentar())}>El servicio de predicción no está disponible. {caidas[0].error}</Fallo>
           )}
           {sinPronosticos && (
-            <p className="notice-bar info"><Icon.info size={16} /> Todavía no hay pronósticos cargados para las próximas temporadas, así que no se puede hacer una consulta.</p>
+            <p className="notice-bar info"><Icon.info size={16} /> Todavía no hay pronósticos cargados, así que no se puede hacer una consulta.</p>
           )}
 
           <div className="predict-grid">
@@ -363,6 +383,7 @@ export default function PagePrediccion() {
                     </select>
                   </div>
                 </div>
+                {sinPronostico(cobertura.datos) && <p className="field-hint">{sinPronostico(cobertura.datos)}</p>}
                 {muni && <ClimaActual id={muni.id} />}
               </div>
 
@@ -378,19 +399,22 @@ export default function PagePrediccion() {
                 </div>
               </div>
 
-              <div className="form-row" ref={tourRefs.temporada}>
+              <div className="form-row" ref={tourRefs.anio}>
                 <div className="field">
-                  <label htmlFor="f-temp">¿Cuándo vas a sembrar?</label>
-                  <select id="f-temp" value={temporada?.id ?? ""} disabled={!temporada} onChange={(e) => elegir({ temporada: e.target.value })}>
-                    {!temporada && <option value="">—</option>}
-                    {temporadas.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  <label htmlFor="f-anio">¿Qué año quieres consultar?</label>
+                  <select id="f-anio" value={anio ?? ""} disabled={!anio} onChange={(e) => elegir({ anio: e.target.value })}>
+                    {!anio && <option value="">—</option>}
+                    {anios.map((a) => <option key={a} value={a}>{a}</option>)}
                   </select>
-                  <p className="field-hint">Solo aparecen temporadas cuya ventana de siembra sigue abierta.</p>
+                  {porQueAnio(modelo.datos) && <p className="field-hint">{porQueAnio(modelo.datos)}</p>}
                 </div>
               </div>
 
-              <button ref={tourRefs.submit} type="submit" className="btn-block" disabled={!cultivo || !temporada}>
+              <button ref={tourRefs.submit} type="submit" className="btn-block" disabled={!cultivo || !anio}>
                 Ver pronóstico <Icon.arrow className="arrow" />
+              </button>
+              <button type="button" className="btn-tour-start" onClick={() => setTourActive(true)}>
+                <Icon.play /> Ver guía paso a paso
               </button>
             </form>
 
@@ -407,9 +431,6 @@ export default function PagePrediccion() {
                     <li><Icon.check size={14} /> Rango estimado y qué tan estable ha sido el cultivo</li>
                     <li><Icon.check size={14} /> Los factores que más influyen y qué hacer</li>
                   </ul>
-                  <button type="button" className="btn-tour-start" onClick={() => setTourActive(true)}>
-                    <Icon.play /> Ver guía paso a paso
-                  </button>
                 </div>
               )}
               {enviada && !pronostico.datos && (
@@ -419,14 +440,14 @@ export default function PagePrediccion() {
                 <div className="result-empty" role="status">
                   <div className="lupa"><Icon.info size={28} /></div>
                   <h2 className="head">Sin pronóstico para esta combinación</h2>
-                  <p className="sub">{pronostico.datos.motivo} Prueba con otro cultivo o temporada.</p>
+                  <p className="sub">{pronostico.datos.motivo} Prueba con otro cultivo o año.</p>
                 </div>
               )}
-              {r && <ResultPanel r={r} temporada={temporada} aniosDatos={modelo.datos?.metricas?.anios_datos ?? []} />}
+              {r && <ResultPanel r={r} modelo={modelo.datos} />}
             </div>
           </div>
 
-          {r && <FollowUp r={r} temporada={temporada} />}
+          {r && <FollowUp r={r} />}
         </div>
       </section>
     </>

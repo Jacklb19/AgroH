@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  anioPronostico, aniosDePrueba, balance, comparacion, enLista, fechaDe, lecturaEnso, lecturaLluvia, mesDe, numero, plural, sobreRepetidas,
+  aniosDePrueba, balance, cifraDescartada, coberturaPorAnio, comparacion, confianza, enLista, fechaDe, lecturaEnso, lecturaLluvia, mesDe,
+  numero, plural, porQueAnio, sinPronostico, sobreRepetidas, supuestosEscenarios,
 } from "../app/components/lecturas.js";
 import { antiguedad, revisionDe } from "../app/components/revision.js";
 
@@ -42,12 +43,40 @@ test("la lluvia por región dice dónde cambia más y qué no es concluyente", (
   assert.doesNotMatch(Object.values(lecturaLluvia(publicado)).join(" "), /NaN|undefined|Invalid/);
 });
 
-test("el año del pronóstico es el primero vigente o el último cargado", () => {
-  const anios = (...lista) => lista.map((anio) => ({ anio }));
-  assert.equal(anioPronostico(anios(2027, 2025, 2026), HOY), 2026);
-  assert.equal(anioPronostico(anios(2024, 2025), HOY), 2025);
-  assert.equal(anioPronostico([], HOY), null);
-  assert.equal(anioPronostico(undefined, HOY), null);
+test("se explica por qué el año todavía es un pronóstico y qué municipios no tienen", () => {
+  assert.equal(porQueAnio({ anio_oficial: 2025, anio_proximo: 2026 }), "La EVA de 2026 aún no se publica: el último año con cifras oficiales es 2025.");
+  for (const sin of [undefined, {}, { anio_oficial: 2025, anio_proximo: 2025 }, { anio_oficial: null, anio_proximo: null }]) assert.equal(porQueAnio(sin), "");
+  const falta = (n, enteros) => sinPronostico({ municipios_sin_pronostico: n, departamentos_sin_pronostico: enteros });
+  assert.match(falta(20, ["Bogotá, D.C."]), /^20 municipios no tienen pronóstico, y por eso Bogotá, D\.C\. no aparece en la lista: /);
+  assert.match(falta(1, []), /^1 municipio no tiene pronóstico: /);
+  assert.equal(falta(0, []), "");
+  assert.equal(sinPronostico(undefined), "");
+});
+
+test("solo se avisa de una cifra descartada si es posterior a la referencia", () => {
+  assert.match(cifraDescartada({ anio: 2025, valor: 37 }, 2024), /37,0 t\/ha en 2025, que el modelo descartó/);
+  for (const [ultimo, anio] of [[{ anio: 2025, valor: 5 }, 2025], [null, 2025], [{ anio: 2025, valor: 5 }, null]]) assert.equal(cifraDescartada(ultimo, anio), "");
+});
+
+test("los escenarios dicen qué índice suponen y si el actual es más fuerte", () => {
+  const metricas = { escenarios_oni: { Neutral: 0, "El Niño": 1, "La Niña": -1 } };
+  const enso = (oni) => ({ anio: 2026, mes: 10, oni });
+  assert.equal(supuestosEscenarios(metricas, enso(2.73)),
+    "El escenario El Niño supone un índice ONI de +1 y el de La Niña, de −1. El último dato es +2,73, de octubre de 2026, más que lo que supone el escenario El Niño.");
+  assert.match(supuestosEscenarios(metricas, enso(-0.4)), /El último dato es −0,40, de octubre de 2026\.$/);
+  assert.match(supuestosEscenarios(metricas, null), /de −1\.$/);
+  assert.equal(supuestosEscenarios({}, enso(1)), "");
+});
+
+test("la confianza y los aciertos por año salen de las métricas o no se muestran", () => {
+  assert.deepEqual(confianza(undefined), []);
+  assert.match(confianza({ actualizadas: { modelo: { error_relativo_mediano: 0.1114 } }, cobertura_rango_90: 0.968 }).join(" "),
+    /se desvió menos del 11,1\s%\. El rango contuvo el valor real el 96,8\s% de las veces\.$/);
+  assert.equal(coberturaPorAnio({}), null);
+  const fila = (horizonte, anio, cobertura_actualizadas) => ({ horizonte, anio, n: 100, cobertura: 0.95, cobertura_actualizadas });
+  const { filas, texto } = coberturaPorAnio({ cobertura_por_anio: [fila(1, 2025, 0.927), fila(2, 2025, 0.7), fila(1, 2024, 0.83)] });
+  assert.deepEqual(filas.map((f) => f.anio), [2024, 2025]);
+  assert.match(texto, /^En 2024 el rango acertó menos: contuvo el 83\s% de las cifras que cambiaron, por debajo del 90\s% que se busca\.$/);
 });
 
 test("los años de prueba salen de las métricas, con el texto anterior y con el nuevo", () => {

@@ -152,6 +152,29 @@ test("Predicción abre con El Espinal y maíz, y muestra los tres estados de la 
   await p.cerrar();
 });
 
+test("la consulta queda en la dirección: recargar o compartir muestra el mismo pronóstico", { skip: omitir }, async () => {
+  const p = await abrir("datos", "/prediccion");
+  await escribir(p, "#f-muni", "73671");
+  await escribir(p, "#f-anio", "2028");
+  await pulsar(p, "form button[type=submit]");
+  const direccion = await p.evaluar(() => location.pathname + location.search);
+  assert.equal(direccion, "/prediccion?municipio=73671&cultivo=1&anio=2028");
+  const [resultado, guia] = await Promise.all([texto(p, ".result-summary"), texto(p, ".btn-tour-start")]);
+  assert.match(resultado, /Para 2028/);
+  assert.equal(guia, "Ver guía paso a paso", "la guía sigue a mano con un resultado abierto");
+
+  await p.ir(web.datos.url + direccion);
+  assert.equal(await texto(p, ".result-summary"), resultado);
+  assert.deepEqual(await p.evaluar(() => ["f-muni", "f-cultivo", "f-anio"].map((id) => document.getElementById(id).value)), ["73671", "1", "2028"]);
+
+  await escribir(p, "#f-anio", "2027");
+  assert.equal(await p.evaluar(() => location.search), "", "al cambiar el formulario la dirección deja de apuntar al pronóstico anterior");
+  await p.ir(`${web.datos.url}/prediccion?municipio=73671&cultivo=9999&anio=2028`);
+  assert.match(await texto(p, ".result-card"), /Sin pronóstico para esta combinación/);
+  assert.deepEqual(p.errores, []);
+  await p.cerrar();
+});
+
 test("un pronóstico y un último dato en cero no rompen la página", { skip: omitir }, async () => {
   const cero = {
     municipio: { id: "73268", nombre: "Espinal", departamento: "Tolima" }, cultivo: { id: 1, nombre: "Maíz" }, anio: 2027,
@@ -236,7 +259,7 @@ test("la guía retiene el foco, se cierra con Escape y lo devuelve", { skip: omi
   const foco = () => p.evaluar(() => [document.activeElement.innerText.trim(), Boolean(document.activeElement.closest("dialog[open][aria-modal=true]"))]);
   assert.deepEqual(await foco(), ["Siguiente", true]);
   await p.tecla("Enter");
-  assert.equal(await texto(p, "#tour-titulo"), "Qué vas a sembrar");
+  assert.equal(await texto(p, "#tour-titulo"), "Elige el cultivo");
   for (let i = 0; i < 5; i++) {
     await p.tecla("Tab");
     /* Al dar la vuelta, el navegador puede pasar por su propia barra: el foco nunca llega a la página de atrás. */

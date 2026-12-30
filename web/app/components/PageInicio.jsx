@@ -4,7 +4,7 @@ import ColombiaMap from "./charts/ColombiaMap";
 import LluviaEnso from "./charts/LluviaEnso";
 import { ENTIDADES, PARA_QUIEN, PROBLEMA, VIDEO } from "./contenido";
 import { Icon } from "./icons";
-import { anioPronostico, lecturaLluvia } from "./lecturas";
+import { lecturaLluvia, porQueAnio } from "./lecturas";
 import { Estado, SectionHead } from "./ui";
 import useConsulta from "./useConsulta";
 import { fmtCompact } from "@/lib/format";
@@ -40,13 +40,13 @@ const USOS = [
 
 const TENDENCIAS = [["sube", "Sube"], ["estable", "Estable"], ["baja", "Baja"]];
 
-function PronosticoMapa({ consulta, anio }) {
+function PronosticoMapa({ consulta, anio, nota }) {
   const { puntos, resumen } = consulta.datos ?? {};
   const pct = (k) => Math.round((resumen[k] / resumen.total) * 100);
   return (
     <div className="hero-panel">
       <h2 className="hero-panel-title">Pronóstico de cosecha {anio}</h2>
-      <p className="hero-panel-sub">Cambio esperado frente al último año registrado, por municipio</p>
+      <p className="hero-panel-sub">Cambio mediano de los cultivos de cada municipio frente al último rendimiento que aceptó el modelo. {nota}</p>
       <div className="map-frame">
         {resumen?.total > 0
           ? <ColombiaMap puntos={puntos} resumen={resumen} height={260} />
@@ -97,7 +97,7 @@ function Cobertura({ consulta: { datos, error } }) {
 export default function PageInicio() {
   const cobertura = useConsulta("/api/resumen");
   const modelo = useConsulta("/api/modelo");
-  const anio = anioPronostico(modelo.datos?.anios);
+  const anio = modelo.datos?.anio_proximo;
   const mapa = useConsulta(anio && `/api/mapa?anio=${anio}`);
   const [desde, hasta] = modelo.datos?.metricas?.anios_datos ?? [];
   const { mayor, dudosas } = lecturaLluvia(lluvia);
@@ -124,7 +124,7 @@ export default function PageInicio() {
             </div>
             <Cobertura consulta={cobertura} />
           </div>
-          <PronosticoMapa consulta={anio ? mapa : modelo} anio={anio} />
+          <PronosticoMapa consulta={anio ? mapa : modelo} anio={anio} nota={porQueAnio(modelo.datos)} />
         </div>
       </section>
 

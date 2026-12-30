@@ -22,10 +22,35 @@ export function fechaDe(iso) {
   return fecha && !Number.isNaN(fecha.getTime()) && fecha.toISOString().startsWith(iso) ? diaLargo.format(fecha) : null;
 }
 
-/* Año que muestran Inicio y Explorar datos: el primero con pronóstico desde el actual o, si todos pasaron, el último. */
-export function anioPronostico(anios, hoy = new Date()) {
-  const ordenados = (anios ?? []).map((a) => a.anio).sort((a, b) => a - b);
-  return ordenados.find((a) => a >= hoy.getFullYear()) ?? ordenados.at(-1) ?? null;
+/* Aviso de que la EVA trae una cifra posterior a la referencia, que el modelo descartó; vacío si no la hay. */
+export function cifraDescartada(ultimo, anioReferencia) {
+  if (anioReferencia == null || !(ultimo?.anio > anioReferencia)) return "";
+  return `La EVA trae una cifra más reciente, ${fmtNum(ultimo.valor)} t/ha en ${ultimo.anio}, que el modelo descartó por parecer un error de reporte.`;
+}
+
+/* Por qué el año que se muestra todavía es un pronóstico; vacío si no se sabe. */
+export function porQueAnio({ anio_oficial: oficial, anio_proximo: proximo } = {}) {
+  return proximo > oficial ? `La EVA de ${proximo} aún no se publica: el último año con cifras oficiales es ${oficial}.` : "";
+}
+
+/* Qué municipios faltan en las listas y por qué; vacío si no falta ninguno. */
+export function sinPronostico({ municipios_sin_pronostico: n, departamentos_sin_pronostico: enteros = [] } = {}) {
+  if (!n) return "";
+  const cuales = enteros.length ? `, y por eso ${enLista(enteros)} no ${enteros.length === 1 ? "aparece" : "aparecen"} en la lista` : "";
+  return `${plural(n, "municipio no tiene", "municipios no tienen")} pronóstico${cuales}: la EVA no trae cosechas suyas o no alcanzan para calcularlo.`;
+}
+
+const conSigno = (v) => `${v < 0 ? "−" : "+"}${numero(Math.abs(v))}`;
+
+/* Qué índice ONI supone cada escenario y cuál es el último medido; vacío si la versión no guardó los supuestos. */
+export function supuestosEscenarios(metricas, enso) {
+  const { "El Niño": nino, "La Niña": nina } = metricas?.escenarios_oni ?? {};
+  if (nino == null || nina == null) return "";
+  const supuesto = `El escenario El Niño supone un índice ONI de ${conSigno(nino)} y el de La Niña, de ${conSigno(nina)}.`;
+  const oni = enso?.oni;
+  if (oni == null) return supuesto;
+  const fuerte = oni > nino ? ", más que lo que supone el escenario El Niño" : oni < nina ? ", más que lo que supone el escenario La Niña" : "";
+  return `${supuesto} El último dato es ${oni < 0 ? "−" : "+"}${fmtNum(Math.abs(oni), 2)}, de ${mesDe(enso.anio, enso.mes)}${fuerte}.`;
 }
 
 /* Años con los que se probó el modelo. El entrenador los guarda dentro de un texto: "…, años [2022, 2023]". */
@@ -61,6 +86,30 @@ export function balance({ filas: [alpa, repetir] }) {
   if (menosMedio) return `El modelo se equivoca menos en promedio que repetir la última cifra (${medio}), pero no en los errores grandes.`;
   if (menosGrandes) return `En promedio, el modelo no le gana a repetir la última cifra (${medio}), pero reduce los errores grandes.`;
   return `En esta versión, repetir la última cifra se equivoca igual o menos que el modelo (${medio}).`;
+}
+
+/* Cuánto confiar en un pronóstico, en tres frases para Inicio; vacío si la versión no guardó las métricas. */
+export function confianza(metricas) {
+  const error = metricas?.actualizadas?.modelo?.error_relativo_mediano;
+  const cobertura = metricas?.cobertura_rango_90;
+  const [todas] = comparacion(metricas);
+  return [
+    error != null && `En la mitad de los casos de prueba en que la cifra cambió, el pronóstico se desvió menos del ${numero(error * 100)}\u00a0%.`,
+    cobertura != null && `El rango contuvo el valor real el ${numero(cobertura * 100)}\u00a0% de las veces.`,
+    todas && balance(todas),
+  ].filter(Boolean);
+}
+
+/* Aciertos del rango por año de prueba, a un año, y qué decir del peor; null si la versión no los midió. */
+export function coberturaPorAnio(metricas) {
+  const filas = (metricas?.cobertura_por_anio ?? []).filter((f) => f.horizonte === 1).sort((a, b) => a.anio - b.anio);
+  if (!filas.length) return null;
+  const conCambio = filas.filter((f) => f.cobertura_actualizadas != null);
+  const peor = conCambio.length > 1 && conCambio.reduce((a, f) => (f.cobertura_actualizadas < a.cobertura_actualizadas ? f : a));
+  const texto = peor
+    ? `En ${peor.anio} el rango acertó menos: contuvo el ${numero(peor.cobertura_actualizadas * 100)}\u00a0% de las cifras que cambiaron${peor.cobertura_actualizadas < 0.9 ? ", por debajo del 90\u00a0% que se busca" : ""}.`
+    : "";
+  return { filas, texto };
 }
 
 /* Por qué repetir es difícil de superar. La proporción solo aparece si el modelo la midió. */

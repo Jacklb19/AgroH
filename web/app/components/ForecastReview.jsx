@@ -4,7 +4,7 @@ import { antiguedad, revisionDe } from "./revision";
 import { fmtNum } from "@/lib/format";
 
 /* Cada estado se distingue por texto, icono y borde, no solo por color. */
-const STATES = {
+export const STATES = {
   revisar:       { label: "Priorizar revisión",       icon: Icon.alert },
   monitorear:    { label: "Monitorear",               icon: Icon.checkCircle },
   sin_evidencia: { label: "Sin evidencia suficiente", icon: Icon.info },
@@ -57,7 +57,7 @@ function Evidence({ evidence, priority }) {
             {/^https?:\/\//.test(source.referencia)
               ? <a href={source.referencia} target="_blank" rel="noopener noreferrer">{source.nombre}</a>
               : <><strong>{source.nombre}</strong> ({source.referencia})</>}
-            {", disponible desde el "}
+            {", disponible el "}
             <time dateTime={source.fecha_disponible}>{fechaDe(source.fecha_disponible)}</time>
           </li>
         ))}
