@@ -105,7 +105,7 @@ const SPEC = {
               anio: entero, real: nulo(numero), municipios: entero, backtest: nulo(numero), pronostico: nulo(numero), low: nulo(numero), high: nulo(numero),
             }, ["real", "municipios", "backtest", "pronostico", "low", "high"])),
             top: lista(objeto({ municipio: texto, rendimiento: numero })),
-            cambios: objeto({ sube: entero, baja: entero, estable: { ...entero, description: "Cambio de hasta 5 %" }, total: entero }),
+            cambios: objeto({ sube: entero, baja: entero, estable: { ...entero, description: "Cambio de hasta 3 %" }, total: entero }),
           }),
         )),
         ...errores("400"),

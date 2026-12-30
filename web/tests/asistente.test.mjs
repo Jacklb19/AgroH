@@ -17,13 +17,16 @@ before(async () => {
 after(() => globalThis._alpaPool?.end());
 
 test("buscar_prediccion entiende artículos, tildes y departamentos", async () => {
-  const { pronosticos: [espinal] } = await herramienta("buscar_prediccion", { municipio: "El Espinal", cultivo: "MAIZ" });
+  const { nota, ...espinal } = await herramienta("buscar_prediccion", { municipio: "El Espinal", cultivo: "MAIZ" });
   assert.deepEqual(espinal, {
-    municipio: "ESPINAL", departamento: "TOLIMA", cultivo: "Maíz", anio: ANIO,
-    rendimiento_esperado_t_ha: 5.2, rango_bajo: 4.2, rango_alto: 6.2,
+    municipio: "ESPINAL", departamento: "TOLIMA",
+    pronosticos: [{ cultivo: "Maíz", anio: ANIO, rendimiento_esperado_t_ha: 5.2, rango_bajo: 4.2, rango_alto: 6.2 }],
   });
-  const quindio = await herramienta("buscar_prediccion", { municipio: "Armenia, Quindio", cultivo: "maíz" });
-  assert.deepEqual(quindio.pronosticos.map((p) => p.departamento), ["QUINDÍO"]);
+  assert.doesNotMatch(nota, /más con pronóstico/);
+  for (const pedido of ["Armenia, Quindio", "Armenia Quindío", "Armenia (Quindío)"]) {
+    assert.equal((await herramienta("buscar_prediccion", { municipio: pedido, cultivo: "maíz" })).departamento, "QUINDÍO", pedido);
+  }
+  assert.equal((await herramienta("buscar_prediccion", { cultivo: "maíz" })).sin_datos, true);
 });
 
 test("un nombre repetido se pregunta en lugar de elegir un municipio", async () => {
@@ -37,7 +40,8 @@ test("un nombre repetido se pregunta en lugar de elegir un municipio", async () 
 });
 
 test("Cali y Buga son sus municipios, no Calima ni Bugalagrande", async () => {
-  for (const [pedido, oficial] of [["Cali", "SANTIAGO DE CALI"], ["Buga", "GUADALAJARA DE BUGA"], ["Calima", "CALIMA"], ["bugala", "BUGALAGRANDE"]]) {
+  for (const [pedido, oficial] of [["Cali", "SANTIAGO DE CALI"], ["Buga", "GUADALAJARA DE BUGA"], ["Calima", "CALIMA"], ["bugala", "BUGALAGRANDE"],
+    ["Cali, Colombia", "SANTIAGO DE CALI"], ["Cali Colombia", "SANTIAGO DE CALI"], ["Cali Valle del Cauca", "SANTIAGO DE CALI"]]) {
     assert.equal((await herramienta("buscar_clima", { municipio: pedido })).municipio, oficial);
   }
 });
@@ -95,6 +99,12 @@ test("buscar_clima compara la lluvia con la normal y nombra la sequía", async (
   assert.deepEqual(meses.map((m) => m.mes), [11, 10, 9, 8, 7, 6]);
   assert.deepEqual([meses[0].lluvia_mm, meses[0].lluvia_normal_mm, meses[0].estado_ultimos_3_meses], [100, 100, "Normal"]);
   assert.deepEqual([meses[3].lluvia_mm, meses[3].estado_ultimos_3_meses], [30, "Sequía extrema"]);
+});
+
+test("buscar_precios da el último mes de cada producto del cultivo", async () => {
+  const { precios } = await herramienta("buscar_precios", { cultivo: "papa" });
+  assert.deepEqual(precios.map((p) => [p.producto, p.mes, p.mercados, p.hace_un_anio_cop_kg]), [["Papa parda", "2026-11", 1, null]]);
+  assert.equal((await herramienta("buscar_precios", { cultivo: "café" })).sin_datos, true);
 });
 
 test("recomendar_cultivo distingue la aptitud ausente", async () => {
@@ -168,8 +178,18 @@ test("Claude: la última vuelta pide la respuesta sin más herramientas", async 
   assert.deepEqual(proveedor.recibidas.map((r) => r.cuerpo.tool_choice?.type), [undefined, undefined, undefined, undefined, "none"]);
 });
 
+test("Groq: la última vuelta lleva lo consultado como texto y ninguna herramienta", async () => {
+  const otra = pide('{"municipio":"Espinal","cultivo":"maíz"}');
+  await groq(otra, otra, otra, otra, deGroq({ content: "Se esperan 5,2 t/ha." }));
+  assert.equal(await responder(PREGUNTA), "Se esperan 5,2 t/ha.");
+  const { tools, tool_choice, messages } = proveedor.recibidas.at(-1).cuerpo;
+  assert.deepEqual([proveedor.recibidas.length, tools, tool_choice], [5, undefined, undefined]);
+  assert.ok(messages.every((m) => m.role !== "tool" && !m.tool_calls));
+  assert.match(messages.at(-1).content, /"rendimiento_esperado_t_ha":5\.2/);
+});
+
 test("un proveedor que no contesta no pasa del plazo de la pregunta", async (t) => {
-  t.mock.method(console, "error", () => {});
+  const registro = t.mock.method(console, "error", () => {});
   process.env.CHAT_PLAZO_MS = "400";
   t.after(() => delete process.env.CHAT_PLAZO_MS);
   for (const preparar of [claude, groq]) {
@@ -180,6 +200,7 @@ test("un proveedor que no contesta no pasa del plazo de la pregunta", async (t) 
     assert.ok(Date.now() - inicio < 2000);
     await proveedor.cerrar();
   }
+  assert.equal(registro.mock.callCount(), 2);      // un fallo, un registro
 });
 
 test("una respuesta cortada por longitud lo dice", async () => {

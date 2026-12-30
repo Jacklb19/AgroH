@@ -31,15 +31,19 @@ export const TECHO_CREIBLE = (valor) => `2 * PERCENTILE_CONT(0.9) WITHIN GROUP (
 
 const MINUSCULAS = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "en"]);
 
-/* "SAN JOSÉ DE CÚCUTA" → "San José de Cúcuta" */
+/* "SAN JOSÉ DE CÚCUTA" → "San José de Cúcuta"; "BOGOTÁ, D.C." → "Bogotá, D.C." */
 export function titulo(s) {
   return String(s || "")
     .trim()
     .toLowerCase()
     .split(/(\s+|-)/)
     .map((w, i) => (i > 0 && MINUSCULAS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
-    .join("");
+    .join("")
+    .replace(/\bD\.c\./, "D.C.");
 }
+
+/* Un cambio de hasta este porcentaje frente al último rendimiento se cuenta como estable. */
+export const CAMBIO_ESTABLE_PCT = 3;
 
 /* Variabilidad histórica del rendimiento (coeficiente de variación) → nivel legible. */
 export function variabilidad(valores) {

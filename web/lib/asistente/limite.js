@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { consultar } from "../db.js";
+import { log } from "../log.js";
 
 /* Mensajes por día y por visitante, y en total, para que nadie agote el cupo del modelo de lenguaje. El contador está
    en PostgreSQL (tabla chat_rate), así que vale para varias instancias. Si la base no responde, el asistente tampoco:
@@ -18,8 +19,13 @@ export function maximo(variable, defecto) {
 
 /* Solo se confía en x-real-ip, que escriben Vercel y el proxy de la ECS reemplazando lo que mande el cliente.
    x-forwarded-for no sirve: el cliente puede añadirle valores. Sin proxy, todos comparten un mismo contador. */
+let avisado = false;
 function visitante(request) {
   const ip = request.headers.get("x-real-ip")?.trim() || "desconocida";
+  if (ip === "desconocida" && !avisado) {
+    avisado = true;
+    log("aviso", "asistente_sin_ip", { detalle: "No llega x-real-ip: todos los visitantes comparten el límite diario de uno solo." });
+  }
   return `ip:${createHmac("sha256", SAL).update(ip).digest("hex").slice(0, 24)}`;
 }
 

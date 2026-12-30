@@ -13,11 +13,27 @@ const clave = (texto) =>
 const CLAVE = (columna) =>
   `regexp_replace(trim(regexp_replace(lower(translate(${columna}, 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunAEIOUUN')), '[^a-z0-9]+', ' ', 'g')), '^(el|la|los|las) ', '')`;
 
-/* Municipios que mejor coinciden con un texto como "Armenia, Quindío": primero por nombre exacto, luego por palabra
-   completa ("Cali" es Santiago de Cali, no Calima) y al final por una parte del nombre. Devuelve varios si empatan. */
+/* Municipios que mejor coinciden con "Armenia, Quindío" o "Armenia Quindío". Devuelve varios si empatan. */
 async function municipiosLlamados(texto) {
-  const [nombre, departamento] = String(texto ?? "").split(/[,(]/).map(clave);
+  const partes = String(texto ?? "").split(/[,(]/).map(clave);
+  const [nombre, departamento] = partes.filter((p, i) => p && (i === 0 || p !== "colombia"));
   if (!nombre) return [];
+  const encontrados = await municipiosDe(nombre, departamento);
+  if (encontrados.length || departamento) return encontrados;
+
+  /* Sin coma, el departamento puede venir al final: se prueba con una, dos y tres palabras. */
+  const palabras = nombre.split(" ");
+  for (let n = 1; n <= 3 && n < palabras.length; n++) {
+    const final = palabras.slice(-n).join(" ");
+    const r = await municipiosDe(palabras.slice(0, -n).join(" "), final === "colombia" ? null : final);
+    if (r.length) return r;
+  }
+  return [];
+}
+
+/* Primero por nombre exacto, luego por palabra completa ("Cali" es Santiago de Cali, no Calima) y al final por una
+   parte del nombre. */
+function municipiosDe(nombre, departamento) {
   return consultar(`
     WITH m AS (
       SELECT id_municipio, nombre_municipio, nombre_departamento, latitud_centroide AS lat, longitud_centroide AS lon,
@@ -102,23 +118,28 @@ async function climaActual({ lat, lon }) {
 export const HERRAMIENTAS = [
   {
     name: "buscar_prediccion",
-    description: "Rendimiento esperado de un municipio, de un cultivo o de ambos, con su rango probable. Máximo ocho pronósticos.",
-    input_schema: esquema({ municipio, cultivo }),
+    description: "Rendimiento esperado en un municipio, con su rango probable: de un cultivo o, sin decir cuál, de los ocho con más área. Para un cultivo en todo el país usa top_rendimiento.",
+    input_schema: esquema({ municipio, cultivo }, ["municipio"]),
     async ejecutar(args) {
-      if (!args.municipio && !args.cultivo) return sinDatos("Falta el municipio o el cultivo.");
-      const buscar = async (idMunicipio) => {
+      if (!args.municipio) return sinDatos("Falta el municipio. Para un cultivo en todo el país usa top_rendimiento.");
+      return conMunicipio(args.municipio, async (m) => {
         const filas = await consultar(`
           WITH ${CULTIVO(2)}, ${ANIO(3)}
-          SELECT m.nombre_municipio AS municipio, m.nombre_departamento AS departamento, ${PRONOSTICO}
-          FROM pred_pronostico p JOIN dim_municipio m USING (id_municipio) JOIN cult c USING (id_cultivo) JOIN elegido USING (anio)
-          WHERE ${DE_LA_VERSION} AND p.escenario = 'Neutral' AND ($1::text IS NULL OR p.id_municipio = $1)
-          ORDER BY p.rendimiento_predicho DESC LIMIT 8`,
-          [idMunicipio, clave(args.cultivo) || null, anioActual()]);
-        return filas.length
-          ? { pronosticos: filas, nota: "Rango: donde quedó el valor real 9 de cada 10 veces en los años de prueba." }
-          : sinDatos("No hay pronóstico para esa combinación de municipio y cultivo.");
-      };
-      return args.municipio ? conMunicipio(args.municipio, (m) => buscar(m.id_municipio)) : buscar(null);
+          SELECT ${PRONOSTICO}, COUNT(*) OVER ()::int AS total
+          FROM pred_pronostico p JOIN cult c USING (id_cultivo) JOIN elegido USING (anio)
+          WHERE ${DE_LA_VERSION} AND p.escenario = 'Neutral' AND p.id_municipio = $1
+          ORDER BY (SELECT SUM(f.area_cosechada_ha) FROM fact_produccion_agricola f
+                    WHERE f.id_municipio = p.id_municipio AND f.id_cultivo = p.id_cultivo) DESC NULLS LAST LIMIT 8`,
+          [m.id_municipio, clave(args.cultivo) || null, anioActual()]);
+        if (!filas.length) return sinDatos("No hay pronóstico para esa combinación de municipio y cultivo.");
+        const faltan = filas[0].total - filas.length;
+        return {
+          municipio: m.nombre_municipio, departamento: m.nombre_departamento,
+          pronosticos: filas.map(({ total, ...f }) => f),
+          nota: "Rango: donde quedó el valor real 9 de cada 10 veces en los años de prueba."
+            + (faltan > 0 ? ` Son los cultivos con más área; hay ${faltan} más con pronóstico.` : ""),
+        };
+      });
     },
   },
   {
@@ -200,6 +221,28 @@ export const HERRAMIENTAS = [
           : "No hay clima mensual cargado para este municipio.",
       };
     }),
+  },
+  {
+    name: "buscar_precios",
+    description: "Precio mayorista de los productos de un cultivo en las centrales de abastos (pesos por kilo), con el de hace un año.",
+    input_schema: esquema({ cultivo }, ["cultivo"]),
+    async ejecutar(args) {
+      const nombre = clave(args.cultivo);
+      if (!nombre) return sinDatos("Falta el cultivo.");
+      const filas = await consultar(`
+        WITH ${CULTIVO(1)}, precio AS (
+          SELECT r.nombre_producto AS producto, t.fecha, AVG(p.precio_promedio_cop_kg) AS cop, COUNT(DISTINCT p.id_central)::int AS mercados
+          FROM fact_precios_mayoristas p JOIN dim_producto_mayorista r USING (id_producto) JOIN dim_tiempo t USING (id_tiempo)
+          WHERE r.id_cultivo IN (SELECT id_cultivo FROM cult) GROUP BY 1, 2
+        )
+        SELECT a.producto, to_char(a.fecha, 'YYYY-MM') AS mes, ROUND(a.cop)::float8 AS precio_promedio_cop_kg, a.mercados,
+               ROUND(h.cop)::float8 AS hace_un_anio_cop_kg
+        FROM precio a LEFT JOIN precio h ON h.producto = a.producto AND h.fecha = a.fecha - INTERVAL '1 year'
+        WHERE a.fecha = (SELECT MAX(fecha) FROM precio) ORDER BY a.mercados DESC, a.producto LIMIT 10`, [nombre]);
+      return filas.length
+        ? { precios: filas, nota: "Precio al que se vende en las centrales de abastos (SIPSA, DANE). No es lo que recibe quien produce en la finca." }
+        : sinDatos("No hay precios mayoristas para ese cultivo.");
+    },
   },
   {
     name: "comparar_municipios",

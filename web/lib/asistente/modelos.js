@@ -16,7 +16,7 @@ export class ErrorModelo extends Error {
     super(`${proveedor}: ${detalle}`);
     this.name = "ErrorModelo";
     this.estado = estadoProveedor === 429 ? 429 : 502;
-    log("error", "asistente_modelo", { proveedor, estado: estadoProveedor ?? null, detalle: String(detalle).slice(0, 300) });
+    this.registro = { proveedor, estado: estadoProveedor ?? null, detalle: String(detalle).slice(0, 300) };
   }
 }
 
@@ -39,6 +39,9 @@ export async function responder(mensajes) {
   });
   try {
     return await Promise.race([process.env.ANTHROPIC_API_KEY ? conClaude(mensajes, turno) : conGroq(mensajes, turno), vencido]);
+  } catch (err) {
+    if (err instanceof ErrorModelo) log("error", "asistente_modelo", err.registro);
+    throw err;
   } finally {
     clearTimeout(reloj);
   }
@@ -120,15 +123,22 @@ async function pedirGroq(cuerpo, signal, intentos = 2) {
   throw new ErrorModelo("groq", res.status, texto);
 }
 
+/* En la última vuelta gpt-oss a veces pide otra consulta aunque se le prohíba, y Groq lo devuelve como error. Por eso
+   recibe lo ya consultado como texto, sin herramientas a la vista. */
 async function conGroq(mensajes, { signal, esUltima }) {
-  const conversacion = [{ role: "system", content: PROMPT }, ...mensajes];
+  const inicial = [{ role: "system", content: PROMPT }, ...mensajes];
+  const conversacion = [...inicial];
   for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
     const ultima = esUltima(vuelta);
+    const consultado = conversacion.filter((m) => m.role === "tool").map((m) => m.content);
     const r = await pedirGroq({
       model: process.env.GROQ_MODEL || GROQ_RESPALDO,
-      messages: conversacion,
-      tools: HERRAMIENTAS.map(({ name, description, input_schema }) => ({ type: "function", function: { name, description, parameters: input_schema } })),
-      ...(ultima && { tool_choice: "none" }),
+      ...(ultima
+        ? { messages: [...inicial, { role: "user", content: `Resultados de la base de datos:\n${consultado.join("\n") || "ninguno"}\n\nResponde mi pregunta solo con ellos.` }] }
+        : {
+          messages: conversacion,
+          tools: HERRAMIENTAS.map(({ name, description, input_schema }) => ({ type: "function", function: { name, description, parameters: input_schema } })),
+        }),
       max_tokens: 1500,
       temperature: 0.2,
     }, signal);

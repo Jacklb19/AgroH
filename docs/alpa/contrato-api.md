@@ -17,7 +17,9 @@ Lo acuerdan producto (tarjeta de revisión), datos (versión y procedencia) y pl
 | Hay pronóstico | 200 | pronóstico, evidencia y prioridad |
 | Combinación sin pronóstico, o municipio o cultivo que no existe | 200 | `sin_datos: true` y `motivo` |
 | Entrada inválida | 400 | `error` con el motivo |
+| Cuerpo demasiado grande | 413 | `error` con el motivo |
 | PostgreSQL no disponible | 503 | `error` genérico y `request_id` |
+| Cualquier otro fallo | 500 | `error` genérico y `request_id` |
 
 Nunca se rellena un valor que falte. El detalle de un fallo queda en el registro del servidor con el mismo `request_id`.
 

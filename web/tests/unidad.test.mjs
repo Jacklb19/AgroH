@@ -118,6 +118,7 @@ test("prioridad: si falta un insumo dice cuál y no da referencia", () => {
 
 test("titulo y variabilidad", () => {
   assert.equal(titulo("SAN JOSÉ DE CÚCUTA"), "San José de Cúcuta");
+  assert.equal(titulo("BOGOTÁ, D.C."), "Bogotá, D.C.");
   assert.equal(variabilidad([5, 5]), null);
   assert.equal(variabilidad([5, 5.1, 4.9, null]).nivel, "BAJO");
 });
