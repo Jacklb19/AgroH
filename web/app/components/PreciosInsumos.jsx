@@ -36,10 +36,14 @@ function IndiceChart({ serie }) {
         ))}
         <path d={path("agroquimicos")} stroke="#1e4d7b" strokeWidth="2" fill="none" />
         <path d={path("fertilizantes")} stroke="#d97706" strokeWidth="2.5" fill="none" />
-        <circle cx={x(pico)} cy={y(serie[pico].fertilizantes)} r="4.5" fill="#d97706" stroke="white" strokeWidth="1.5" />
-        <text x={x(pico)} y={y(serie[pico].fertilizantes) - 10} fontSize="11" fontWeight="600" fill="#b45309" textAnchor="middle">
-          Máximo: {fmtNum(serie[pico].fertilizantes, 0)} ({serie[pico].periodo})
-        </text>
+        {serie[pico].fertilizantes != null && (
+          <>
+            <circle cx={x(pico)} cy={y(serie[pico].fertilizantes)} r="4.5" fill="#d97706" stroke="white" strokeWidth="1.5" />
+            <text x={x(pico)} y={y(serie[pico].fertilizantes) - 10} fontSize="11" fontWeight="600" fill="#b45309" textAnchor="middle">
+              Máximo: {fmtNum(serie[pico].fertilizantes, 0)} ({serie[pico].periodo})
+            </text>
+          </>
+        )}
       </svg>
       <div className="chart-legend">
         <span><i style={{ background: "#d97706" }} /> Fertilizantes</span>
@@ -65,6 +69,7 @@ export default function PreciosInsumos() {
       return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
     };
     const promedios = anios.map((a) => ({ anio: a, v: prom(a) })).filter((p) => p.v != null);
+    if (!promedios.length) return null;
     const base = promedios[0];
     const pico = promedios.reduce((a, p) => (p.v > a.v ? p : a), promedios[0]);
     const ultimo = data.indice.filter((d) => d.fertilizantes != null).at(-1);
@@ -108,7 +113,10 @@ export default function PreciosInsumos() {
               </div>
             </div>
           )}
-          <IndiceChart serie={data.indice} />
+          {/* Con menos de dos meses no hay línea que dibujar. */}
+          {data.indice.length > 1
+            ? <IndiceChart serie={data.indice} />
+            : <div className="notice-bar"><Icon.info size={15} /> Todavía no hay suficientes meses del índice de insumos para dibujar la gráfica.</div>}
           <div className="table-tools">
             <div className="chip-row">
               {["Fertilizantes", "Agroquímicos"].map((g) => (

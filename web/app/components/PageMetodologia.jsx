@@ -124,19 +124,20 @@ function Precision({ modelo }) {
 }
 
 export default function PageMetodologia() {
-  const [fuentes, setFuentes] = useState([]);
+  const [fuentes, setFuentes] = useState(null);   // null: cargando · false: no se pudo consultar
   const [calidad, setCalidad] = useState([]);
   const [modelo, setModelo] = useState(null);
 
   useEffect(() => {
-    fetch("/api/catalogo").then((r) => r.json()).then(setFuentes).catch(() => setFuentes([]));
+    fetch("/api/catalogo").then((r) => r.json()).then((d) => setFuentes(Array.isArray(d) && d)).catch(() => setFuentes(false));
     fetch("/api/calidad").then((r) => r.json()).then((d) => setCalidad(d.reportes || [])).catch(() => setCalidad([]));
     fetch("/api/modelo").then((r) => r.json()).then(setModelo).catch(() => setModelo({}));
   }, []);
 
   const pruebas = anova.pruebas || [];
   const importancia = modelo?.metricas?.importancia?.slice(0, 3) || [];
-  const cargadas = fuentes.filter((f) => f.filas > 0).length;
+  const lista = fuentes || [];
+  const cargadas = lista.filter((f) => f.filas > 0).length;
   const alertas = modelo?.modelo_alertas;
 
   return (
@@ -235,17 +236,17 @@ export default function PageMetodologia() {
       <section id="fuentes" className="section section-gray">
         <div className="container">
           <SectionHead eyebrow="Fuentes de datos" title="Datos abiertos que usa la plataforma">
-            {cargadas ? `${cargadas} de ${fuentes.length} fuentes tienen datos cargados en la base de datos; ` : ""}
-            las demás tienen extractor listo en el pipeline pero aún no se han cargado. Las marcadas como estratégicas forman
-            parte de la Hoja de Ruta Sectorial Agropecuaria.
+            {cargadas > 0 && `${cargadas} de ${lista.length} fuentes tienen datos cargados en la base de datos. `}
+            Las marcadas como estratégicas forman parte de la Hoja de Ruta Sectorial Agropecuaria.
           </SectionHead>
           <div className="card">
             <div className="table-scroll">
               <table className="data-table">
                 <thead><tr><th>Conjunto de datos</th><th>Entidad</th><th>Estado</th><th>Enlace</th></tr></thead>
                 <tbody>
-                  {fuentes.length === 0 && <tr><td colSpan={4} className="muted">Cargando fuentes…</td></tr>}
-                  {[...fuentes].sort((a, b) => (b.filas > 0) - (a.filas > 0)).map((f) => (
+                  {fuentes === null && <tr><td colSpan={4} className="muted">Cargando fuentes…</td></tr>}
+                  {fuentes === false && <tr><td colSpan={4} className="muted">No se pudo consultar la lista de fuentes. Recarga la página para intentarlo de nuevo.</td></tr>}
+                  {[...lista].sort((a, b) => (b.filas > 0) - (a.filas > 0)).map((f) => (
                     <tr key={f.id}>
                       <td>
                         <strong>{f.titulo}</strong>
@@ -254,7 +255,7 @@ export default function PageMetodologia() {
                       <td>{f.entidad}</td>
                       <td>{f.filas > 0
                         ? <span className="status ok">{fmtCompact(f.filas)} registros</span>
-                        : <span className="status off">Sin cargar</span>}</td>
+                        : <span className="status off">{f.filas == null ? "Sin conexión con la base" : "Sin cargar"}</span>}</td>
                       <td>
                         <a href={f.uri} target="_blank" rel="noopener noreferrer" className="ext-link">Ver fuente <Icon.external /></a>
                       </td>
