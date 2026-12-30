@@ -23,10 +23,10 @@ export default function Nav() {
   return (
     <header className="nav">
       <div className="container nav-inner">
-        <Link href="/" className="brand" aria-label="AgroIA Colombia, inicio">
+        <Link href="/" className="brand" aria-label="Alpa, inicio">
           <span className="brand-mark"><Icon.sprout size={20} /></span>
           <span className="brand-text">
-            <strong>AgroIA Colombia</strong>
+            <strong>Alpa</strong>
             <span>Inteligencia agroclimática</span>
           </span>
         </Link>

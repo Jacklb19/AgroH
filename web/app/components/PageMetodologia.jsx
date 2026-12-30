@@ -78,7 +78,7 @@ function Precision({ modelo }) {
   const m = modelo.metricas;
   const r = m.referencias;
   const filas = [
-    { l: "Modelo AgroIA", d: r.modelo_mismas_filas, main: true },
+    { l: "Modelo Alpa", d: r.modelo_mismas_filas, main: true },
     { l: "Repetir el año anterior", d: r.anio_anterior },
     { l: "Promedio histórico del municipio", d: r.promedio_historico },
   ];

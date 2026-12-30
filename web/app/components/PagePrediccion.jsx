@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useMemo } from "react";
 import ConfidenceBar from "./charts/ConfidenceBar";
+import ForecastReview from "./ForecastReview";
 import SerieChart from "./charts/SerieChart";
 import GemeloDigital from "./GemeloDigital";
 import TourOverlay from "./TourOverlay";
@@ -13,7 +14,7 @@ const TOUR_STEPS = [
   { refKey: "muni",      placement: "right", title: "Dónde vas a sembrar",
     desc: "Elige el departamento y luego el municipio. Verás también el clima de hoy en ese lugar." },
   { refKey: "cultivo",   placement: "right", title: "Qué vas a sembrar",
-    desc: "Solo aparecen los cultivos que tienen historia de producción en ese municipio; así el pronóstico siempre se basa en datos reales." },
+    desc: "Consulta los cultivos disponibles para el municipio seleccionado." },
   { refKey: "temporada", placement: "right", title: "Cuándo vas a sembrar",
     desc: "Solo se ofrecen temporadas cuya ventana de siembra sigue abierta. El pronóstico es del rendimiento de ese año; el semestre ajusta las recomendaciones." },
   { refKey: "submit",    placement: "top",   title: "Consultar", desc: "El resultado aparece en segundos." },
@@ -54,7 +55,7 @@ function ResultPanel({ r, temporada }) {
           <div className="result-lbl">Rendimiento esperado en {r.anio}</div>
         </div>
         <div className="ci-block">
-          <div className="ci-title">Rango probable (9 de cada 10 casos)</div>
+          <div className="ci-title">Rango estimado</div>
           <ConfidenceBar low={r.low} mid={r.yhat} high={r.high} vmin={Math.max(0, r.low * 0.8)} vmax={r.high * 1.08} />
         </div>
       </div>
@@ -67,9 +68,10 @@ function ResultPanel({ r, temporada }) {
               <>, así que se espera un cambio de <strong className={cambio >= 0 ? "pos" : "neg"}>{signed(cambio, 0)} %</strong>.</>}
           </>
         )}
-        {" "}En casos parecidos, el resultado real quedó entre <strong>{fmtNum(r.low)}</strong> y <strong>{fmtNum(r.high)}</strong> t/ha
-        nueve de cada diez veces.
+        {" "}El rango estimado va de <strong>{fmtNum(r.low)}</strong> a <strong>{fmtNum(r.high)}</strong> t/ha.
       </p>
+
+      <ForecastReview evidence={r.evidencia} priority={r.prioridad_revision} />
 
       <div className="metrics-3">
         <div className={`metric-mini risk-${v ? VARIAB_RIESGO[r.variabilidad.nivel] : ""}`}>
@@ -302,7 +304,7 @@ export default function PagePrediccion() {
   const [municipios, setMunicipios] = useState([]);
   const [depto, setDepto]           = useState("");
   const [muni, setMuni]             = useState("");
-  const [cultivos, setCultivos]     = useState(null);
+  const [catalog, setCatalog]       = useState(null);
   const [cultivo, setCultivo]       = useState("");
   const [temporadas, setTemporadas] = useState([]);
   const [tempId, setTempId]         = useState("");
@@ -310,6 +312,8 @@ export default function PagePrediccion() {
   const [loading, setLoading]       = useState(false);
   const [errorCarga, setErrorCarga] = useState(false);
   const [tourActive, setTourActive] = useState(false);
+  const catalogRequest = useRef(null);
+  const forecastRequest = useRef(null);
 
   const tourRefs = {
     muni: useRef(null), cultivo: useRef(null), temporada: useRef(null),
@@ -317,63 +321,134 @@ export default function PagePrediccion() {
   };
 
   useEffect(() => {
-    Promise.all([fetch("/api/municipios").then((r) => r.json()), fetch("/api/modelo").then((r) => r.json())])
+    const request = new AbortController();
+    const options = { signal: request.signal };
+
+    Promise.all([
+      fetch("/api/municipios", options).then((r) => r.json()),
+      fetch("/api/modelo", options).then((r) => r.json()),
+    ])
       .then(([lista, modelo]) => {
-        if (!Array.isArray(lista) || !modelo.anios) throw new Error("sin datos");
+        if (request.signal.aborted) return;
+        if (!Array.isArray(lista) || lista.length === 0 || !Array.isArray(modelo?.anios)) {
+          throw new Error("No forecast data");
+        }
+
+        const initialMunicipality = lista.find((m) => m.id === "73001") ?? lista[0];
+        const availableSeasons = temporadasDisponibles(modelo.anios.filter((a) => a.escenarios.length > 1).map((a) => a.anio));
         setMunicipios(lista);
-        const ibague = lista.find((m) => m.id === "73001") || lista[0];
-        setDepto(ibague.departamento);
-        setMuni(ibague.id);
-        const t = temporadasDisponibles(modelo.anios.filter((a) => a.escenarios.length > 1).map((a) => a.anio));
-        setTemporadas(t);
-        setTempId(t[0]?.id || "");
+        setDepto(initialMunicipality.departamento);
+        setMuni(initialMunicipality.id);
+        setTemporadas(availableSeasons);
+        setTempId(availableSeasons[0]?.id ?? "");
       })
-      .catch(() => setErrorCarga(true));
+      .catch(() => {
+        if (!request.signal.aborted) setErrorCarga(true);
+      });
+
+    return () => request.abort();
   }, []);
 
   const deptos = useMemo(() => [...new Set(municipios.map((m) => m.departamento))].sort((a, b) => a.localeCompare(b, "es")), [municipios]);
   const munisDepto = useMemo(() => municipios.filter((m) => m.departamento === depto), [municipios, depto]);
   const muniSel = municipios.find((m) => m.id === muni);
   const temporada = temporadas.find((t) => t.id === tempId);
+  const currentCatalog = catalog?.municipalityId === muni ? catalog : null;
+  const cropOptions = currentCatalog?.crops ?? [];
+  const readyForForecast = Boolean(temporada && !loading && cropOptions.some((crop) => String(crop.id) === cultivo));
 
   useEffect(() => {
     if (!muni) return;
-    setCultivos(null);
-    fetch(`/api/cultivos?muni=${muni}`).then((r) => r.json())
-      .then((lista) => {
-        const l = Array.isArray(lista) ? lista : [];
-        setCultivos(l);
-        setCultivo((prev) => (l.some((c) => String(c.id) === String(prev)) ? prev : String((l.find((c) => c.nombre === "Arroz") || l[0])?.id || "")));
+
+    const request = new AbortController();
+    catalogRequest.current = request;
+
+    fetch(`/api/cultivos?muni=${encodeURIComponent(muni)}`, { signal: request.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load the crop catalog");
+        const crops = await response.json();
+        if (!Array.isArray(crops)) throw new Error("Invalid crop catalog");
+        if (request.signal.aborted) return;
+
+        setCatalog({ municipalityId: muni, crops });
+        setCultivo((current) => {
+          if (crops.some((crop) => String(crop.id) === current)) return current;
+          const defaultCrop = crops.find((crop) => crop.nombre === "Arroz") ?? crops[0];
+          return String(defaultCrop?.id ?? "");
+        });
       })
-      .catch(() => setCultivos([]));
+      .catch(() => {
+        if (!request.signal.aborted) setCatalog({ municipalityId: muni, error: true });
+      });
+
+    return () => request.abort();
   }, [muni]);
+
+  useEffect(() => () => forecastRequest.current?.abort(), []);
+
+  const clearForecast = () => {
+    forecastRequest.current?.abort();
+    setLoading(false);
+    setResult(null);
+  };
+
+  const changeMunicipality = (municipalityId) => {
+    if (municipalityId === muni) return;
+
+    catalogRequest.current?.abort();
+    clearForecast();
+    setCatalog(null);
+    setMuni(municipalityId);
+  };
 
   const onDepto = (d) => {
     setDepto(d);
     const primero = municipios.find((m) => m.departamento === d);
-    if (primero) setMuni(primero.id);
+    if (primero) changeMunicipality(primero.id);
+  };
+
+  const changeCrop = (event) => {
+    clearForecast();
+    setCultivo(event.target.value);
+  };
+
+  const changeSeason = (event) => {
+    clearForecast();
+    setTempId(event.target.value);
   };
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true); setResult(null);
+    if (!readyForForecast) return;
+
+    forecastRequest.current?.abort();
+    const request = new AbortController();
+    forecastRequest.current = request;
+    setLoading(true);
+    setResult(null);
+
     try {
       const res = await fetch("/api/prediccion", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id_municipio: muni, id_cultivo: cultivo, anio: temporada.anio }),
+        signal: request.signal,
       });
       const data = await res.json();
+      if (request.signal.aborted) return;
+
       setResult(res.ok ? data : { error: true });
-      if (window.innerWidth < 900) setTimeout(() => tourRefs.result.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+      if (window.innerWidth < 900) {
+        setTimeout(() => {
+          if (!request.signal.aborted) tourRefs.result.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 50);
+      }
     } catch {
-      setResult({ error: true });
+      if (!request.signal.aborted) setResult({ error: true });
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
   };
-
-  const listo = muni && cultivo && temporada && !loading;
 
   return (
     <>
@@ -381,8 +456,8 @@ export default function PagePrediccion() {
       <section className="section page-top">
         <div className="container">
           <SectionHead eyebrow="Predicción" title="¿Cuánto rendirá tu cultivo?">
-            Elige dónde, qué y cuándo vas a sembrar. Te mostramos cuánto se espera cosechar, qué tan confiable es la
-            estimación y qué puedes hacer al respecto. Todo sale de datos oficiales.
+            Elige dónde, qué y cuándo vas a sembrar. Consulta el rendimiento estimado, su rango y la evidencia disponible
+            en la ficha de revisión.
           </SectionHead>
 
           {errorCarga && (
@@ -404,37 +479,38 @@ export default function PagePrediccion() {
                   </div>
                   <div className="field">
                     <label htmlFor="f-muni">Municipio</label>
-                    <select id="f-muni" value={muni} onChange={(e) => setMuni(e.target.value)} disabled={!munisDepto.length}>
+                    <select id="f-muni" value={muni} onChange={(e) => changeMunicipality(e.target.value)} disabled={!munisDepto.length}>
                       {munisDepto.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                     </select>
                   </div>
                 </div>
-                <ClimaActual id={muni} />
+                <ClimaActual key={muni} id={muni} />
               </div>
 
               <div className="form-row" ref={tourRefs.cultivo}>
                 <div className="field">
                   <label htmlFor="f-cultivo">Cultivo</label>
-                  <select id="f-cultivo" value={cultivo} onChange={(e) => setCultivo(e.target.value)} disabled={!cultivos?.length}>
-                    {cultivos === null && <option>Cargando cultivos…</option>}
-                    {cultivos?.length === 0 && <option>Sin cultivos con datos</option>}
-                    {cultivos?.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                  <select id="f-cultivo" value={cropOptions.length ? cultivo : ""} onChange={changeCrop} disabled={!cropOptions.length}>
+                    {!currentCatalog && <option value="">Cargando cultivos…</option>}
+                    {currentCatalog?.error && <option value="">No se pudieron cargar los cultivos</option>}
+                    {currentCatalog && !currentCatalog.error && !cropOptions.length && <option value="">Sin cultivos con datos</option>}
+                    {cropOptions.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                   </select>
-                  {cultivos?.length > 0 && <p className="field-hint">{cultivos.length} cultivos con historia de producción en {muniSel?.nombre}.</p>}
+                  {cropOptions.length > 0 && <p className="field-hint">{cropOptions.length} cultivos con historia de producción en {muniSel?.nombre}.</p>}
                 </div>
               </div>
 
               <div className="form-row" ref={tourRefs.temporada}>
                 <div className="field">
                   <label htmlFor="f-temp">¿Cuándo vas a sembrar?</label>
-                  <select id="f-temp" value={tempId} onChange={(e) => setTempId(e.target.value)} disabled={!temporadas.length}>
+                  <select id="f-temp" value={tempId} onChange={changeSeason} disabled={!temporadas.length}>
                     {temporadas.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                   </select>
                   <p className="field-hint">Solo aparecen temporadas cuya ventana de siembra sigue abierta.</p>
                 </div>
               </div>
 
-              <button ref={tourRefs.submit} type="submit" className="btn-block" disabled={!listo}>
+              <button ref={tourRefs.submit} type="submit" className="btn-block" disabled={!readyForForecast}>
                 {loading ? "Consultando…" : <>Ver pronóstico <Icon.arrow className="arrow" /></>}
               </button>
             </form>

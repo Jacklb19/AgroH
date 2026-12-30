@@ -215,7 +215,7 @@ export default function PageAsistente() {
             <div className="chat-sidebar-card note">
               <div className="cs-title"><Icon.info size={14} /> Ten en cuenta</div>
               <p>
-                Solo responde sobre el agro colombiano y la plataforma AgroIA. Las respuestas se basan en sus datos y
+                Solo responde sobre el agro colombiano y la plataforma Alpa. Las respuestas se basan en sus datos y
                 pueden contener errores: úsalas como orientación y confírmalas con un asistente técnico antes de
                 tomar decisiones importantes.
               </p>

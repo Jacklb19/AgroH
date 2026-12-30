@@ -15,7 +15,7 @@ export default function Footer() {
       <div className="container">
         <div className="footer-grid">
           <div>
-            <div className="footer-brand">AgroIA Colombia</div>
+            <div className="footer-brand">Alpa</div>
             <p className="footer-tagline">
               Predicción de rendimientos y riesgo climático para el agro colombiano, construida solo con datos abiertos.
             </p>
@@ -41,7 +41,7 @@ export default function Footer() {
           </div>
         </div>
         <div className="footer-bottom">
-          <span>© 2026 AgroIA Colombia · Proyecto académico de Ciencia de Datos</span>
+          <span>© 2026 Alpa · Proyecto académico de Ciencia de Datos</span>
           <span>Hecho con datos abiertos</span>
         </div>
       </div>
